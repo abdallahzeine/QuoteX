@@ -1,0 +1,210 @@
+{% extends 'base.html' %}
+{% block main %}
+    <div class="space-y-6">
+        <!-- Header -->
+        <div class="flex justify-between items-center">
+            <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-emerald-600">
+                Tax Profiles Management</h1>
+            <button onclick="document.getElementById('taxDialog').showModal()"
+                    class="btn btn-primary flex items-center space-x-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                </svg>
+                <span>Add Tax Profile</span>
+            </button>
+        </div>
+
+        <!-- Add Tax Profile Modal -->
+        <dialog id="taxDialog" class="modal backdrop-blur-xl">
+            <div class="modal-box max-w-2xl bg-white/70 border border-white/50">
+                <div class="p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-2xl font-bold text-gray-800">Add New Tax Profile</h3>
+                        <button onclick="document.getElementById('taxDialog').close()"
+                                class="btn btn-circle btn-ghost btn-sm">
+                            <svg class="w-6 h-6 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                    <form method="POST" action="{% url 'tax_add' %}" class="space-y-4">
+                        {% csrf_token %}
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Tax Profile Name *</label>
+                            <input type="text" name="name" required
+                                   placeholder="e.g., Standard VAT, Sales Tax, GST"
+                                   class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Tax Rate *</label>
+                            <div class="mt-1 relative">
+                                <input type="number" name="rate" step="0.0001" min="0" max="1" required
+                                       placeholder="0.085"
+                                       class="block w-full rounded-lg border border-gray-300 px-3 py-2 pr-12 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                <div class="absolute inset-y-0 right-0 flex items-center pr-3">
+                                    <span class="text-gray-500 text-sm">(decimal)</span>
+                                </div>
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">Enter as decimal: 0.085 for 8.5%, 0.10 for 10%</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Description</label>
+                            <textarea name="description" rows="3"
+                                      placeholder="Optional description for this tax profile"
+                                      class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500"></textarea>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="checkbox" name="is_active" id="is_active" checked class="checkbox checkbox-primary mr-2">
+                            <label for="is_active" class="text-sm font-medium text-gray-700">Active</label>
+                        </div>
+                        <div class="flex justify-end space-x-3 mt-6">
+                            <button type="button" onclick="document.getElementById('taxDialog').close()"
+                                    class="btn btn-ghost">Cancel</button>
+                            <button type="submit" class="btn btn-primary">Save Tax Profile</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </dialog>
+
+        <!-- Edit Tax Profile Modal -->
+        <dialog id="editTaxDialog" class="modal backdrop-blur-xl">
+            <div class="modal-box max-w-2xl bg-white/70 border border-white/50">
+                <div class="p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-2xl font-bold text-gray-800">Edit Tax Profile</h3>
+                        <button onclick="document.getElementById('editTaxDialog').close()"
+                                class="btn btn-circle btn-ghost btn-sm">
+                            <svg class="w-6 h-6 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                    <form id="editTaxForm" method="POST" action="#" class="space-y-4">
+                        {% csrf_token %}
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Tax Profile Name *</label>
+                            <input type="text" name="name" id="edit_name" required
+                                   class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Tax Rate *</label>
+                            <div class="mt-1 relative">
+                                <input type="number" name="rate" id="edit_rate" step="0.0001" min="0" max="1" required
+                                       class="block w-full rounded-lg border border-gray-300 px-3 py-2 pr-12 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                <div class="absolute inset-y-0 right-0 flex items-center pr-3">
+                                    <span class="text-gray-500 text-sm">(decimal)</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Description</label>
+                            <textarea name="description" id="edit_description" rows="3"
+                                      class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500"></textarea>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="checkbox" name="is_active" id="edit_is_active" class="checkbox checkbox-primary mr-2">
+                            <label for="edit_is_active" class="text-sm font-medium text-gray-700">Active</label>
+                        </div>
+                        <div class="flex justify-end space-x-3 mt-6">
+                            <button type="button" onclick="document.getElementById('editTaxDialog').close()"
+                                    class="btn btn-ghost">Cancel</button>
+                            <button type="submit" class="btn btn-primary">Update Tax Profile</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </dialog>
+
+        <!-- Tax Profiles Table -->
+        <div class="card backdrop-blur-md bg-white/30 border border-white/50">
+            <div class="overflow-x-auto">
+                <table class="table table-zebra">
+                    <thead>
+                        <tr>
+                            <th>Status</th>
+                            <th>Name</th>
+                            <th>Rate</th>
+                            <th>Percentage</th>
+                            <th>Description</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200/50">
+                        {% for tax in taxes %}
+                            <tr class="hover:bg-white/50 transition-colors">
+                                <td class="px-6 py-4">
+                                    {% if tax.is_active %}
+                                        <span class="badge badge-success">Active</span>
+                                    {% else %}
+                                        <span class="badge badge-error">Inactive</span>
+                                    {% endif %}
+                                </td>
+                                <td class="px-6 py-4 font-medium">{{ tax.name }}</td>
+                                <td class="px-6 py-4 font-mono">{{ tax.rate|floatformat:3 }}</td>
+                                <td class="px-6 py-4">
+                                    <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-sm">
+                                        {{ tax.get_percentage|floatformat:2 }}%
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 max-w-xs truncate">{{ tax.description|default:"-" }}</td>
+                                <td class="px-6 py-4 text-sm text-gray-500">{{ tax.created_at|date:"M d, Y" }}</td>
+                                <td class="px-6 py-4">
+                                    <div class="flex space-x-2">
+                                        <button class="btn btn-xs btn-info edit-tax-btn"
+                                                data-id="{{ tax.id }}"
+                                                data-name="{{ tax.name }}"
+                                                data-rate="{{ tax.rate }}"
+                                                data-description="{{ tax.description }}"
+                                                data-active="{{ tax.is_active }}">Edit</button>
+                                        <form method="POST" action="{% url 'tax_toggle_active' tax.id %}" class="inline">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-xs {% if tax.is_active %}btn-warning{% else %}btn-success{% endif %}">
+                                                {% if tax.is_active %}Deactivate{% else %}Activate{% endif %}
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="{% url 'tax_delete' tax.id %}" class="inline">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-xs btn-error"
+                                                    onclick="return confirm('Are you sure you want to delete this tax profile?')">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="7" class="px-6 py-8 text-center text-gray-500">
+                                    No tax profiles found. Add your first tax profile to get started!
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include 'components/pagination.html' with page_obj=taxes %}
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Handle edit tax buttons
+            document.querySelectorAll('.edit-tax-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const id = this.dataset.id;
+                    const name = this.dataset.name;
+                    const rate = this.dataset.rate;
+                    const description = this.dataset.description;
+                    const isActive = this.dataset.active === 'True';
+
+                    document.getElementById('edit_name').value = name;
+                    document.getElementById('edit_rate').value = rate;
+                    document.getElementById('edit_description').value = description;
+                    document.getElementById('edit_is_active').checked = isActive;
+                    document.getElementById('editTaxForm').action = `/taxes/${id}/edit/`;
+                    document.getElementById('editTaxDialog').showModal();
+                });
+            });
+        });
+    </script>
+{% endblock %}

@@ -1,0 +1,348 @@
+{% extends 'base.html' %}
+{% block main %}
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-emerald-600">Products
+            List</h1>
+        <div class="flex space-x-3">
+            <!-- Bulk Delete Button (initially hidden) -->
+            <button id="bulkDeleteBtn" onclick="document.getElementById('bulkDeleteModal').showModal()"
+                    class="btn btn-error flex items-center space-x-2" style="display: none;">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+                <span id="deleteCountText">Delete Selected</span>
+            </button>
+            <button onclick="document.getElementById('ocrDialog').showModal()"
+                    class="btn btn-secondary flex items-center space-x-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+                <span>Extract from OCR</span>
+            </button>
+            <button onclick="document.getElementById('productDialog').showModal()"
+                    class="btn btn-primary flex items-center space-x-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                </svg>
+                <span>Add New Product</span>
+            </button>
+        </div>
+    </div>
+
+<!-- Dialog/Modal -->
+    <dialog id="productDialog" class="modal">
+        <div class="modal-box max-w-2xl">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-2xl font-bold">Add New Product</h3>
+                <form method="dialog">
+                    <button class="btn btn-circle btn-ghost">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </form>
+            </div>
+            {% include 'backend/products/add_product.html' %}
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+    </dialog>
+
+    <!-- OCR Upload Dialog -->
+    <dialog id="ocrDialog" class="modal">
+        <div class="modal-box max-w-lg relative">
+            <!-- Loading Spinner Overlay -->
+            <div id="ocrLoadingOverlay" class="absolute inset-0 bg-base-100/80 backdrop-blur-sm flex items-center justify-center rounded-lg z-10" style="display: none;">
+                <div class="text-center">
+                    <span class="loading loading-spinner loading-lg text-primary"></span>
+                    <div class="mt-4">
+                        <h3 class="text-lg font-bold">Processing Document</h3>
+                        <p class="text-sm text-gray-600">Extracting product information using AI...</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-2xl font-bold">Extract Products from Document</h3>
+                <form method="dialog">
+                    <button id="ocrCloseBtn" class="btn btn-circle btn-ghost">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </form>
+            </div>
+
+            <form id="ocrForm" method="post" action="{% url 'ocr_extract_products' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="space-y-4">
+                    <div>
+                        <label class="label">
+                            <span class="label-text font-medium">Upload Document</span>
+                        </label>
+                        <input type="file"
+                               name="ocr_file"
+                               accept="image/*,application/pdf"
+                               class="file-input file-input-bordered w-full"
+                               required>
+                        <div class="label">
+                            <span class="label-text-alt">Supported formats: Images (JPG, PNG, GIF, WebP) and PDF</span>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="stroke-current shrink-0 w-6 h-6">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <div>
+                            <h3 class="font-bold">How it works:</h3>
+                            <div class="text-xs">
+                                1. Upload an invoice, quote, or product list<br>
+                                2. AI will extract product names, descriptions, and prices<br>
+                                3. You can edit and complete the remaining fields<br>
+                                4. Save the products you want to keep
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-action">
+                        <button type="submit" id="ocrSubmitBtn" class="btn btn-primary">
+                            <svg id="ocrSubmitIcon" class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                            </svg>
+                            <span id="ocrSubmitText">Extract Products</span>
+                        </button>
+                        <form method="dialog">
+                            <button type="button" id="ocrCancelBtn" class="btn">Cancel</button>
+                        </form>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+    </dialog>
+
+    <div class="card backdrop-blur-md bg-white/30 border border-white/50">
+        <form id="bulkDeleteForm" method="post" action="{% url 'product_bulk_delete' %}">
+            {% csrf_token %}
+            <div class="overflow-x-auto">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>
+                                <label class="flex items-center">
+                                    <input type="checkbox" id="selectAll" class="checkbox checkbox-primary"
+                                           onchange="toggleAllCheckboxes(this)">
+                                    <span class="ml-2 text-sm">Select All</span>
+                                </label>
+                            </th>
+                            <th>Name</th>
+                            <th>Description</th>
+                            <th>Manufacturer</th>
+                            <th>Model</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for product in products %}
+                            <tr class="hover">
+                                <td>
+                                    <input type="checkbox" name="selected_products" value="{{ product.id }}"
+                                           class="checkbox checkbox-primary product-checkbox"
+                                           onchange="updateBulkDeleteButton()">
+                                </td>
+                                <td class="font-medium">{{ product.name }}</td>
+                                <td>{{ product.description }}</td>
+                                <td>{{ product.manfacturer }}</td>
+                                <td class="text-gray-600">{{ product.model_number }}</td>
+                                <td>
+                        
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </form>
+        {% include 'components/pagination.html' with page_obj=products %}
+    </div>
+
+    <!-- Bulk Delete Confirmation Modal -->
+    <dialog id="bulkDeleteModal" class="modal">
+        <div class="modal-box">
+            <h3 class="font-bold text-lg">Confirm Bulk Delete</h3>
+            <p class="py-4">Are you sure you want to delete the selected products? This action cannot be undone.</p>
+            <div class="modal-action">
+                <button type="button" onclick="submitBulkDelete()" class="btn btn-error">Delete Selected</button>
+                <form method="dialog">
+                    <button class="btn">Cancel</button>
+                </form>
+            </div>
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+    </dialog>
+
+    <script>
+        function openEditModal(productId) {
+            // Open the modal
+            document.getElementById('editModal' + productId).showModal();
+            // Trigger HTMX to load the form
+            htmx.trigger(htmx.find('#editModal' + productId + ' [hx-trigger="openEditModal"]'), 'openEditModal');
+        }
+
+        function toggleAllCheckboxes(selectAllCheckbox) {
+            const checkboxes = document.querySelectorAll('.product-checkbox');
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = selectAllCheckbox.checked;
+            });
+            updateBulkDeleteButton();
+        }
+
+        function updateBulkDeleteButton() {
+            const checkedBoxes = document.querySelectorAll('.product-checkbox:checked');
+            const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
+            const deleteCountText = document.getElementById('deleteCountText');
+            const selectAllCheckbox = document.getElementById('selectAll');
+
+            if (checkedBoxes.length > 0) {
+                bulkDeleteBtn.style.display = 'flex';
+                deleteCountText.textContent = `Delete Selected (${checkedBoxes.length})`;
+            } else {
+                bulkDeleteBtn.style.display = 'none';
+            }
+
+            // Update "Select All" checkbox state
+            const allCheckboxes = document.querySelectorAll('.product-checkbox');
+            if (checkedBoxes.length === allCheckboxes.length && allCheckboxes.length > 0) {
+                selectAllCheckbox.checked = true;
+                selectAllCheckbox.indeterminate = false;
+            } else if (checkedBoxes.length > 0) {
+                selectAllCheckbox.checked = false;
+                selectAllCheckbox.indeterminate = true;
+            } else {
+                selectAllCheckbox.checked = false;
+                selectAllCheckbox.indeterminate = false;
+            }
+        }
+
+        function submitBulkDelete() {
+            document.getElementById('bulkDeleteForm').submit();
+        }
+
+        // OCR Upload Loading functionality
+        function showOcrLoading() {
+            const overlay = document.getElementById('ocrLoadingOverlay');
+            const submitBtn = document.getElementById('ocrSubmitBtn');
+            const closeBtn = document.getElementById('ocrCloseBtn');
+            const cancelBtn = document.getElementById('ocrCancelBtn');
+            
+            // Show loading overlay
+            overlay.style.display = 'flex';
+            
+            // Disable buttons
+            submitBtn.disabled = true;
+            closeBtn.disabled = true;
+            cancelBtn.disabled = true;
+            
+            // Update submit button
+            submitBtn.classList.add('loading');
+            document.getElementById('ocrSubmitText').textContent = 'Processing...';
+        }
+
+        function hideOcrLoading() {
+            const overlay = document.getElementById('ocrLoadingOverlay');
+            const submitBtn = document.getElementById('ocrSubmitBtn');
+            const closeBtn = document.getElementById('ocrCloseBtn');
+            const cancelBtn = document.getElementById('ocrCancelBtn');
+            
+            // Hide loading overlay
+            overlay.style.display = 'none';
+            
+            // Enable buttons
+            submitBtn.disabled = false;
+            closeBtn.disabled = false;
+            cancelBtn.disabled = false;
+            
+            // Reset submit button
+            submitBtn.classList.remove('loading');
+            document.getElementById('ocrSubmitText').textContent = 'Extract Products';
+        }
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            updateBulkDeleteButton();
+            
+            // Add OCR form submit handler
+            const ocrForm = document.getElementById('ocrForm');
+            if (ocrForm) {
+                ocrForm.addEventListener('submit', function(e) {
+                    e.preventDefault(); // Prevent default form submission
+                    
+                    const fileInput = ocrForm.querySelector('input[type="file"]');
+                    if (!fileInput || fileInput.files.length === 0) {
+                        alert('Please select a file to upload.');
+                        return;
+                    }
+                    
+                    // Show loading state
+                    showOcrLoading();
+                    
+                    // Create FormData object
+                    const formData = new FormData(ocrForm);
+                    
+                    // Submit form using fetch API
+                    fetch(ocrForm.action, {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    })
+                    .then(response => {
+                        hideOcrLoading();
+                        
+                        if (response.ok) {
+                            return response.json();
+                        } else {
+                            return response.json().then(data => {
+                                throw new Error(data.error || `Server error: ${response.status}`);
+                            });
+                        }
+                    })
+                    .then(data => {
+                        if (data.success && data.redirect) {
+                            // Successful extraction - redirect to form
+                            window.location.href = data.redirect;
+                        } else if (data.message) {
+                            // Show success message and reload
+                            alert('✅ Success\n\n' + data.message);
+                            window.location.reload();
+                        }
+                    })
+                    .catch(error => {
+                        hideOcrLoading();
+                        console.error('OCR Error:', error);
+                        
+                        // Show user-friendly error alert
+                        alert('❌ OCR Processing Failed\n\n' +
+                              error.message + '\n\n' +
+                              'This could be due to:\n' +
+                              '• Network connection issues\n' +
+                              '• Invalid or corrupted file\n' +
+                              '• Google API key not configured\n' +
+                              '• Unsupported file format\n' +
+                              '• Server processing error\n\n' +
+                              'Please check your file and try again. If the problem persists, ' +
+                              'verify your Google API key is configured in user preferences.');
+                    });
+                });
+            }
+        });
+    </script>
+{% endblock %}

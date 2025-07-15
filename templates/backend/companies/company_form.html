@@ -1,0 +1,220 @@
+<div class="flex items-center justify-between mb-6">
+    <h3 class="text-2xl font-bold text-base-content">
+        {% if company %}Edit Company{% else %}Add Company{% endif %}
+    </h3>
+    <button class="btn btn-sm btn-circle btn-ghost" onclick="document.getElementById('companyModal').classList.remove('modal-open')">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+    </button>
+</div>
+
+<!-- Alert Container -->
+<div id="alertContainer" class="mb-6 {% if not form.errors %}hidden{% endif %}">
+    <div class="alert alert-error">
+        <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <div>
+            <h3 class="font-bold">Please correct the following errors:</h3>
+            <div class="text-sm">
+                {% if form.errors %}
+                    {% for field, errors in form.errors.items %}
+                        {% for error in errors %}
+                            <div>{{ field }}: {{ error }}</div>
+                        {% endfor %}
+                    {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<form hx-post="{% if company %}{% url 'company_edit' company.id %}{% else %}{% url 'company_add' %}{% endif %}"
+      hx-target="#companiesContainer"
+      hx-swap="innerHTML"
+      hx-on::after-request="if(event.detail.successful) document.getElementById('companyModal').classList.remove('modal-open')"
+      hx-include="[name='q'], [name='status_filter']"
+      enctype="multipart/form-data"
+      class="space-y-6">
+    {% csrf_token %}
+
+    <!-- Basic Information -->
+    <div class="card bg-base-100 border border-base-200 shadow-sm">
+        <div class="card-body p-6">
+            <h4 class="font-semibold text-lg mb-4 text-primary flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                Basic Information
+            </h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Company Name <span class="text-error">*</span></span>
+                    </label>
+                    {{ form.name }}
+                    <label class="label">
+                        <span class="label-text-alt text-base-content/60">This will be displayed on quotes and documents</span>
+                    </label>
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Email</span>
+                    </label>
+                    {{ form.email }}
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Phone</span>
+                    </label>
+                    {{ form.phone }}
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Website</span>
+                    </label>
+                    {{ form.website }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Business Information -->
+    <div class="card bg-base-100 border border-base-200 shadow-sm">
+        <div class="card-body p-6">
+            <h4 class="font-semibold text-lg mb-4 text-primary flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                Business Information
+            </h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Tax Code</span>
+                    </label>
+                    {{ form.tax_code }}
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Commercial Registration</span>
+                    </label>
+                    {{ form.commercial_registration }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Address Information -->
+    <div class="card bg-base-100 border border-base-200 shadow-sm">
+        <div class="card-body p-6">
+            <h4 class="font-semibold text-lg mb-4 text-primary flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                Address Information
+            </h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Street</span>
+                    </label>
+                    {{ form.street }}
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Building</span>
+                    </label>
+                    {{ form.building }}
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Area</span>
+                    </label>
+                    {{ form.area }}
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">City</span>
+                    </label>
+                    {{ form.city }}
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Post Code</span>
+                    </label>
+                    {{ form.post_code }}
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Country</span>
+                    </label>
+                    {{ form.country }}
+                </div>
+                <div class="form-control md:col-span-2 lg:col-span-3">
+                    <label class="label">
+                        <span class="label-text font-medium">Short Address</span>
+                    </label>
+                    {{ form.short_address }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status and Logo -->
+    <div class="card bg-base-100 border border-base-200 shadow-sm">
+        <div class="card-body p-6">
+            <h4 class="font-semibold text-lg mb-4 text-primary flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                Settings
+            </h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                <div class="form-control">
+                    <label class="label cursor-pointer justify-start gap-3">
+                        {{ form.is_active }}
+                        <div>
+                            <span class="label-text font-medium">Active Company</span>
+                            <div class="label-text-alt text-base-content/60">Enable this company for quotes and transactions</div>
+                        </div>
+                    </label>
+                </div>
+                <div class="form-control">
+                    <label class="label">
+                        <span class="label-text font-medium">Company Logo</span>
+                    </label>
+                    {% if company and company.logo %}
+                        <div class="mb-3">
+                            <div class="text-sm text-base-content/60 mb-2">Current logo:</div>
+                            <img src="{{ company.logo.url }}" alt="Current logo" class="w-24 h-24 object-contain border border-base-300 rounded-lg bg-base-50">
+                        </div>
+                    {% endif %}
+                    {{ form.logo }}
+                    <label class="label">
+                        <span class="label-text-alt text-base-content/60">Recommended: 200x200px or larger, PNG/JPG format</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Form Actions -->
+    <div class="modal-action">
+        <button type="button" class="btn btn-outline" onclick="document.getElementById('companyModal').classList.remove('modal-open')">
+            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+            Cancel
+        </button>
+        <button type="submit" class="btn btn-primary">
+            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+            </svg>
+            {% if company %}Update Company{% else %}Save Company{% endif %}
+        </button>
+    </div>
+</form>

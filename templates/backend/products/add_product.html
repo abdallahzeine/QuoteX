@@ -1,0 +1,107 @@
+<div class="card bg-base-100 shadow-xl p-6">
+    <form action="{% url 'product_add' %}" method="POST" class="grid grid-cols-2 gap-4">
+        {% csrf_token %}
+
+        <div class="flex flex-col">
+            <label for="name" class="text-sm text-gray-600 mb-1">Product Name</label>
+            <input type="text" name="name" id="name" required
+                   class="input input-bordered w-full"
+                   placeholder="Enter product name">
+        </div>
+
+        <div class="flex flex-col">
+            <label for="product_type" class="text-sm text-gray-600 mb-1">Product Type</label>
+            <input type="text" name="product_type" id="product_type" required
+                   class="input input-bordered w-full"
+                   placeholder="Enter product type">
+        </div>
+
+        <div class="flex flex-col">
+            <label for="manfacturer" class="text-sm text-gray-600 mb-1">Manufacturer</label>
+            <input type="text" name="manfacturer" id="manfacturer" required
+                   class="input input-bordered w-full"
+                   placeholder="Enter manufacturer">
+        </div>
+
+        <div class="flex flex-col">
+            <label for="model_number" class="text-sm text-gray-600 mb-1">Model Number</label>
+            <input type="text" name="model_number" id="model_number" required
+                   class="input input-bordered w-full"
+                   placeholder="Enter model number">
+        </div>
+
+        <div class="flex flex-col">
+            <label for="cost_price" class="text-sm text-gray-600 mb-1">Cost Price ($)</label>
+            <input type="number" step="0.01" name="cost_price" id="cost_price" required
+                   class="input input-bordered w-full"
+                   placeholder="Base price without profit"
+                   onchange="calculateProfit()">
+            <div class="text-xs text-gray-500 mt-1">Base cost without markup</div>
+        </div>
+
+        <div class="flex flex-col">
+            <label for="selling_price" class="text-sm text-gray-600 mb-1">Selling Price ($)</label>
+            <input type="number" step="0.01" name="selling_price" id="selling_price" required
+                   class="input input-bordered w-full"
+                   placeholder="Final selling price"
+                   onchange="calculateProfit()">
+            <div class="text-xs text-gray-500 mt-1">Price to customers</div>
+        </div>
+
+        <!-- Profit Information Display -->
+        <div class="col-span-2">
+            <div class="card bg-base-200 p-4">
+                <h4 class="text-sm font-medium text-gray-700 mb-2">Profit Analysis</h4>
+                <div class="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                        <span class="text-gray-600">Profit Amount:</span>
+                        <span id="profitAmount" class="font-medium text-green-600">$0.00</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-600">Profit Margin:</span>
+                        <span id="profitMargin" class="font-medium text-green-600">0.00%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-span-2">
+            <label for="description" class="text-sm text-gray-600 mb-1">Description</label>
+            <textarea name="description" id="description" required rows="3"
+                      class="textarea textarea-bordered w-full"
+                      placeholder="Enter product description"></textarea>
+        </div>
+
+        <button type="submit" class="col-span-2 btn btn-primary">
+            Add Product
+        </button>
+    </form>
+
+    <script>
+        function calculateProfit() {
+            const costPrice = parseFloat(document.getElementById('cost_price').value) || 0;
+            const sellingPrice = parseFloat(document.getElementById('selling_price').value) || 0;
+
+            const profitAmount = sellingPrice - costPrice;
+            const profitMargin = costPrice > 0 ? (profitAmount / costPrice) * 100 : 0;
+
+            document.getElementById('profitAmount').textContent = '$' + profitAmount.toFixed(2);
+            document.getElementById('profitMargin').textContent = profitMargin.toFixed(2) + '%';
+
+            // Update text colors based on profit
+            const profitAmountEl = document.getElementById('profitAmount');
+            const profitMarginEl = document.getElementById('profitMargin');
+
+            if (profitAmount >= 0) {
+                profitAmountEl.className = 'font-medium text-green-600';
+                profitMarginEl.className = 'font-medium text-green-600';
+            } else {
+                profitAmountEl.className = 'font-medium text-red-600';
+                profitMarginEl.className = 'font-medium text-red-600';
+            }
+        }
+
+        // Initialize calculation on page load
+        document.addEventListener('DOMContentLoaded', calculateProfit);
+    </script>
+</div>

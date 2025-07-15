@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+
+{% block main %}
+    <div class="space-y-6">
+    <!-- Header Section -->
+        <div class="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4">
+            <div>
+                <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-emerald-600">
+                    Company Management
+                </h1>
+                <p class="text-base-content/70 mt-1">Manage your company profiles and business information</p>
+            </div>
+            <button class="btn btn-primary shadow-lg"
+                    hx-get="{% url 'company_add' %}"
+                    hx-target="#companyModal .modal-box"
+                    hx-trigger="click"
+                    onclick="document.getElementById('companyModal').classList.add('modal-open')">
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                </svg>
+                Add Company
+            </button>
+        </div>
+
+    <!-- Search and Filter Section -->
+        <div class="card bg-base-100 shadow-sm p-4">
+            <div class="flex flex-col md:flex-row gap-4 items-center">
+                <div class="form-control flex-1">
+                    <div class="input-group">
+                        <input type="text"
+                               name="q"
+                               placeholder="Search companies..."
+                               class="input input-bordered input-sm w-full"
+                               value="{{ search_query }}"
+                               hx-get="{% url 'companies' %}"
+                               hx-target="#companiesContainer"
+                               hx-trigger="keyup changed delay:300ms"
+                               hx-include="[name='status_filter']">
+                        <button class="btn btn-square btn-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="form-control">
+                    <select name="status_filter"
+                            class="select select-bordered select-sm"
+                            hx-get="{% url 'companies' %}"
+                            hx-target="#companiesContainer"
+                            hx-include="[name='q']">
+                        <option value="" {% if not status_filter %}selected{% endif %}>All Companies</option>
+                        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option>
+                        <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive Only</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2 text-sm text-base-content/70">
+                    <span class="badge badge-outline">{{ companies|length }} Companies</span>
+                </div>
+            </div>
+        </div>
+
+    <!-- Companies Container -->
+        <div id="companiesContainer">
+            {% include 'partials/companies_grid.html' %}
+        </div>
+    </div>
+
+<!-- Hidden CSRF token for HTMX requests -->
+    {% csrf_token %}
+
+<!-- Company Modal -->
+    <div id="companyModal" class="modal">
+        <div class="modal-box w-11/12 max-w-5xl max-h-[90vh] overflow-y-auto">
+        <!-- Modal content will be loaded here by HTMX -->
+        </div>
+    </div>
+
+<!-- Delete Confirmation Modal -->
+    <div id="deleteModal" class="modal">
+        <div class="modal-box">
+            <h3 class="font-bold text-lg mb-4 text-error">Confirm Delete</h3>
+            <div class="flex items-center gap-3 mb-4">
+                <div class="p-3 bg-error/10 rounded-full">
+                    <svg class="w-6 h-6 text-error" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.464 0L4.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                    </svg>
+                </div>
+                <div>
+                    <p class="text-base-content">Are you sure you want to delete <strong id="deleteCompanyName" class="text-error"></strong>?</p>
+                    <p class="text-sm text-base-content/70 mt-1">This action cannot be undone.</p>
+                </div>
+            </div>
+            <div class="modal-action">
+                <button class="btn btn-outline" onclick="this.closest('.modal').classList.remove('modal-open')">Cancel</button>
+                <button id="confirmDeleteBtn" class="btn btn-error">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                    </svg>
+                    Delete Company
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+// Minimal JavaScript for modal management and delete handling
+        document.addEventListener('DOMContentLoaded', function() {
+            let currentCompanyId = null;
+
+    // Handle delete button clicks with event delegation
+            document.addEventListener('click', function(e) {
+                if (e.target.matches('.delete-company-btn') || e.target.closest('.delete-company-btn')) {
+                    const btn = e.target.matches('.delete-company-btn') ? e.target : e.target.closest('.delete-company-btn');
+                    currentCompanyId = btn.dataset.companyId;
+                    const companyName = btn.dataset.companyName;
+
+            // Set the company name in the modal
+                    document.getElementById('deleteCompanyName').textContent = companyName;
+
+            // Show the modal
+                    document.getElementById('deleteModal').classList.add('modal-open');
+                }
+            });
+
+    // Handle confirm delete button
+            document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
+                if (currentCompanyId) {
+                    console.log('Attempting to delete company:', currentCompanyId);
+
+            // Get current search parameters
+                    const searchQuery = document.querySelector('[name="q"]').value;
+                    const statusFilter = document.querySelector('[name="status_filter"]').value;
+
+            // Build URL with parameters
+                    let deleteUrl = `/companies/${currentCompanyId}/delete/`;
+                    const params = new URLSearchParams();
+                    if (searchQuery) params.append('q', searchQuery);
+                    if (statusFilter) params.append('status_filter', statusFilter);
+                    if (params.toString()) {
+                        deleteUrl += '?' + params.toString();
+                    }
+
+                    console.log('Delete URL:', deleteUrl);
+
+            // Make HTMX request (CSRF token is handled automatically by the body hx-headers)
+                    htmx.ajax('POST', deleteUrl, {
+                        target: '#companiesContainer',
+                        swap: 'innerHTML'
+                    }).then((response) => {
+                        console.log('Delete successful:', response);
+                // Close modal after successful deletion
+                        document.getElementById('deleteModal').classList.remove('modal-open');
+                        currentCompanyId = null;
+                    }).catch(error => {
+                        console.error('Delete failed:', error);
+                // Close modal even on error for now
+                        document.getElementById('deleteModal').classList.remove('modal-open');
+                        currentCompanyId = null;
+                    });
+                }
+            });
+
+    // Close modals on escape key
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    document.querySelectorAll('.modal').forEach(modal => {
+                        modal.classList.remove('modal-open');
+                    });
+                    currentCompanyId = null;
+                }
+            });
+
+    // Close modals when clicking outside
+            document.addEventListener('click', function(e) {
+                if (e.target.matches('.modal')) {
+                    e.target.classList.remove('modal-open');
+                    currentCompanyId = null;
+                }
+            });
+        });
+    </script>
+{% endblock %}
