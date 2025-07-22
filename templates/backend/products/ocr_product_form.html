@@ -118,6 +118,25 @@
                                            placeholder="Or enter new manufacturer">
                                 </div>
                             </div>
+
+                            <!-- Profit Calculation Display -->
+                            <div class="mt-6 p-4 bg-blue-50 rounded-lg">
+                                <h4 class="font-semibold text-blue-800 mb-2">Profit Calculation</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                                    <div>
+                                        <span class="text-gray-600">Cost Price:</span>
+                                        <span class="font-medium ml-2" id="display-cost-price-{{ forloop.counter0 }}">$0.00</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-600">Selling Price:</span>
+                                        <span class="font-medium ml-2" id="display-selling-price-{{ forloop.counter0 }}">$0.00</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-600">Profit:</span>
+                                        <span class="font-medium ml-2" id="display-profit-{{ forloop.counter0 }}">$0.00</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 {% empty %}
@@ -128,26 +147,26 @@
                         <span>No products were extracted from the document. Please try uploading a different document.</span>
                     </div>
                 {% endfor %}
+
+                {% if extracted_products %}
+                    <div class="flex justify-between items-center mt-8 pt-6 border-t">
+                        <div class="flex items-center space-x-4">
+                            <button type="button" id="selectAll" class="btn btn-outline btn-sm">Select All</button>
+                            <button type="button" id="deselectAll" class="btn btn-outline btn-sm">Deselect All</button>
+                        </div>
+
+                        <div class="flex space-x-3">
+                            <a href="{% url 'products' %}" class="btn btn-outline">Cancel</a>
+                            <button type="submit" class="btn btn-primary">
+                                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                                </svg>
+                                Save Products
+                            </button>
+                        </div>
+                    </div>
+                {% endif %}
             </div>
-
-            {% if extracted_products %}
-                <div class="flex justify-between items-center mt-8 pt-6 border-t">
-                    <div class="flex items-center space-x-4">
-                        <button type="button" id="selectAll" class="btn btn-outline btn-sm">Select All</button>
-                        <button type="button" id="deselectAll" class="btn btn-outline btn-sm">Deselect All</button>
-                    </div>
-
-                    <div class="flex space-x-3">
-                        <a href="{% url 'products' %}" class="btn btn-outline">Cancel</a>
-                        <button type="submit" class="btn btn-primary">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                            Save Products
-                        </button>
-                    </div>
-                </div>
-            {% endif %}
         </form>
     </div>
 

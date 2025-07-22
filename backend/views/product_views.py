@@ -6,14 +6,16 @@ from django.http import JsonResponse
 
 import csv
 import io
+import json
 
 from ..froms import product_form
 from ..models import Product
-from ..services.ocr import extract_text_from_bytes
+from ..services.ocr import OCRProcessor
 
 # Template paths as variables for easier maintenance
 PRODUCT_LIST_TEMPLATE = "pages/products.html"
 PRODUCT_ADD_TEMPLATE = "backend/products/add_product.html"
+PRODUCT_VIEW_TEMPLATE = "backend/products/view_product.html"
 PRODUCT_EDIT_TEMPLATE = "backend/products/edit_product.html"
 PRODUCT_SEARCH_RESULTS_TEMPLATE = "partials/product_search_results.html"
 OCR_PRODUCT_FORM_TEMPLATE = "backend/products/ocr_product_form.html"
@@ -36,6 +38,12 @@ def product_add(request):
             form.save()
             return redirect("products")
     return render(request, PRODUCT_ADD_TEMPLATE)
+
+
+def product_view(request, product_id):
+    """Display product details."""
+    product = get_object_or_404(Product, id=product_id)
+    return render(request, PRODUCT_VIEW_TEMPLATE, {"product": product})
 
 
 def product_edit(request, product_id):
@@ -90,16 +98,17 @@ def search_products(request):
     if manufacturer:
         products_query = products_query.filter(manfacturer=manufacturer)
 
-    products = products_query
-    context = {"products": products}
-
-    if request.htmx:
-        return render(request, PRODUCT_SEARCH_RESULTS_TEMPLATE, context)
-
-    # For JSON response, convert to values
-    products_data = products.values(
-        "id", "name", "selling_price", "cost_price", "model_number", "manfacturer"
-    )
+    products = products_query[:10]  # Limit to 10 results
+    products_data = [
+        {
+            "id": product.id,
+            "name": product.name,
+            "model_number": product.model_number,
+            "manufacturer": product.manfacturer,
+            "price": float(product.selling_price),
+        }
+        for product in products
+    ]
     return JsonResponse(list(products_data), safe=False)
 
 
@@ -115,15 +124,15 @@ def ocr_extract_products(request):
             return redirect("products")
 
         try:
-            # Read file data
-            file_data = uploaded_file.read()
-
-            # Debug info
-            print(f"File uploaded: {uploaded_file.name}, Size: {len(file_data)}")
-
-            # Use OCR to extract product data
-            csv_result = extract_text_from_bytes(file_data, uploaded_file.name, user=request.user)
-
+            # Initialize OCR service
+            ocr_service = OCRProcessor()
+            
+            # Read file bytes
+            file_bytes = uploaded_file.read()
+            
+            # Extract product information from the uploaded file
+            csv_result = ocr_service.extract_text_from_bytes(file_bytes, uploaded_file.name)
+            
             print(f"OCR Result received: {len(csv_result)} characters")
             print(f"First 300 chars: {csv_result[:300]}")
 
@@ -202,7 +211,7 @@ def ocr_extract_products(request):
                 if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                     return JsonResponse({'error': warning_msg}, status=400)
                 return redirect("products")
-
+            
         except Exception as e:
             print(f"OCR processing error: {e}")
             import traceback
@@ -230,7 +239,6 @@ def ocr_product_form(request):
         return redirect("products")
 
     if request.method == "POST":
-        # Process form submission
         created_count = 0
         skipped_count = 0
 
@@ -255,56 +263,50 @@ def ocr_product_form(request):
                     f"manufacturer_{i}_custom", ""
                 ).strip()
 
-                # Use custom manufacturer if provided, otherwise use selected one
-                # If neither is provided, use the extracted manufacturer from OCR
-                if manufacturer_custom:
-                    final_manufacturer = manufacturer_custom
-                elif manufacturer:
+                # Handle manufacturer selection
+                if manufacturer:
                     final_manufacturer = manufacturer
+                elif manufacturer_custom:
+                    final_manufacturer = manufacturer_custom
                 else:
                     final_manufacturer = product_data.get("manufacturer", "")
 
                 if name:  # Only save if name is provided
                     try:
-                        # Convert prices to float
-                        selling_price_val = (
-                            float(selling_price) if selling_price else 0.0
-                        )
-                        cost_price_val = float(cost_price) if cost_price else 0.0
-
-                        # Validate prices - must be greater than 0
-                        if cost_price_val <= 0:
-                            messages.error(request, f"Product '{name}': Cost price must be greater than 0.")
-                            skipped_count += 1
-                            continue
-                            
-                        if selling_price_val <= 0:
-                            messages.error(request, f"Product '{name}': Selling price must be greater than 0.")
-                            skipped_count += 1
-                            continue
-                            
-                        if selling_price_val < cost_price_val:
-                            messages.error(request, f"Product '{name}': Selling price cannot be less than cost price.")
-                            skipped_count += 1
-                            continue
-
-                        # Check if product already exists
-                        if not Product.objects.filter(
-                            name__iexact=name, model_number=model_number
-                        ).exists():
-                            Product.objects.create(
-                                name=name,
-                                description=description,
-                                selling_price=selling_price_val,
-                                cost_price=cost_price_val,
-                                model_number=model_number,
-                                manfacturer=final_manufacturer,
+                        # Clean selling price
+                        try:
+                            price_value = (
+                                float(selling_price.replace(",", ""))
+                                if selling_price
+                                else 0.0
                             )
-                            created_count += 1
-                        else:
-                            skipped_count += 1
-                    except (ValueError, TypeError):
-                        messages.error(request, f"Product '{name}': Invalid price format.")
+                        except (ValueError, AttributeError):
+                            price_value = 0.0
+
+                        # Clean cost price
+                        try:
+                            cost_value = (
+                                float(cost_price.replace(",", ""))
+                                if cost_price
+                                else 0.0
+                            )
+                        except (ValueError, AttributeError):
+                            cost_value = 0.0
+
+                        # Create the product
+                        product = Product.objects.create(
+                            name=name,
+                            description=description if description else name,
+                            selling_price=price_value,
+                            cost_price=cost_value,
+                            model_number=model_number,
+                            manfacturer=final_manufacturer,
+                        )
+
+                        created_count += 1
+
+                    except Exception as e:
+                        print(f"Error creating product {name}: {e}")
                         skipped_count += 1
                 else:
                     skipped_count += 1
@@ -323,56 +325,26 @@ def ocr_product_form(request):
 
         return redirect("products")
 
-    # Get manufacturers for dropdown
-    manufacturers = (
-        Product.objects.values_list("manfacturer", flat=True)
-        .distinct()
-        .exclude(manfacturer__exact="")
-        .order_by("manfacturer")
-    )
+    # Get unique manufacturers for dropdown
+    manufacturers = Product.objects.values_list("manfacturer", flat=True).distinct()
+    manufacturers = [m for m in manufacturers if m]  # Filter out empty values
 
     context = {
         "extracted_products": extracted_products,
         "manufacturers": manufacturers,
     }
-    
-    print(f"Rendering OCR form with context: {context}")
     return render(request, OCR_PRODUCT_FORM_TEMPLATE, context)
 
 
 def product_bulk_delete(request):
-    """Handle bulk deletion of selected products."""
+    """Handle bulk deletion of products."""
     if request.method == "POST":
-        selected_ids = request.POST.getlist("selected_products")
-        
-        if not selected_ids:
-            messages.error(request, "No products were selected for deletion.")
-            return redirect("products")
-        
-        try:
-            # Convert to integers and filter valid IDs
-            product_ids = [int(id) for id in selected_ids if id.isdigit()]
-            
-            if not product_ids:
-                messages.error(request, "Invalid product selections.")
-                return redirect("products")
-            
-            # Get products to delete (for logging/confirmation)
-            products_to_delete = Product.objects.filter(id__in=product_ids)
-            deleted_count = products_to_delete.count()
-            
-            if deleted_count == 0:
-                messages.error(request, "No valid products found for deletion.")
-                return redirect("products")
-            
-            # Delete the products
-            products_to_delete.delete()
-            
-            messages.success(request, f"Successfully deleted {deleted_count} product(s).")
-            
-        except ValueError:
-            messages.error(request, "Invalid product selection format.")
-        except Exception as e:
-            messages.error(request, f"Error deleting products: {str(e)}")
-    
+        product_ids = request.POST.getlist("selected_products")
+        if product_ids:
+            Product.objects.filter(id__in=product_ids).delete()
+            messages.success(
+                request, f"Successfully deleted {len(product_ids)} products."
+            )
+        else:
+            messages.warning(request, "No products selected for deletion.")
     return redirect("products")

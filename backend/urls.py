@@ -10,6 +10,7 @@ urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),  
     path("products/", views.product_list, name="products"),  
     path("products/add/", views.product_add, name="product_add"),  
+    path("products/<int:product_id>/", views.product_view, name="product_view"),  # Product view page
     path("products/<int:product_id>/edit/", views.product_edit, name="product_edit"),  # Product edit view
     path("products/<int:product_id>/delete/", views.product_delete, name="product_delete"),  # Product delete view
     path("products/bulk-delete/", views.product_bulk_delete, name="product_bulk_delete"),  # Bulk delete products
@@ -54,5 +55,5 @@ urlpatterns = [
     path("companies/<int:company_id>/delete/", views.company_delete, name="company_delete"),
     path("companies/search/", views.search_companies, name="search_companies"),
     # User preferences
-    path("preferences/", views.user_preferences, name="user_preferences"),
+    path("preferences/", views.user_preferences_view, name="user_preferences"),
 ]

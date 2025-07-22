@@ -1,12 +1,9 @@
 from django.db import models
 from django.utils import timezone
-from django.contrib.auth.models import User
 
 
-# User Preferences Model
+# Global Preferences Model (Singleton Pattern)
 class UserPreferences(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='preferences')
-    
     # API Configuration
     google_api_key = models.CharField(
         max_length=500, 
@@ -21,17 +18,27 @@ class UserPreferences(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        verbose_name = "User Preference"
-        verbose_name_plural = "User Preferences"
+        verbose_name = "Global Preferences"
+        verbose_name_plural = "Global Preferences"
     
     def __str__(self):
-        return f"{self.user.username}'s API Configuration"
+        return "Global Application Preferences"
     
     @classmethod
-    def get_or_create_for_user(cls, user):
-        """Get or create preferences for a user"""
-        preferences, created = cls.objects.get_or_create(user=user)
+    def get_or_create_global(cls):
+        """Get or create the single global preferences instance"""
+        preferences, created = cls.objects.get_or_create(
+            id=1,  # Always use ID 1 for the global instance
+            defaults={
+                'google_api_key': '',
+            }
+        )
         return preferences
+    
+    @classmethod
+    def get_global(cls):
+        """Get the global preferences instance"""
+        return cls.get_or_create_global()
 
 
 # Create your models here.

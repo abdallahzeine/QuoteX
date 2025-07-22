@@ -4,7 +4,7 @@
 from .views.base_views import index, dashboard
 from .views.product_views import (
     product_list, product_add, product_edit, product_delete, 
-    search_products, ocr_extract_products, ocr_product_form
+    search_products, ocr_extract_products, ocr_product_form, product_view, product_bulk_delete
 )
 from .views.customer_views import (
     customer_list, customer_add, customer_delete, search_customers

@@ -1,240 +1,259 @@
 {% extends 'base.html' %}
 
 {% block main %}
-    <div class="space-y-6">
-        <div class="flex justify-between items-center">
-            <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-emerald-600">
-                Create New Quote</h1>
-            <a href="{% url 'quotes' %}"
-               class="flex items-center space-x-2 px-4 py-2 rounded-full text-gray-700 hover:bg-white/50 transition-all duration-300">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                </svg>
-                <span>Back to Quotes</span>
-            </a>
+    <div class="space-y-8 min-h-screen">
+        <!-- Header -->
+        <div class="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4">
+            <div class="space-y-2">
+                <div class="flex items-center space-x-4">
+                    <a href="{% url 'quotes' %}" class="btn btn-circle btn-ghost hover:bg-quotex-bg">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                    </a>
+                    <h1 class="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary via-primary-light to-quotex-accent">
+                        Create New Quote
+                    </h1>
+                </div>
+                <p class="text-quotex-text-muted text-lg">Create a new quote for your customer</p>
+            </div>
         </div>
 
-        <div class="card bg-base-100 shadow-xl p-6">
-        <!-- Add Alert Container -->
-            <div id="alertContainer" class="mb-6 hidden">
-                <div class="rounded-lg bg-red-50 p-4">
-                    <div class="flex">
-                        <div class="flex-shrink-0">
-                            <svg class="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                                <path fill-rule="evenodd"
-                                      d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                                      clip-rule="evenodd" />
-                            </svg>
-                        </div>
-                        <div class="ml-3">
-                            <h3 class="text-sm font-medium text-red-800">Please correct the following errors:</h3>
-                            <div class="mt-2 text-sm text-red-700" id="alertText"></div>
-                        </div>
-                    </div>
-                </div>
+        <!-- Add Quote Form -->
+        <div class="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg overflow-hidden">
+            <div class="bg-gradient-to-r from-quotex-bg to-quotex-surface p-6 border-b border-quotex-border">
+                <h2 class="text-xl font-semibold text-quotex-text">Quote Information</h2>
+                <p class="text-quotex-text-muted mt-1">Fill in the details for your new quote</p>
             </div>
-            <form action="{% url 'quote_add' %}" method="POST" class="space-y-8" id="quoteForm">
-                {% csrf_token %}
 
-            <!-- Company Selection Section -->
-                <div class="card bg-base-100 shadow-sm p-6 mb-6">
-                    <h3 class="text-xl font-semibold text-gray-800 mb-4 flex items-center space-x-2">
-                        <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                  d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-2m-14 0h2m-2 0h-2m28 0h2a2 2 0 002-2V9a2 2 0 00-2-2M9 7h6m-6 4h6m-6 4h6" />
+            <div class="p-6">
+                <!-- Alert Container -->
+                <div id="alertContainer" class="mb-6 hidden">
+                    <div class="alert alert-error bg-quotex-error/10 border border-quotex-error/20 text-quotex-error">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
-                        <span>Company</span>
-                    </h3>
-                    <div class="mb-4">
-                        <label for="company_profile" class="block text-sm font-medium text-gray-700 mb-2">Select Company</label>
-                        <select name="company_profile" id="companySelect" class="select select-bordered w-full" required>
-                            <option value="">Choose a company...</option>
-                            {% for company in companies %}
-                                <option value="{{ company.id }}">
-                                    {{ company.name }}
-                                    {% if company.city %}({{ company.city }}){% endif %}
-                                </option>
-                            {% endfor %}
-                        </select>
+                        <div>
+                            <h3 class="font-bold">Please correct the following errors:</h3>
+                            <div class="text-xs" id="alertText"></div>
+                        </div>
                     </div>
                 </div>
 
-            <!-- Customer Selection Section -->
-                <div class="card bg-base-100 shadow-sm p-6 mb-6">
-                    <h3 class="text-xl font-semibold text-gray-800 mb-4 flex items-center space-x-2">
-                        <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                        </svg>
-                        <span>Customer</span>
-                    </h3>
-                    <div class="mb-4">
-                        <label for="customer" class="block text-sm font-medium text-gray-700 mb-2">Select Customer</label>
-                        <select name="customer" id="customerSelect" class="select select-bordered w-full" required>
-                            <option value="">Choose a customer...</option>
-                            {% for customer in customers %}
-                                <option value="{{ customer.id }}">
-                                    {{ customer.name }}
-                                    {% if customer.phone %}- {{ customer.phone }}{% endif %}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
+                <form action="{% url 'quote_add' %}" method="POST" class="space-y-8" id="quoteForm">
+                    {% csrf_token %}
+                    <div class="grid grid-cols-2 gap-2">
+                    
 
-            <!-- Tax Section -->
-                <div class="card bg-base-100 shadow-sm p-6 mb-6">
-                    <h3 class="text-xl font-semibold text-gray-800 mb-4 flex items-center space-x-2">
-                        <svg class="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                  d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-                        </svg>
-                        <span>Tax Profile</span>
-                    </h3>
-
-                    <!-- Tax Profile Selection -->
-                    <div class="mb-4">
-                        <label for="tax_profile" class="block text-sm font-medium text-gray-700 mb-2">Select Tax Profile</label>
-                        <select name="tax_profile" id="taxProfileSelect" class="select select-bordered w-full">
-                            <option value="">No Tax (0%)</option>
-                            {% for tax_profile in tax_profiles %}
-                                <option value="{{ tax_profile.id }}" data-rate="{{ tax_profile.get_percentage }}">
-                                    {{ tax_profile.name }} ({{ tax_profile.get_percentage }}%)
-                                </option>
-                            {% endfor %}
-                        </select>
-                        <p class="text-xs text-gray-500 mt-1">Choose a predefined tax profile or select "No Tax" for 0% tax rate</p>
+                    <!-- Customer Selection Section -->
+                    <div class="bg-quotex-bg/30 border border-quotex-border rounded-lg p-6">
+                        <h3 class="text-lg font-semibold text-quotex-text mb-4 flex items-center space-x-2">
+                            <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                            <span>Customer</span>
+                        </h3>
+                        <div class="space-y-2">
+                            <label for="customer" class="label">
+                                <span class="label-text font-medium text-quotex-text">Select Customer *</span>
+                            </label>
+                            <select name="customer" id="customerSelect" class="select select-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary" required>
+                                <option value="">Choose a customer...</option>
+                                {% for customer in customers %}
+                                    <option value="{{ customer.id }}">
+                                        {{ customer.name }}
+                                        {% if customer.phone %}- {{ customer.phone }}{% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
                     </div>
 
-                    <!-- Hidden tax rate input for form submission -->
-                    <input type="hidden" name="tax_rate" id="taxRateInput" value="0.00">
+                    <!-- Tax Section -->
+                    <div class="bg-quotex-bg/30 border border-quotex-border rounded-lg p-6">
+                        <h3 class="text-lg font-semibold text-quotex-text mb-4 flex items-center space-x-2">
+                            <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                            <span>Tax Profile</span>
+                        </h3>
+                        <div class="space-y-2">
+                            <label for="tax_profile" class="label">
+                                <span class="label-text font-medium text-quotex-text">Select Tax Profile</span>
+                            </label>
+                            <select name="tax_profile" id="taxProfileSelect" class="select select-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
+                                <option value="">No Tax (0%)</option>
+                                {% for tax_profile in tax_profiles %}
+                                    <option value="{{ tax_profile.id }}" data-rate="{{ tax_profile.get_percentage }}">
+                                        {{ tax_profile.name }} ({{ tax_profile.get_percentage }}%)
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <div class="label">
+                                <span class="label-text-alt text-quotex-text-muted">Choose a predefined tax profile or select "No Tax" for 0% tax rate</span>
+                            </div>
+                        </div>
+                        <!-- Hidden tax rate input for form submission -->
+                        <input type="hidden" name="tax_rate" id="taxRateInput" value="0.00">
+                    </div>
+                    <!-- Company Selection Section -->
+                    <div class="bg-quotex-bg/30 border col-span-2 border-quotex-border rounded-lg p-6">
+                        <h3 class="text-lg font-semibold text-quotex-text mb-4 flex items-center space-x-2">
+                            <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-2m-14 0h2m-2 0h-2m28 0h2a2 2 0 002-2V9a2 2 0 00-2-2M9 7h6m-6 4h6m-6 4h6" />
+                            </svg>
+                            <span>Company</span>
+                        </h3>
+                        <div class="space-y-2">
+                            <label for="company_profile" class="label">
+                                <span class="label-text font-medium text-quotex-text">Select Company *</span>
+                            </label>
+                            <select name="company_profile" id="companySelect" class="select select-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary" required>
+                                <option value="">Choose a company...</option>
+                                {% for company in companies %}
+                                    <option value="{{ company.id }}">
+                                        {{ company.name }}
+                                        {% if company.city %}({{ company.city }}){% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
                 </div>
+                    <!-- Products Section -->
+                    <div class="bg-quotex-bg/30 border border-quotex-border rounded-lg p-6">
+                        <h3 class="text-lg font-semibold text-quotex-text mb-4 flex items-center space-x-2">
+                            <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                            </svg>
+                            <span>Quote Items</span>
+                        </h3>
 
-            <!-- Products Section -->
-                <div class="card bg-base-100 shadow-sm p-6">
-                    <h3 class="text-xl font-semibold text-gray-800 mb-4 flex items-center space-x-2">
-                        <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                  d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                        </svg>
-                        <span>Quote Items</span>
-                    </h3>
-
-                    <div id="quote-items" class="space-y-4">
-                    <!-- Initial Quote Item -->
-                        <div class="quote-item card bg-base-100 p-5 shadow-sm hover:shadow-md transition-all duration-300">
-                            <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div class="md:col-span-5">
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">Product</label>
-                                    <div class="relative">
-                                        <input type="hidden" name="product" class="product-id-input">
-                                        <input type="text" readonly placeholder="Select a product"
-                                               class="product-name-input w-full rounded-lg border border-gray-300/50 bg-gray-100/50 shadow-sm px-4 py-2.5 pr-10 cursor-pointer">
-                                        <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-                                            <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24"
-                                                 width="24px" fill="#434343">
-                                                <path
-                                                    d="M40-480v-80h80v80H40Zm800 0v-80h80v80h-80ZM40-640v-80h80v80H40Zm800 0v-80h80v80h-80ZM40-800v-80h80v80H40Zm160 320v-80h80v80h-80Zm480 0v-80h80v80h-80Zm160-320v-80h80v80h-80Zm-640 0v-80h80v80h-80Zm160 0v-80h80v80h-80Zm160 0v-80h80v80h-80Zm160 0v-80h80v80h-80ZM473-40q-24 0-46-9t-39-26L184-280l33-34q14-14 34-19t40 0l69 20v-327q0-17 11.5-28.5T400-680q17 0 28.5 11.5T440-640v433l-98-28 103 103q6 6 13 9t15 3h167q33 0 56.5-23.5T720-200v-160q0-17 11.5-28.5T760-400q17 0 28.5 11.5T800-360v160q0 66-47 113T640-40H473Zm7-280v-160q0-17 11.5-28.5T520-520q17 0 28.5 11.5T560-480v160h-80Zm120 0v-120q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440v120h-80Zm40 200H445h195Z" />
-                                            </svg>
+                        <div id="quote-items" class="space-y-4">
+                            <!-- Initial Quote Item -->
+                            <div class="quote-item bg-quotex-surface border border-quotex-border rounded-lg p-5 shadow-sm hover:shadow-md transition-all duration-300">
+                                <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                    <div class="md:col-span-5">
+                                        <label class="label">
+                                            <span class="label-text font-medium text-quotex-text">Product</span>
+                                        </label>
+                                        <div class="relative">
+                                            <input type="hidden" name="product" class="product-id-input">
+                                            <input type="text" readonly placeholder="Select a product"
+                                                   class="product-name-input w-full input input-bordered border-quotex-border bg-quotex-bg text-quotex-text cursor-pointer pr-10">
+                                            <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                                                <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24"
+                                                     width="24px" fill="currentColor" class="text-quotex-text-muted">
+                                                    <path
+                                                        d="M40-480v-80h80v80H40Zm800 0v-80h80v80h-80ZM40-640v-80h80v80H40Zm800 0v-80h80v80h-80ZM40-800v-80h80v80H40Zm160 320v-80h80v80h-80Zm480 0v-80h80v80h-80Zm160-320v-80h80v80h-80Zm-640 0v-80h80v80h-80Zm160 0v-80h80v80h-80Zm160 0v-80h80v80h-80Zm160 0v-80h80v80h-80ZM473-40q-24 0-46-9t-39-26L184-280l33-34q14-14 34-19t40 0l69 20v-327q0-17 11.5-28.5T400-680q17 0 28.5 11.5T440-640v433l-98-28 103 103q6 6 13 9t15 3h167q33 0 56.5-23.5T720-200v-160q0-17 11.5-28.5T760-400q17 0 28.5 11.5T800-360v160q0 66-47 113T640-40H473Zm7-280v-160q0-17 11.5-28.5T520-520q17 0 28.5 11.5T560-480v160h-80Zm120 0v-120q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440v120h-80Zm40 200H445h195Z" />
+                                                </svg>
+                                            </div>
                                         </div>
                                     </div>
+                                    <div class="md:col-span-2">
+                                        <label class="label">
+                                            <span class="label-text font-medium text-quotex-text">Sales Price</span>
+                                        </label>
+                                        <input type="number" name="unit_price" step="0.01"
+                                               class="unit-price-input w-full input input-bordered border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label class="label">
+                                            <span class="label-text font-medium text-quotex-text">Quantity</span>
+                                        </label>
+                                        <input type="number" name="quantity" min="1" value="1"
+                                               class="quantity-input w-full input input-bordered border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label class="label">
+                                            <span class="label-text font-medium text-quotex-text">Line Total</span>
+                                        </label>
+                                        <div class="line-total py-2.5 px-4 bg-primary/10 rounded-lg border border-primary/20 text-right font-semibold text-primary">
+                                            $0.00</div>
+                                    </div>
+                                    <div class="md:col-span-1 flex items-end justify-center">
+                                        <button type="button"
+                                                class="remove-item-btn p-2 text-quotex-text-muted hover:text-quotex-error focus:outline-none hidden transition-colors">
+                                            <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                            </svg>
+                                        </button>
+                                    </div>
                                 </div>
-                                <div class="md:col-span-2">
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">Sales Price ($)</label>
-                                    <input type="number" name="unit_price" step="0.01"
-                                           class="unit-price-input w-full rounded-lg border border-gray-300/50 bg-white/50 shadow-sm focus:border-blue-500 focus:ring-blue-500 px-4 py-2.5 transition-colors">
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mt-6 gap-4">
+                            <button type="button" id="add-item"
+                                    class="btn bg-primary text-quotex-surface hover:bg-primary/80 shadow-lg flex items-center space-x-2 transition-all duration-200">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                          d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                                </svg>
+                                <span>Add Another Product</span>
+                            </button>
+
+                            <div class="flex items-center space-x-4">
+                                <div class="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
+                                    <span class="font-medium text-quotex-text">Subtotal: </span>
+                                    <span id="quote-subtotal" class="font-bold text-lg text-primary">$0.00</span>
                                 </div>
-                                <div class="md:col-span-2">
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
-                                    <input type="number" name="quantity" min="1" value="1"
-                                           class="quantity-input w-full rounded-lg border border-gray-300/50 bg-white/50 shadow-sm focus:border-blue-500 focus:ring-blue-500 px-4 py-2.5 transition-colors">
+                                <div class="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
+                                    <span class="font-medium text-quotex-text">Tax Amount: </span>
+                                    <span id="quote-tax-amount" class="font-bold text-lg text-primary">$0.00</span>
                                 </div>
-                                <div class="md:col-span-2">
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">Line Total</label>
-                                    <div
-                                        class="line-total py-2.5 px-4 bg-blue-50/50 rounded-lg border border-blue-100/50 text-right font-semibold text-blue-600">
-                                        $0.00</div>
-                                </div>
-                                <div class="md:col-span-1 flex items-end justify-center">
-                                    <button type="button"
-                                            class="remove-item-btn p-2 text-gray-400 hover:text-red-500 focus:outline-none hidden transition-colors">
-                                        <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                        </svg>
-                                    </button>
+                                <div class="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
+                                    <span class="font-medium text-quotex-text">Grand Total: </span>
+                                    <span id="quote-grand-total" class="font-bold text-lg text-primary">$0.00</span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mt-6 gap-4">
-                        <button type="button" id="add-item"
-                                class="flex items-center space-x-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-emerald-600 text-white font-semibold rounded-full hover:shadow-lg transform hover:scale-105 transition-all duration-300">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                      d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                    <!-- Form Actions -->
+                    <div class="flex justify-end space-x-3 pt-4 border-t border-quotex-border">
+                        <a href="{% url 'quotes' %}" class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg">
+                            Cancel
+                        </a>
+                        <button type="submit"
+                                class="btn bg-primary text-quotex-surface hover:bg-primary/80 shadow-lg">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                             </svg>
-                            <span>Add Another Product</span>
+                            Create Quote
                         </button>
-
-                        <div class="flex items-center space-x-4">
-                            <div
-                                class="backdrop-blur-md bg-blue-50/30 px-6 py-3 rounded-xl border border-blue-100/50 text-right">
-                                <span class="font-medium text-gray-700">Subtotal: </span>
-                                <span id="quote-subtotal" class="font-bold text-lg text-blue-600">$0.00</span>
-                            </div>
-                            <div
-                                class="backdrop-blur-md bg-blue-50/30 px-6 py-3 rounded-xl border border-blue-100/50 text-right">
-                                <span class="font-medium text-gray-700">Tax Amount: </span>
-                                <span id="quote-tax-amount" class="font-bold text-lg text-blue-600">$0.00</span>
-                            </div>
-                            <div
-                                class="backdrop-blur-md bg-blue-50/30 px-6 py-3 rounded-xl border border-blue-100/50 text-right">
-                                <span class="font-medium text-gray-700">Grand Total: </span>
-                                <span id="quote-grand-total" class="font-bold text-lg text-blue-600">$0.00</span>
-                            </div>
-                        </div>
                     </div>
-                </div>
-
-                <div class="flex justify-end space-x-4">
-                    <a href="{% url 'quotes' %}"
-                       class="px-6 py-2.5 rounded-full border border-gray-300/50 text-gray-700 hover:bg-white/50 transition-all duration-300">
-                        Cancel
-                    </a>
-                    <button type="submit"
-                            class="px-6 py-2.5 bg-gradient-to-r from-blue-600 to-emerald-600 text-white font-semibold rounded-full hover:shadow-lg transform hover:scale-105 transition-all duration-300">
-                        Create Quote
-                    </button>
-                </div>
-            </form>
+                </form>
+            </div>
         </div>
     </div>
 
-<!-- Include Product Search Modal -->
+    <!-- Include Product Search Modal -->
     {% include 'partials/product_search_modal.html' %}
 
-<!-- Delete Confirmation Modal -->
-    <dialog id="deleteConfirmModal" class="modal backdrop-blur-xl">
-        <div class="modal-box bg-white/90 border border-white/50">
-            <div class="text-center p-6">
-                <svg class="mx-auto mb-4 w-14 h-14 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                     xmlns="http://www.w3.org/2000/svg">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                          d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
-                    </path>
-                </svg>
-                <h3 class="text-lg font-medium text-gray-900 mb-2">Remove Item</h3>
-                <p class="text-gray-500 mb-4">Are you sure you want to remove this item from your quote?</p>
-                <div class="flex justify-center space-x-4">
-                    <button id="cancelDelete" class="btn btn-outline" onclick="document.getElementById('deleteConfirmModal').close()">Cancel</button>
-                    <button id="confirmDelete" class="btn btn-error">Remove</button>
+    <!-- Delete Confirmation Modal -->
+    <dialog id="deleteConfirmModal" class="modal backdrop-blur-sm">
+        <div class="modal-box bg-quotex-surface border border-quotex-border shadow-2xl rounded-xl">
+            <div class="text-center space-y-4">
+                <div class="w-16 h-16 bg-quotex-error/10 rounded-full flex items-center justify-center mx-auto">
+                    <svg class="w-8 h-8 text-quotex-error" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-xl font-bold text-quotex-text">Remove Item</h3>
+                    <p class="text-quotex-text-muted mt-2">Are you sure you want to remove this item from your quote?</p>
+                </div>
+                <div class="modal-action justify-center">
+                    <button id="cancelDelete" class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg">Cancel</button>
+                    <button id="confirmDelete" class="btn bg-quotex-error text-quotex-surface hover:bg-quotex-error/80 shadow-lg">Remove</button>
                 </div>
             </div>
         </div>
-
-        <!-- Click outside to close -->
         <form method="dialog" class="modal-backdrop">
             <button>close</button>
         </form>
@@ -249,11 +268,11 @@
             const quoteGrandTotal = document.getElementById('quote-grand-total');
             const taxRateInput = document.getElementById('taxRateInput');
 
-        // Modals
+            // Modals
             const deleteModal = document.getElementById('deleteConfirmModal');
             const productSearchModal = document.getElementById('productSearchModal');
 
-        // Modal Buttons
+            // Modal Buttons
             const cancelDeleteBtn = document.getElementById('cancelDelete');
             const confirmDeleteBtn = document.getElementById('confirmDelete');
             const closeProductModalBtn = document.getElementById('closeProductModal');
@@ -261,7 +280,7 @@
             let itemToDelete = null;
             let activeQuoteItem = null;
 
-        // --- Modal Handling ---
+            // --- Modal Handling ---
             function openProductModal(quoteItem) {
                 activeQuoteItem = quoteItem;
                 document.getElementById('productSearchModal').showModal();
@@ -289,7 +308,7 @@
                 itemToDelete = null;
             }
 
-        // --- Product Selection (HTMX will handle the search) ---
+            // --- Product Selection (HTMX will handle the search) ---
             document.addEventListener('click', function (e) {
                 if (e.target.closest('.product-item')) {
                     const productItem = e.target.closest('.product-item');
@@ -309,13 +328,12 @@
                 closeProductModal();
             }
 
-
-        // --- Quote Item Logic ---
+            // --- Quote Item Logic ---
             addItemBtn.addEventListener('click', function () {
                 const firstItem = document.querySelector('.quote-item');
                 const newItem = firstItem.cloneNode(true);
 
-            // Reset the values
+                // Reset the values
                 newItem.querySelector('.product-id-input').value = '';
                 newItem.querySelector('.product-name-input').value = '';
                 newItem.querySelector('input[name="unit_price"]').value = '';
@@ -350,11 +368,11 @@
             }
 
             function addEventListenersToItem(item) {
-            // Product selection
+                // Product selection
                 const productNameInput = item.querySelector('.product-name-input');
                 productNameInput.addEventListener('click', () => openProductModal(item));
 
-            // Price and quantity
+                // Price and quantity
                 const unitPriceInput = item.querySelector('.unit-price-input');
                 const quantityInput = item.querySelector('.quantity-input');
                 const lineTotal = item.querySelector('.line-total');
@@ -370,20 +388,19 @@
                 unitPriceInput.addEventListener('input', updateLineTotal);
                 quantityInput.addEventListener('input', updateLineTotal);
 
-            // Remove button
+                // Remove button
                 const removeBtn = item.querySelector('.remove-item-btn');
                 removeBtn.addEventListener('click', () => openDeleteModal(item));
             }
 
-        // --- Initialization ---
+            // --- Initialization ---
             document.querySelectorAll('.quote-item').forEach(item => {
                 addEventListenersToItem(item);
             });
             updateRemoveButtonsVisibility();
             updateTotal(); // Calculate initial totals
 
-
-        // Update the total quote value
+            // Update the total quote value
             function updateTotal() {
                 let subtotal = 0;
                 document.querySelectorAll('.line-total').forEach(lineTotal => {
@@ -419,7 +436,7 @@
                 updateTotal();
             });
 
-        // Form validation
+            // Form validation
             const form = document.getElementById('quoteForm');
             const alertContainer = document.getElementById('alertContainer');
             const alertText = document.getElementById('alertText');
@@ -427,7 +444,7 @@
             function showAlert(messages) {
                 alertText.innerHTML = messages.map(msg => `<p class="mb-1">• ${msg}</p>`).join('');
                 alertContainer.classList.remove('hidden');
-            // Smooth scroll to alert
+                // Smooth scroll to alert
                 alertContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
 
@@ -442,7 +459,7 @@
 
                 const errors = [];
 
-            // Validate customer selection
+                // Validate customer selection
                 const customerSelect = document.getElementById('customerSelect');
                 if (!customerSelect.value) {
                     errors.push('Please select a customer');
@@ -454,7 +471,7 @@
                     errors.push('Please select a company');
                 }
 
-            // Validate quote items
+                // Validate quote items
                 const quoteItems = document.querySelectorAll('.quote-item');
                 let hasValidItem = false;
 
@@ -488,7 +505,7 @@
                     return;
                 }
 
-            // If validation passes, submit the form
+                // If validation passes, submit the form
                 this.submit();
             });
         });

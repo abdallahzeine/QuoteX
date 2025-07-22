@@ -2,25 +2,27 @@
 Middleware for user preferences management.
 """
 from django.utils.deprecation import MiddlewareMixin
+from django.core.cache import cache
 from .models import UserPreferences
 
 
 class UserPreferencesMiddleware(MiddlewareMixin):
     """
-    Middleware to ensure every authenticated user has preferences.
-    Creates default preferences if they don't exist.
+    Middleware to ensure global preferences are available in the request.
     """
     
     def process_request(self, request):
         """
-        Check if authenticated user has preferences, create if not.
+        Add global preferences to the request object.
         """
-        if hasattr(request, 'user') and request.user.is_authenticated:
-            try:
-                # Try to get existing preferences
-                request.user.preferences
-            except UserPreferences.DoesNotExist:
-                # Create default preferences for the user
-                UserPreferences.objects.create(user=request.user)
+        # Get or create global preferences
+        try:
+            preferences = UserPreferences.get_global()
+        except Exception:
+            # If there's any issue, create default preferences
+            preferences = UserPreferences.get_or_create_global()
+        
+        # Add preferences to request
+        request.global_preferences = preferences
         
         return None

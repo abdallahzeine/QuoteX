@@ -7,11 +7,8 @@ from django.conf import settings
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
 
-try:
-    from google import genai
-    GOOGLE_GENAI_AVAILABLE = True
-except ImportError:
-    GOOGLE_GENAI_AVAILABLE = False
+from google import genai
+
 
 
 class OCRProcessor:
@@ -20,16 +17,13 @@ class OCRProcessor:
     using Google Gemini model.
     """
     
-    def __init__(self, api_key: Optional[str] = None, user: Optional["User"] = None):
+    def __init__(self, api_key: Optional[str] = None):
         """
         Initialize the OCR processor with Google GenAI client.
         
         Args:
-            api_key: Google API key. If None, tries to get from user preferences, environment, or Django settings.
-            user: Django User instance to get API key from preferences. If None, uses environment/settings.
+            api_key: Google API key. If None, tries to get from global preferences, environment, or Django settings.
         """
-        if not GOOGLE_GENAI_AVAILABLE:
-            raise ImportError("Google GenAI SDK is required. Install with: pip install google-genai")
         
         # Get API key from multiple sources in priority order:
         # 1. Parameter
@@ -38,11 +32,11 @@ class OCRProcessor:
         # 4. Django settings
         self.api_key = api_key
         
-        if not self.api_key and user:
+        if not self.api_key:
             try:
                 # Import here to avoid circular imports
                 from backend.models import UserPreferences
-                preferences = UserPreferences.get_or_create_for_user(user)
+                preferences = UserPreferences.get_global()
                 self.api_key = preferences.google_api_key
             except Exception:
                 # Silently continue if database lookup fails
@@ -158,7 +152,7 @@ class OCRProcessor:
         if not self.api_key or not self.client:
             raise ValueError(
                 "Google API key not available. Please set it in:\n"
-                "1. User preferences (database)\n"
+                "1. Global preferences (database)\n"
                 "2. GOOGLE_API_KEY environment variable\n"
                 "3. Django settings GOOGLE_API_KEY\n"
                 "4. Or pass it as a parameter when creating OCRProcessor"
@@ -248,7 +242,7 @@ class OCRProcessor:
         return self.extract_text_from_bytes(file_bytes, filename)
 
 
-def extract_text_from_bytes(file_bytes: bytes, filename: Optional[str] = None, user: Optional["User"] = None) -> str:
+def extract_text_from_bytes(file_bytes: bytes, filename: Optional[str] = None) -> str:
     """
     Convenience function to extract product data from file bytes.
     Creates a new OCRProcessor instance for each call.
@@ -256,19 +250,18 @@ def extract_text_from_bytes(file_bytes: bytes, filename: Optional[str] = None, u
     Args:
         file_bytes: The file content as bytes
         filename: Optional filename for context
-        user: Optional Django User instance to get API key from preferences
         
     Returns:
         CSV string with extracted product data
     """
-    processor = OCRProcessor(user=user)
+    processor = OCRProcessor()
     return processor.extract_text_from_bytes(file_bytes, filename)
 
 
 # Legacy function name for backward compatibility
-def process_file_from_bytes(file_bytes: bytes, filename: Optional[str] = None, user: Optional["User"] = None) -> str:
+def process_file_from_bytes(file_bytes: bytes, filename: Optional[str] = None) -> str:
     """
     Legacy function for backward compatibility.
     """
-    return extract_text_from_bytes(file_bytes, filename, user)
+    return extract_text_from_bytes(file_bytes, filename)
 

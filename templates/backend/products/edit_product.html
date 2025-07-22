@@ -1,161 +1,165 @@
-{% load preferences_tags %}
-
-<form hx-post="{% url 'product_edit' product.id %}" 
-      hx-swap="outerHTML" 
-      hx-target="this"
-      class="space-y-6">
-    {% csrf_token %}
-    
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Product Name -->
-        <div class="space-y-2">
-            <label class="label">
-                <span class="label-text font-medium text-quotex-text">Product Name *</span>
-            </label>
-            <input type="text" 
-                   name="name" 
-                   value="{{ product.name }}"
-                   placeholder="Enter product name" 
-                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary"
-                   required>
-        </div>
-
-        <!-- Product Type -->
-        <div class="space-y-2">
-            <label class="label">
-                <span class="label-text font-medium text-quotex-text">Product Type</span>
-            </label>
-            <input type="text" 
-                   name="product_type" 
-                   value="{{ product.product_type }}"
-                   placeholder="e.g., Electronics, Hardware" 
-                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
-        </div>
-
-        <!-- Manufacturer -->
-        <div class="space-y-2">
-            <label class="label">
-                <span class="label-text font-medium text-quotex-text">Manufacturer</span>
-            </label>
-            <input type="text" 
-                   name="manfacturer" 
-                   value="{{ product.manfacturer }}"
-                   placeholder="Enter manufacturer name" 
-                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
-        </div>
-
-        <!-- Model Number -->
-        <div class="space-y-2">
-            <label class="label">
-                <span class="label-text font-medium text-quotex-text">Model Number</span>
-            </label>
-            <input type="text" 
-                   name="model_number" 
-                   value="{{ product.model_number }}"
-                   placeholder="Enter model number" 
-                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
-        </div>
-
-        <!-- Cost Price -->
-        <div class="space-y-2">
-            <label class="label">
-                <span class="label-text font-medium text-quotex-text">Cost Price *</span>
-            </label>
-            <div class="relative">
-                <span class="absolute left-3 top-1/2 transform -translate-y-1/2 text-quotex-text-muted">{% get_currency_symbol %}</span>
-                <input type="number" 
-                       name="cost_price" 
-                       value="{{ product.cost_price }}"
-                       step="0.01" 
-                       min="0.01" 
-                       placeholder="0.00" 
-                       class="input input-bordered w-full pl-8 border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary"
-                       required>
-            </div>
-            <div class="label">
-                <span class="label-text-alt text-quotex-text-muted">Base price without profit</span>
-            </div>
-        </div>
-
-        <!-- Selling Price -->
-        <div class="space-y-2">
-            <label class="label">
-                <span class="label-text font-medium text-quotex-text">Selling Price *</span>
-            </label>
-            <div class="relative">
-                <span class="absolute left-3 top-1/2 transform -translate-y-1/2 text-quotex-text-muted">{% get_currency_symbol %}</span>
-                <input type="number" 
-                       name="selling_price" 
-                       value="{{ product.selling_price }}"
-                       step="0.01" 
-                       min="0.01" 
-                       placeholder="0.00" 
-                       class="input input-bordered w-full pl-8 border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary"
-                       required>
-            </div>
-            <div class="label">
-                <span class="label-text-alt text-quotex-text-muted">Final selling price</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Description -->
-    <div class="space-y-2">
-        <label class="label">
-            <span class="label-text font-medium text-quotex-text">Description</span>
-        </label>
-        <textarea name="description" 
-                  rows="3" 
-                  placeholder="Enter product description" 
-                  class="textarea textarea-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">{{ product.description }}</textarea>
-    </div>
-
-    <!-- Profit Information -->
-    <div class="bg-gradient-to-r from-quotex-success/5 to-quotex-success/10 border border-quotex-success/20 rounded-lg p-4">
-        <div class="flex items-start space-x-3">
-            <div class="p-2 bg-quotex-success/10 rounded-lg">
-                <svg class="w-5 h-5 text-quotex-success" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"></path>
-                </svg>
-            </div>
-            <div class="space-y-1">
-                <h3 class="font-bold text-quotex-text">Current Profit Information</h3>
-                <div class="text-sm text-quotex-text-muted space-y-1">
-                    <div>• Profit Margin: {{ product.profit_margin|floatformat:2 }}%</div>
-                    <div>• Profit Amount: {% get_currency_symbol %}{{ product.profit_amount|floatformat:2 }}</div>
+{% extends 'base.html' %}
+{% block main %}
+    <div class="space-y-8 min-h-screen">
+        <!-- Header -->
+        <div class="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4">
+            <div class="space-y-2">
+                <div class="flex items-center space-x-4">
+                    <a href="{% url 'products' %}" class="btn btn-circle btn-ghost hover:bg-quotex-bg">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                    </a>
+                    <h1 class="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary via-primary-light to-quotex-accent">
+                        Edit Product
+                    </h1>
                 </div>
+                <p class="text-quotex-text-muted text-lg">Update product details and pricing</p>
+            </div>
+        </div>
+
+        <!-- Edit Product Form -->
+        <div class="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg overflow-hidden">
+            <div class="bg-gradient-to-r from-quotex-bg to-quotex-surface p-6 border-b border-quotex-border">
+                <h2 class="text-xl font-semibold text-quotex-text">Product Information</h2>
+                <p class="text-quotex-text-muted mt-1">Update the details for {{ product.name }}</p>
+            </div>
+
+            <div class="p-6">
+                <form method="post" class="space-y-6">
+                    {% csrf_token %}
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Product Name -->
+                        <div class="space-y-2">
+                            <label class="label">
+                                <span class="label-text font-medium text-quotex-text">Product Name *</span>
+                            </label>
+                            <input type="text" 
+                                   name="name" 
+                                   value="{{ product.name }}"
+                                   placeholder="Enter product name" 
+                                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary"
+                                   required>
+                        </div>
+
+                        <!-- Product Type -->
+                        <div class="space-y-2">
+                            <label class="label">
+                                <span class="label-text font-medium text-quotex-text">Product Type</span>
+                            </label>
+                            <input type="text" 
+                                   name="product_type" 
+                                   value="{{ product.product_type }}"
+                                   placeholder="e.g., Electronics, Hardware" 
+                                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
+                        </div>
+
+                        <!-- Manufacturer -->
+                        <div class="space-y-2">
+                            <label class="label">
+                                <span class="label-text font-medium text-quotex-text">Manufacturer</span>
+                            </label>
+                            <input type="text" 
+                                   name="manfacturer" 
+                                   value="{{ product.manfacturer }}"
+                                   placeholder="Enter manufacturer name" 
+                                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
+                        </div>
+
+                        <!-- Model Number -->
+                        <div class="space-y-2">
+                            <label class="label">
+                                <span class="label-text font-medium text-quotex-text">Model Number</span>
+                            </label>
+                            <input type="text" 
+                                   name="model_number" 
+                                   value="{{ product.model_number }}"
+                                   placeholder="Enter model number" 
+                                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">
+                        </div>
+
+                        <!-- Cost Price -->
+                        <div class="space-y-2">
+                            <label class="label">
+                                <span class="label-text font-medium text-quotex-text">Cost Price *</span>
+                            </label>
+                            <input type="number" 
+                                   name="cost_price" 
+                                   value="{{ product.cost_price }}"
+                                   step="0.01" 
+                                   min="0.01" 
+                                   placeholder="0.00" 
+                                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary"
+                                   required>
+                            <div class="label">
+                                <span class="label-text-alt text-quotex-text-muted">Base price without profit</span>
+                            </div>
+                        </div>
+
+                        <!-- Selling Price -->
+                        <div class="space-y-2">
+                            <label class="label">
+                                <span class="label-text font-medium text-quotex-text">Selling Price *</span>
+                            </label>
+                            <input type="number" 
+                                   name="selling_price" 
+                                   value="{{ product.selling_price }}"
+                                   step="0.01" 
+                                   min="0.01" 
+                                   placeholder="0.00" 
+                                   class="input input-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary"
+                                   required>
+                            <div class="label">
+                                <span class="label-text-alt text-quotex-text-muted">Final selling price</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div class="space-y-2">
+                        <label class="label">
+                            <span class="label-text font-medium text-quotex-text">Description</span>
+                        </label>
+                        <textarea name="description" 
+                                  rows="3" 
+                                  placeholder="Enter product description" 
+                                  class="textarea textarea-bordered w-full border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary">{{ product.description }}</textarea>
+                    </div>
+
+                    <!-- Profit Information -->
+                    <div class="bg-gradient-to-r from-quotex-success/5 to-quotex-success/10 border border-quotex-success/20 rounded-lg p-4">
+                        <div class="flex items-start space-x-3">
+                            <div class="p-2 bg-quotex-success/10 rounded-lg">
+                                <svg class="w-5 h-5 text-quotex-success" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"></path>
+                                </svg>
+                            </div>
+                            <div class="space-y-1">
+                                <h3 class="font-bold text-quotex-text">Current Profit Information</h3>
+                                <div class="text-sm text-quotex-text-muted space-y-1">
+                                    <div>• Profit Margin: {{ product.profit_margin|floatformat:2 }}%</div>
+                                    <div>• Profit Amount: {{ product.profit_amount|floatformat:2 }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Form Actions -->
+                    <div class="flex justify-end space-x-3 pt-4 border-t border-quotex-border">
+                        <a href="{% url 'products' %}" class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg">
+                            Cancel
+                        </a>
+                        <button type="submit" 
+                                class="btn bg-quotex-success text-quotex-surface hover:bg-quotex-success/80 shadow-lg">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                            Update Product
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
-
-    <!-- Form Actions -->
-    <div class="flex justify-end space-x-3 pt-4 border-t border-quotex-border">
-        <button type="button" 
-                onclick="document.getElementById('editProductModal{{ product.id }}').close()"
-                class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg">
-            Cancel
-        </button>
-        <button type="submit" 
-                class="btn bg-quotex-success text-quotex-surface hover:bg-quotex-success/80 shadow-lg">
-            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-            </svg>
-            Update Product
-        </button>
-    </div>
-</form>
-
-<script>
-    // Handle successful form submission
-    document.body.addEventListener('htmx:afterRequest', function(event) {
-        if (event.detail.xhr.status === 200 && event.target.matches('form[hx-post*="edit"]')) {
-            // Close the modal
-            const modal = event.target.closest('dialog');
-            if (modal) {
-                modal.close();
-            }
-            // Reload the page to show updated product
-            window.location.reload();
-        }
-    });
-</script> 
+{% endblock %} 

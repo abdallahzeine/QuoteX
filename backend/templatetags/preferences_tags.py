@@ -1,8 +1,9 @@
 """
-Custom template tags and filters for user preferences and formatting.
+Custom template tags and filters for global preferences and formatting.
 """
 from django import template
-from django.contrib.auth.models import AnonymousUser
+from django.conf import settings
+from django.core.cache import cache
 from ..models import UserPreferences
 
 register = template.Library()
@@ -11,24 +12,19 @@ register = template.Library()
 @register.filter
 def currency_format(value, user=None):
     """
-    Format a monetary value with the user's preferred currency symbol and decimal places.
-    Usage: {{ amount|currency_format:request.user }}
+    Format a monetary value with the global preferred currency symbol and decimal places.
+    Usage: {{ amount|currency_format }}
     """
     if not value:
         return ""
     
-    # Default formatting
-    currency_symbol = "﷼"
-    decimal_places = 2
-    
-    # Get user preferences if user is provided and authenticated
-    if user and not isinstance(user, AnonymousUser):
-        try:
-            preferences = UserPreferences.objects.get(user=user)
-            currency_symbol = preferences.currency_symbol
-            decimal_places = preferences.decimal_places
-        except UserPreferences.DoesNotExist:
-            pass
+    try:
+        preferences = UserPreferences.get_global()
+        currency_symbol = getattr(preferences, 'currency_symbol', '﷼')
+        decimal_places = getattr(preferences, 'decimal_places', 2)
+    except Exception:
+        currency_symbol = "﷼"
+        decimal_places = 2
     
     # Format the value with the specified decimal places
     format_string = f"{{:.{decimal_places}f}}"
@@ -40,33 +36,27 @@ def currency_format(value, user=None):
 @register.simple_tag(takes_context=True)
 def user_currency_symbol(context):
     """
-    Get the current user's currency symbol.
+    Get the global currency symbol.
     Usage: {% user_currency_symbol %}
     """
-    request = context.get('request')
-    if request and hasattr(request, 'user') and not isinstance(request.user, AnonymousUser):
-        try:
-            preferences = UserPreferences.objects.get(user=request.user)
-            return preferences.currency_symbol
-        except UserPreferences.DoesNotExist:
-            pass
-    return "﷼"  # Default currency symbol
+    try:
+        preferences = UserPreferences.get_global()
+        return getattr(preferences, 'currency_symbol', '﷼')
+    except Exception:
+        return "﷼"
 
 
 @register.simple_tag(takes_context=True)
 def user_decimal_places(context):
     """
-    Get the current user's decimal places preference.
+    Get the global decimal places preference.
     Usage: {% user_decimal_places %}
     """
-    request = context.get('request')
-    if request and hasattr(request, 'user') and not isinstance(request.user, AnonymousUser):
-        try:
-            preferences = UserPreferences.objects.get(user=request.user)
-            return preferences.decimal_places
-        except UserPreferences.DoesNotExist:
-            pass
-    return 2  # Default decimal places
+    try:
+        preferences = UserPreferences.get_global()
+        return getattr(preferences, 'decimal_places', 2)
+    except Exception:
+        return 2
 
 
 @register.filter
@@ -85,20 +75,16 @@ def format_currency_with_decimals(value, decimal_places=2):
 @register.inclusion_tag('components/currency_display.html', takes_context=True)
 def display_currency(context, amount, css_class=""):
     """
-    Display currency with user preferences in a consistent format.
+    Display currency with global preferences in a consistent format.
     Usage: {% display_currency quote.total "font-bold text-lg" %}
     """
-    request = context.get('request')
-    currency_symbol = "﷼"
-    decimal_places = 2
-    
-    if request and hasattr(request, 'user') and not isinstance(request.user, AnonymousUser):
-        try:
-            preferences = UserPreferences.objects.get(user=request.user)
-            currency_symbol = preferences.currency_symbol
-            decimal_places = preferences.decimal_places
-        except UserPreferences.DoesNotExist:
-            pass
+    try:
+        preferences = UserPreferences.get_global()
+        currency_symbol = getattr(preferences, 'currency_symbol', '﷼')
+        decimal_places = getattr(preferences, 'decimal_places', 2)
+    except Exception:
+        currency_symbol = "﷼"
+        decimal_places = 2
     
     format_string = f"{{:.{decimal_places}f}}"
     formatted_amount = format_string.format(float(amount)) if amount else "0.00"
@@ -109,3 +95,81 @@ def display_currency(context, amount, css_class=""):
         'css_class': css_class,
         'raw_amount': amount
     }
+
+
+@register.simple_tag(takes_context=True)
+def get_currency_symbol(context):
+    """
+    Get the currency symbol from global preferences.
+    Returns a default symbol if not set.
+    """
+    try:
+        preferences = UserPreferences.get_global()
+        return getattr(preferences, 'currency_symbol', '﷼')
+    except Exception:
+        return '﷼'
+
+
+@register.simple_tag(takes_context=True)
+def get_items_per_page(context):
+    """
+    Get the items per page from global preferences.
+    Returns a default value if not set.
+    """
+    try:
+        preferences = UserPreferences.get_global()
+        return getattr(preferences, 'items_per_page', 10)
+    except Exception:
+        return 10
+
+
+@register.simple_tag(takes_context=True)
+def get_default_tax_rate(context):
+    """
+    Get the default tax rate from global preferences.
+    Returns a default value if not set.
+    """
+    try:
+        preferences = UserPreferences.get_global()
+        return getattr(preferences, 'default_tax_rate', 0.15)
+    except Exception:
+        return 0.15
+
+
+@register.simple_tag(takes_context=True)
+def get_decimal_places(context):
+    """
+    Get the decimal places from global preferences.
+    Returns a default value if not set.
+    """
+    try:
+        preferences = UserPreferences.get_global()
+        return getattr(preferences, 'decimal_places', 2)
+    except Exception:
+        return 2
+
+
+@register.simple_tag(takes_context=True)
+def get_google_api_key(context):
+    """
+    Get the Google API key from global preferences.
+    Returns None if not set.
+    """
+    try:
+        preferences = UserPreferences.get_global()
+        return getattr(preferences, 'google_api_key', None)
+    except Exception:
+        return None
+
+
+@register.simple_tag(takes_context=True)
+def get_theme(context):
+    """
+    Get the theme from global preferences.
+    Returns a default value if not set.
+    """
+    try:
+        preferences = UserPreferences.get_global()
+        return getattr(preferences, 'theme', 'light')
+    except Exception:
+        return 'light'
