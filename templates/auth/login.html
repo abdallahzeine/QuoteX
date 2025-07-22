@@ -1,114 +1,106 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="light">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Login - AAcounting</title>
-        <script src="https://cdn.tailwindcss.com"></script>
-        <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet" type="text/css" />
-    </head>
-    <body class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+{% extends 'base.html' %}
 
-    <!-- Login Container -->
-        <div class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-            <div class="max-w-md w-full space-y-8">
+{% block main %}
+    <div class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 -m-6 lg:-m-8" style="background: linear-gradient(135deg, #f4f1ee 0%, #a63b3a 100%);">
+        <div class="max-w-md w-full space-y-8">
 
-            <!-- Logo and Header -->
-                <div class="text-center">
-                    <h1 class="text-4xl font-bold mb-2">
-                        <span class="bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary">
-                            AAcounting
-                        </span>
-                    </h1>
-                    <p class="text-gray-600">Financial Management System</p>
-                    <h2 class="mt-6 text-2xl font-semibold text-gray-900">
-                        Sign in to your account
-                    </h2>
+        <!-- Logo and Header -->
+            <div class="text-center">
+                <div class="flex justify-center mb-4">
+                    <img src="/static/logo/QuoteX.svg" alt="QuoteX Logo" class="h-16">
                 </div>
+                <p class="text-quotex-text-muted">Financial Management System</p>
+                <h2 class="mt-6 text-xl font-semibold text-quotex-text">
+                    Sign in to your account
+                </h2>
+            </div>
 
-            <!-- Login Form -->
-                <div class="card bg-base-100 shadow-xl border">
-                    <div class="card-body">
+        <!-- Login Form -->
+            <div class="card bg-quotex-surface border border-quotex-border shadow-xl">
+                <div class="card-body">
 
-                    <!-- Display Messages -->
-                        {% if messages %}
-                            {% for message in messages %}
-                                <div class="alert {% if message.tags == 'error' %}alert-error{% elif message.tags == 'success' %}alert-success{% else %}alert-info{% endif %} mb-4">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
-                                        {% if message.tags == 'error' %}
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                        {% elif message.tags == 'success' %}
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                        {% else %}
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                        {% endif %}
-                                    </svg>
-                                    <span>{{ message }}</span>
-                                </div>
-                            {% endfor %}
-                        {% endif %}
+                <!-- Display Messages -->
+                    {% if messages %}
+                        {% for message in messages %}
+                            <div class="alert {% if message.tags == 'error' %}bg-red-50 border-red-200 text-red-800{% elif message.tags == 'success' %}bg-green-50 border-green-200 text-green-800{% else %}bg-blue-50 border-blue-200 text-blue-800{% endif %} mb-4 rounded-lg border p-4">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
+                                    {% if message.tags == 'error' %}
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    {% elif message.tags == 'success' %}
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    {% else %}
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    {% endif %}
+                                </svg>
+                                <span>{{ message }}</span>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
 
-                        <form method="post" class="space-y-6">
-                            {% csrf_token %}
+                    <form method="post" class="space-y-6">
+                        {% csrf_token %}
 
                         <!-- Username Field -->
-                            <div class="form-control">
-                                <label class="label" for="{{ form.username.id_for_label }}">
-                                    <span class="label-text font-medium">Username</span>
-                                </label>
-                                {{ form.username }}
-                                {% if form.username.errors %}
-                                    <label class="label">
-                                        <span class="label-text-alt text-error">{{ form.username.errors.0 }}</span>
-                                    </label>
-                                {% endif %}
-                            </div>
+                        <div class="form-control w-full">
+                            <label class="label">
+                                <span class="label-text text-quotex-text font-medium">Username</span>
+                            </label>
+                            <input type="text" 
+                                   name="username" 
+                                   required 
+                                   class="input input-bordered w-full bg-quotex-bg border-quotex-border text-quotex-text focus:border-primary focus:ring-primary" 
+                                   placeholder="Enter your username">
+                        </div>
 
                         <!-- Password Field -->
-                            <div class="form-control">
-                                <label class="label" for="{{ form.password.id_for_label }}">
-                                    <span class="label-text font-medium">Password</span>
-                                </label>
-                                {{ form.password }}
-                                {% if form.password.errors %}
-                                    <label class="label">
-                                        <span class="label-text-alt text-error">{{ form.password.errors.0 }}</span>
-                                    </label>
-                                {% endif %}
-                            </div>
+                        <div class="form-control w-full">
+                            <label class="label">
+                                <span class="label-text text-quotex-text font-medium">Password</span>
+                            </label>
+                            <input type="password" 
+                                   name="password" 
+                                   required 
+                                   class="input input-bordered w-full bg-quotex-bg border-quotex-border text-quotex-text focus:border-primary focus:ring-primary" 
+                                   placeholder="Enter your password">
+                        </div>
 
-                        <!-- Non-field errors -->
-                            {% if form.non_field_errors %}
-                                <div class="alert alert-error">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                    </svg>
-                                    <span>{{ form.non_field_errors.0 }}</span>
-                                </div>
-                            {% endif %}
+                        <!-- Remember Me -->
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center">
+                                <input type="checkbox" 
+                                       name="remember_me" 
+                                       class="checkbox checkbox-primary checkbox-sm">
+                                <label class="label cursor-pointer">
+                                    <span class="label-text text-quotex-text-muted ml-2">Remember me</span>
+                                </label>
+                            </div>
+                            <div class="text-sm">
+                                <a href="#" class="text-primary hover:text-primary-light">
+                                    Forgot your password?
+                                </a>
+                            </div>
+                        </div>
 
                         <!-- Submit Button -->
-                            <div class="form-control mt-6">
-                                <button type="submit" class="btn btn-primary w-full">
-                                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                              d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path>
-                                    </svg>
-                                    Sign In
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+                        <div>
+                            <button type="submit" 
+                                    class="btn bg-primary text-quotex-surface hover:bg-primary-light w-full">
+                                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+                                </svg>
+                                Sign In
+                            </button>
+                        </div>
+                    </form>
 
-            <!-- Footer -->
-                <div class="text-center">
-                    <p class="text-sm text-gray-500">
-                        AAcounting &copy; 2025. All rights reserved.
-                    </p>
+                    <!-- Footer -->
+                    <div class="text-center mt-6 pt-6 border-t border-quotex-border">
+                        <p class="text-sm text-quotex-text-muted">
+                            © 2024 QuoteX. All rights reserved.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
-
-    </body>
-</html>
+    </div>
+{% endblock %}

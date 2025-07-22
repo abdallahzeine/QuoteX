@@ -1,19 +1,19 @@
 <!-- Company Count -->
-<div class="flex items-center gap-2 text-sm text-base-content/70 mb-4">
-    <span class="badge badge-outline">{{ companies|length }} Companies</span>
+<div class="flex items-center gap-2 text-sm text-quotex-text-muted mb-4">
+    <span class="badge border-quotex-border text-quotex-text">{{ companies|length }} Companies</span>
 </div>
 
 <!-- Companies Grid -->
 {% if companies %}
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {% for company in companies %}
-            <div class="card bg-base-100 shadow-lg hover:shadow-xl transition-all duration-300 border border-base-200">
+            <div class="card bg-quotex-surface shadow-lg hover:shadow-xl transition-all duration-300 border border-quotex-border">
                 <div class="card-body p-6">
                     <!-- Company Header -->
                     <div class="flex items-start justify-between mb-4">
                         <div class="flex items-center gap-3">
                             <div class="avatar placeholder">
-                                <div class="bg-primary text-primary-content rounded-full w-12 h-12">
+                                <div class="bg-primary text-quotex-surface rounded-full w-12 h-12">
                                     {% if company.logo %}
                                         <img src="{{ company.logo.url }}" alt="{{ company.name }}" class="rounded-full">
                                     {% else %}
@@ -22,15 +22,15 @@
                                 </div>
                             </div>
                             <div>
-                                <h3 class="font-bold text-lg text-base-content leading-tight">{{ company.name }}</h3>
+                                <h3 class="font-bold text-lg text-quotex-text leading-tight">{{ company.name }}</h3>
                                 {% if company.is_active %}
-                                    <div class="badge badge-success badge-sm gap-1">
-                                        <div class="w-2 h-2 bg-success rounded-full"></div>
+                                    <div class="badge bg-quotex-success text-quotex-surface badge-sm gap-1">
+                                        <div class="w-2 h-2 bg-quotex-surface rounded-full"></div>
                                         Active
                                     </div>
                                 {% else %}
-                                    <div class="badge badge-error badge-sm gap-1">
-                                        <div class="w-2 h-2 bg-error rounded-full"></div>
+                                    <div class="badge bg-quotex-error text-quotex-surface badge-sm gap-1">
+                                        <div class="w-2 h-2 bg-quotex-surface rounded-full"></div>
                                         Inactive
                                     </div>
                                 {% endif %}
@@ -42,10 +42,10 @@
                     <div class="space-y-3">
                         {% if company.email %}
                             <div class="flex items-center gap-2 text-sm">
-                                <svg class="w-4 h-4 text-base-content/60 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-4 h-4 text-quotex-text-muted flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
                                 </svg>
-                                <span class="text-base-content/80 truncate">{{ company.email }}</span>
+                                <span class="text-quotex-text truncate">{{ company.email }}</span>
                             </div>
                         {% endif %}
 
@@ -90,60 +90,59 @@
                         {% endif %}
                     </div>
 
-                    <!-- Actions -->
-                    <div class="card-actions justify-end mt-6 pt-4 border-t border-base-200">
+                    <!-- Action Buttons -->
+                    <div class="flex justify-between items-center pt-4 border-t border-quotex-border">
                         <div class="join">
-                            <button class="btn btn-sm btn-outline join-item"
+                            <button class="btn btn-sm border border-quotex-border text-quotex-text hover:bg-quotex-bg join-item"
                                     hx-get="{% url 'company_edit' company.id %}"
                                     hx-target="#companyModal .modal-box"
                                     hx-trigger="click"
                                     onclick="document.getElementById('companyModal').classList.add('modal-open')">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                 </svg>
+                                Edit
                             </button>
-                            <button class="btn btn-sm btn-error btn-outline join-item delete-company-btn"
+                            <button class="btn btn-sm border border-quotex-error text-quotex-error hover:bg-quotex-error hover:text-quotex-surface join-item delete-company-btn"
                                     data-company-id="{{ company.id }}"
                                     data-company-name="{{ company.name }}">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                                 </svg>
+                                Delete
                             </button>
                         </div>
+
+                        
                     </div>
                 </div>
             </div>
         {% endfor %}
     </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div class="text-center mt-8">
+        <button class="btn bg-primary text-quotex-surface hover:bg-primary/80"
+                hx-get="{% url 'company_add' %}"
+                hx-target="#companyModal .modal-box"
+                hx-trigger="click"
+                onclick="document.getElementById('companyModal').classList.add('modal-open')">
+            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+            </svg>
+            Add Your First Company
+        </button>
+    </div>
 {% else %}
     <!-- Empty State -->
     <div class="text-center py-16">
-        <div class="max-w-md mx-auto">
-            <div class="p-8 bg-base-200 rounded-full w-32 h-32 mx-auto mb-6 flex items-center justify-center">
-                <svg class="w-16 h-16 text-base-content/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-2m-14 0h2m-2 0h-2m28 0h2a2 2 0 002-2V9a2 2 0 00-2-2M9 7h6m-6 4h6m-6 4h6"/>
-                </svg>
-            </div>
-            <h3 class="text-xl font-semibold text-base-content mb-2">No companies found</h3>
-            <p class="text-base-content/70 mb-6">
-                {% if search_query %}
-                    No companies match your search criteria. Try adjusting your search terms.
-                {% else %}
-                    Get started by creating your first company profile to manage your business information.
-                {% endif %}
-            </p>
-            {% if not search_query %}
-                <button class="btn btn-primary"
-                        hx-get="{% url 'company_add' %}"
-                        hx-target="#companyModal .modal-box"
-                        hx-trigger="click"
-                        onclick="document.getElementById('companyModal').classList.add('modal-open')">
-                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                    </svg>
-                    Add Your First Company
-                </button>
-            {% endif %}
+        <div class="mx-auto w-24 h-24 text-quotex-text-muted mb-6">
+            <svg class="w-full h-full" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+                      d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-2m-14 0h2m-2 0h-2m28 0h2a2 2 0 002-2V9a2 2 0 00-2-2M9 7h6m-6 4h6m-6 4h6"/>
+            </svg>
         </div>
+        <h3 class="text-xl font-semibold text-quotex-text mb-2">No Companies Found</h3>
+        <p class="text-quotex-text-muted mb-6">Get started by adding your first company profile.</p>
     </div>
 {% endif %}
