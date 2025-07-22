@@ -90,6 +90,8 @@ def search_products(request):
     search_term = request.GET.get("search", "")
     manufacturer = request.GET.get("manufacturer", "")
 
+    print(f"Search products called - search: '{search_term}', manufacturer: '{manufacturer}'")
+
     products_query = Product.objects.all()
     if search_term:
         products_query = products_query.filter(
@@ -99,17 +101,12 @@ def search_products(request):
         products_query = products_query.filter(manfacturer=manufacturer)
 
     products = products_query[:10]  # Limit to 10 results
-    products_data = [
-        {
-            "id": product.id,
-            "name": product.name,
-            "model_number": product.model_number,
-            "manufacturer": product.manfacturer,
-            "price": float(product.selling_price),
-        }
-        for product in products
-    ]
-    return JsonResponse(list(products_data), safe=False)
+    print(f"Found {products.count()} products")
+    
+    context = {
+        'products': products,
+    }
+    return render(request, 'partials/product_search_results.html', context)
 
 
 def ocr_extract_products(request):

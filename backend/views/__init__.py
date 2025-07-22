@@ -20,9 +20,7 @@ from .company_views import (
 from .preferences_views import (
     user_preferences_view
 )
-from .auth_views import (
-    user_login, user_logout
-)
+
 
 # Export all views for backward compatibility
 __all__ = [
@@ -35,5 +33,5 @@ __all__ = [
     'tax_list', 'tax_add', 'tax_edit', 'tax_delete', 'tax_toggle_active',
     'companies', 'company_add', 'company_edit', 'company_delete', 'search_companies',
     'user_preferences_view',
-    'user_login', 'user_logout'
+    
 ]

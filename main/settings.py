@@ -152,4 +152,4 @@ LOGOUT_REDIRECT_URL = '/login/'
 # Tailwind CSS settings
 TAILWIND_APP_NAME = 'theme'
 #C:\Program Files\nodejs\npm.ps1
-NPM_BIN_PATH = r'C:\Program Files\nodejs\npm.cmd'  # Adjust this path if necessary
+NPM_BIN_PATH = 'npm'  # Adjust this path if necessary
