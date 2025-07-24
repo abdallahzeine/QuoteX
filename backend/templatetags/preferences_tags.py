@@ -173,3 +173,6 @@ def get_theme(context):
         return getattr(preferences, 'theme', 'light')
     except Exception:
         return 'light'
+
+
+

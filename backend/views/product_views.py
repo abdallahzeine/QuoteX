@@ -22,12 +22,33 @@ OCR_PRODUCT_FORM_TEMPLATE = "backend/products/ocr_product_form.html"
 
 
 def product_list(request):
-    """Display list of products with pagination."""
-    product_list = Product.objects.all().order_by("name")
+    """Display list of products with pagination and real-time search."""
+    search_query = request.GET.get('search', '')
+    
+    # Apply search filter if query provided
+    if search_query:
+        product_list = Product.objects.filter(
+            Q(name__icontains=search_query) | 
+            Q(manfacturer__icontains=search_query) | 
+            Q(model_number__icontains=search_query)
+        ).order_by("name")
+    else:
+        product_list = Product.objects.all().order_by("name")
+    
     paginator = Paginator(product_list, 10)  # 10 products per page
     page = request.GET.get("page")
     products = paginator.get_page(page)
-    return render(request, PRODUCT_LIST_TEMPLATE, {"products": products})
+    
+    context = {
+        "products": products,
+        "search_query": search_query,
+    }
+    
+    # If HTMX request, return only the table content
+    if request.htmx:
+        return render(request, "partials/product_table.html", context)
+    
+    return render(request, PRODUCT_LIST_TEMPLATE, context)
 
 
 def product_add(request):
@@ -291,7 +312,7 @@ def ocr_product_form(request):
                             cost_value = 0.0
 
                         # Create the product
-                        product = Product.objects.create(
+                        Product.objects.create(
                             name=name,
                             description=description if description else name,
                             selling_price=price_value,

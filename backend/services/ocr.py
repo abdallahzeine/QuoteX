@@ -169,7 +169,7 @@ class OCRProcessor:
             
             Extract the following information for each product and format as CSV:
             - name: Product name or title
-            - description: Brief product description or specifications
+            - description: Brief product description or specifications remove Fuzzy text and any other text that is not product information
             - selling_price: Price (numbers only, no currency symbols)
             - model_number: Model number, SKU, or item code
             - manufacturer: Brand or manufacturer name

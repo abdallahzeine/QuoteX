@@ -1,0 +1,236 @@
+<!-- Product Table Content for HTMX -->
+<div class="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg overflow-hidden">
+    <form id="bulkDeleteForm" method="post" action="{% url 'product_bulk_delete' %}">
+        {% csrf_token %}
+        
+        <!-- Table Header -->
+        <div class="bg-gradient-to-r from-quotex-bg to-quotex-surface p-4 border-b border-quotex-border">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input type="checkbox" id="selectAll" class="checkbox checkbox-primary"
+                               onchange="toggleAllCheckboxes(this)">
+                        <span class="text-sm font-medium text-quotex-text">Select All Products</span>
+                    </label>
+                </div>
+                <div class="flex items-center space-x-2 text-sm text-quotex-text-muted">
+                    <span class="bg-quotex-bg px-3 py-1 rounded-full">{{ products|length }} Products</span>
+                    {% if search_query %}
+                        <span class="bg-primary/10 text-primary px-3 py-1 rounded-full">Search: "{{ search_query }}"</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="table w-full">
+                <thead class="bg-quotex-bg/50">
+                    <tr class="border-b border-quotex-border">
+                        <th class="w-12 text-quotex-text"></th>
+                        <th class="text-quotex-text font-semibold">Product Name</th>
+                        <th class="text-quotex-text font-semibold">Description</th>
+                        <th class="text-quotex-text font-semibold">Manufacturer</th>
+                        <th class="text-quotex-text font-semibold">Model</th>
+                        <th class="text-quotex-text font-semibold">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-quotex-border">
+                    {% if products %}
+                        {% for product in products %}
+                            <tr class="group hover:bg-quotex-bg/30 transition-colors duration-200">
+                                <td class="px-4 py-3">
+                                    <input type="checkbox" name="selected_products" value="{{ product.id }}"
+                                           class="checkbox border-primary [--chkbg:theme(colors.primary)] [--chkfg:theme(colors.quotex.surface)] product-checkbox"
+                                           onchange="updateBulkDeleteButton()">
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="font-semibold text-quotex-text">{{ product.name }}</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="text-quotex-text-muted max-w-xs truncate">{{ product.description|default:"-" }}</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="text-quotex-text">{{ product.manfacturer|default:"-" }}</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="text-quotex-text-muted font-mono">{{ product.model_number|default:"-" }}</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="flex items-center space-x-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                        <a href="{% url 'product_view' product.id %}" 
+                                           class="btn btn-xs bg-primary/10 text-primary hover:bg-primary hover:text-quotex-surface border-0 transition-all duration-200">
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                            </svg>
+                                            View
+                                        </a>
+                                        <a href="{% url 'product_edit' product.id %}" 
+                                           class="btn btn-xs bg-quotex-success/10 text-quotex-success hover:bg-quotex-success hover:text-quotex-surface border-0 transition-all duration-200">
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                            </svg>
+                                            Edit
+                                        </a>
+                                        <button onclick="deleteProduct({{ product.id }}, '{{ product.name }}')"
+                                                class="btn btn-xs bg-quotex-error/10 text-quotex-error hover:bg-quotex-error hover:text-quotex-surface border-0 transition-all duration-200">
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                            </svg>
+                                            Delete
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="px-4 py-8 text-center">
+                                <div class="space-y-4">
+                                    <div class="w-16 h-16 bg-quotex-bg rounded-full flex items-center justify-center mx-auto">
+                                        <svg class="w-8 h-8 text-quotex-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-lg font-semibold text-quotex-text">No products found</h3>
+                                        {% if search_query %}
+                                            <p class="text-quotex-text-muted">No products match "{{ search_query }}"</p>
+                                        {% else %}
+                                            <p class="text-quotex-text-muted">No products available</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+</div>
+
+<!-- Pagination -->
+{% if products.has_other_pages %}
+    <div class="bg-gradient-to-r from-quotex-bg to-quotex-surface border border-quotex-border rounded-lg p-6 mt-4">
+        <div class="flex items-center justify-between">
+            <!-- Mobile Pagination -->
+            <div class="flex flex-1 justify-between sm:hidden">
+                {% if products.has_previous %}
+                    <button hx-get="{% url 'products' %}?page={{ products.previous_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}"
+                            hx-target="#productTableContainer"
+                            class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg transition-all duration-200">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                        Previous
+                    </button>
+                {% else %}
+                    <span class="btn border border-quotex-border text-quotex-text-muted cursor-not-allowed opacity-50">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                        Previous
+                    </span>
+                {% endif %}
+                {% if products.has_next %}
+                    <button hx-get="{% url 'products' %}?page={{ products.next_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}"
+                            hx-target="#productTableContainer"
+                            class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg transition-all duration-200">
+                        Next
+                        <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                        </svg>
+                    </button>
+                {% else %}
+                    <span class="btn border border-quotex-border text-quotex-text-muted cursor-not-allowed opacity-50">
+                        Next
+                        <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                        </svg>
+                    </span>
+                {% endif %}
+            </div>
+
+            <!-- Desktop Pagination -->
+            <div class="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                <!-- Results Info -->
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
+                        <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-sm text-quotex-text">
+                            Showing <span class="font-semibold text-primary">{{ products.start_index }}</span> to 
+                            <span class="font-semibold text-primary">{{ products.end_index }}</span> of 
+                            <span class="font-semibold text-primary">{{ products.paginator.count }}</span> results
+                        </p>
+                        <p class="text-xs text-quotex-text-muted">Page {{ products.number }} of {{ products.paginator.num_pages }}</p>
+                    </div>
+                </div>
+
+                <!-- Page Navigation -->
+                <div class="flex items-center space-x-2">
+                    <!-- Previous Button -->
+                    {% if products.has_previous %}
+                        <button hx-get="{% url 'products' %}?page={{ products.previous_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}"
+                                hx-target="#productTableContainer"
+                                class="btn btn-sm border border-quotex-border text-quotex-text hover:bg-quotex-bg hover:border-primary transition-all duration-200"
+                                title="Previous Page">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                            </svg>
+                        </button>
+                    {% else %}
+                        <span class="btn btn-sm border border-quotex-border text-quotex-text-muted cursor-not-allowed opacity-50">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                            </svg>
+                        </span>
+                    {% endif %}
+
+                    <!-- Page Numbers -->
+                    <div class="flex items-center space-x-1">
+                        {% for i in products.paginator.page_range %}
+                            {% if products.number == i %}
+                                <span class="btn btn-sm bg-primary text-quotex-surface hover:bg-primary/80 shadow-lg font-semibold">
+                                    {{ i }}
+                                </span>
+                            {% elif i > products.number|add:'-3' and i < products.number|add:'3' %}
+                                <button hx-get="{% url 'products' %}?page={{ i }}{% if search_query %}&search={{ search_query }}{% endif %}"
+                                        hx-target="#productTableContainer"
+                                        class="btn btn-sm border border-quotex-border text-quotex-text hover:bg-primary/10 hover:border-primary hover:text-primary transition-all duration-200">
+                                    {{ i }}
+                                </button>
+                            {% elif i == products.number|add:'-3' and i > 1 %}
+                                <span class="px-2 py-1 text-quotex-text-muted">...</span>
+                            {% elif i == products.number|add:'3' and i < products.paginator.num_pages %}
+                                <span class="px-2 py-1 text-quotex-text-muted">...</span>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+
+                    <!-- Next Button -->
+                    {% if products.has_next %}
+                        <button hx-get="{% url 'products' %}?page={{ products.next_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}"
+                                hx-target="#productTableContainer"
+                                class="btn btn-sm border border-quotex-border text-quotex-text hover:bg-quotex-bg hover:border-primary transition-all duration-200"
+                                title="Next Page">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </button>
+                    {% else %}
+                        <span class="btn btn-sm border border-quotex-border text-quotex-text-muted cursor-not-allowed opacity-50">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endif %} 

@@ -19,6 +19,90 @@
             </a>
         </div>
 
+        <!-- Filter Section -->
+        <form method="get" class="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg p-6">
+            <div class="flex flex-col lg:flex-row gap-4 items-end">
+                <div class="flex-1">
+                    <label class="label">
+                        <span class="label-text text-quotex-text font-medium">Filter by Customer</span>
+                    </label>
+                    <select name="customer" class="select select-bordered w-full bg-quotex-bg border-quotex-border text-quotex-text">
+                        <option value="">All Customers</option>
+                        {% for customer in customers %}
+                            <option value="{{ customer.name }}" {% if current_customer == customer.name %}selected{% endif %}>
+                                {{ customer.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="flex-1">
+                    <label class="label">
+                        <span class="label-text text-quotex-text font-medium">Date From</span>
+                    </label>
+                    <input type="date" name="date_from" value="{{ current_date_from|default:'' }}" 
+                           class="input input-bordered w-full bg-quotex-bg border-quotex-border text-quotex-text">
+                </div>
+                
+                <div class="flex-1">
+                    <label class="label">
+                        <span class="label-text text-quotex-text font-medium">Date To</span>
+                    </label>
+                    <input type="date" name="date_to" value="{{ current_date_to|default:'' }}" 
+                           class="input input-bordered w-full bg-quotex-bg border-quotex-border text-quotex-text">
+                </div>
+                
+                <div class="flex gap-2">
+                    <button type="submit" class="btn bg-primary text-quotex-surface hover:bg-primary/80 shadow-lg">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.207A1 1 0 013 6.5V4z"/>
+                        </svg>
+                        Filter
+                    </button>
+                    <a href="{% url 'quotes' %}" class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                        Clear
+                    </a>
+                </div>
+            </div>
+        </form>
+
+        <!-- Active Filters Summary -->
+        {% if current_customer or current_date_from or current_date_to %}
+            <div class="bg-quotex-bg/50 border border-quotex-border rounded-lg p-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.207A1 1 0 013 6.5V4z"/>
+                        </svg>
+                        <span class="text-sm font-medium text-quotex-text">Active Filters:</span>
+                    </div>
+                    <a href="{% url 'quotes' %}" class="text-sm text-primary hover:text-primary/80 transition-colors">
+                        Clear All
+                    </a>
+                </div>
+                <div class="flex flex-wrap gap-2 mt-2">
+                    {% if current_customer %}
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-primary/10 text-primary border border-primary/20">
+                            Customer: {{ current_customer }}
+                        </span>
+                    {% endif %}
+                    {% if current_date_from %}
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-secondary/10 text-secondary border border-secondary/20">
+                            From: {{ current_date_from }}
+                        </span>
+                    {% endif %}
+                    {% if current_date_to %}
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-secondary/10 text-secondary border border-secondary/20">
+                            To: {{ current_date_to }}
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
+
         {% if quotes %}
             <!-- Enhanced Quotes Table -->
             <div class="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg overflow-hidden">
@@ -125,7 +209,125 @@
                         </tbody>
                     </table>
                 </div>
-                {% include 'components/pagination.html' with page_obj=quotes %}
+                <!-- Custom Pagination with Filter Preservation -->
+                {% if quotes.has_other_pages %}
+                    <div class="bg-gradient-to-r from-quotex-bg to-quotex-surface border-t border-quotex-border p-6">
+                        <div class="flex items-center justify-between">
+                            <!-- Mobile Pagination -->
+                            <div class="flex flex-1 justify-between sm:hidden">
+                                {% if quotes.has_previous %}
+                                    <a href="?page={{ quotes.previous_page_number }}{% if current_customer %}&customer={{ current_customer }}{% endif %}{% if current_date_from %}&date_from={{ current_date_from }}{% endif %}{% if current_date_to %}&date_to={{ current_date_to }}{% endif %}"
+                                       class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg transition-all duration-200">
+                                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                                        </svg>
+                                        Previous
+                                    </a>
+                                {% else %}
+                                    <span class="btn border border-quotex-border text-quotex-text-muted cursor-not-allowed opacity-50">
+                                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                                        </svg>
+                                        Previous
+                                    </span>
+                                {% endif %}
+                                {% if quotes.has_next %}
+                                    <a href="?page={{ quotes.next_page_number }}{% if current_customer %}&customer={{ current_customer }}{% endif %}{% if current_date_from %}&date_from={{ current_date_from }}{% endif %}{% if current_date_to %}&date_to={{ current_date_to }}{% endif %}"
+                                       class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg transition-all duration-200">
+                                        Next
+                                        <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                        </svg>
+                                    </a>
+                                {% else %}
+                                    <span class="btn border border-quotex-border text-quotex-text-muted cursor-not-allowed opacity-50">
+                                        Next
+                                        <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                        </svg>
+                                    </span>
+                                {% endif %}
+                            </div>
+
+                            <!-- Desktop Pagination -->
+                            <div class="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                                <!-- Results Info -->
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
+                                        <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm text-quotex-text">
+                                            Showing <span class="font-semibold text-primary">{{ quotes.start_index }}</span> to 
+                                            <span class="font-semibold text-primary">{{ quotes.end_index }}</span> of 
+                                            <span class="font-semibold text-primary">{{ quotes.paginator.count }}</span> results
+                                        </p>
+                                        <p class="text-xs text-quotex-text-muted">Page {{ quotes.number }} of {{ quotes.paginator.num_pages }}</p>
+                                    </div>
+                                </div>
+
+                                <!-- Page Navigation -->
+                                <div class="flex items-center space-x-2">
+                                    <!-- Previous Button -->
+                                    {% if quotes.has_previous %}
+                                        <a href="?page={{ quotes.previous_page_number }}{% if current_customer %}&customer={{ current_customer }}{% endif %}{% if current_date_from %}&date_from={{ current_date_from }}{% endif %}{% if current_date_to %}&date_to={{ current_date_to }}{% endif %}"
+                                           class="btn btn-sm border border-quotex-border text-quotex-text hover:bg-quotex-bg hover:border-primary transition-all duration-200"
+                                           title="Previous Page">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                                            </svg>
+                                        </a>
+                                    {% else %}
+                                        <span class="btn btn-sm border border-quotex-border text-quotex-text-muted cursor-not-allowed opacity-50">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                                            </svg>
+                                        </span>
+                                    {% endif %}
+
+                                    <!-- Page Numbers -->
+                                    <div class="flex items-center space-x-1">
+                                        {% for i in quotes.paginator.page_range %}
+                                            {% if quotes.number == i %}
+                                                <span class="btn btn-sm bg-primary text-quotex-surface hover:bg-primary/80 shadow-lg font-semibold">
+                                                    {{ i }}
+                                                </span>
+                                            {% elif i > quotes.number|add:'-3' and i < quotes.number|add:'3' %}
+                                                <a href="?page={{ i }}{% if current_customer %}&customer={{ current_customer }}{% endif %}{% if current_date_from %}&date_from={{ current_date_from }}{% endif %}{% if current_date_to %}&date_to={{ current_date_to }}{% endif %}" 
+                                                   class="btn btn-sm border border-quotex-border text-quotex-text hover:bg-primary/10 hover:border-primary hover:text-primary transition-all duration-200">
+                                                    {{ i }}
+                                                </a>
+                                            {% elif i == quotes.number|add:'-3' and i > 1 %}
+                                                <span class="px-2 py-1 text-quotex-text-muted">...</span>
+                                            {% elif i == quotes.number|add:'3' and i < quotes.paginator.num_pages %}
+                                                <span class="px-2 py-1 text-quotex-text-muted">...</span>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </div>
+
+                                    <!-- Next Button -->
+                                    {% if quotes.has_next %}
+                                        <a href="?page={{ quotes.next_page_number }}{% if current_customer %}&customer={{ current_customer }}{% endif %}{% if current_date_from %}&date_from={{ current_date_from }}{% endif %}{% if current_date_to %}&date_to={{ current_date_to }}{% endif %}"
+                                           class="btn btn-sm border border-quotex-border text-quotex-text hover:bg-quotex-bg hover:border-primary transition-all duration-200"
+                                           title="Next Page">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                            </svg>
+                                        </a>
+                                    {% else %}
+                                        <span class="btn btn-sm border border-quotex-border text-quotex-text-muted cursor-not-allowed opacity-50">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                            </svg>
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
             </div>
         {% else %}
             <!-- Enhanced Empty State -->

@@ -1,4 +1,3 @@
-
 {% load humanize %}
 <html lang="en">
   <head>
@@ -101,17 +100,26 @@
       .customer-table {
         width: 100%;
         border-collapse: collapse;
+        margin-bottom: 16px;
       }
 
       .customer-table td {
-        padding: 4px 0;
+        padding: 6px 0;
         vertical-align: top;
+        font-size: 12px;
       }
 
       .customer-table td:first-child {
         font-weight: 500;
         color: #374151;
-        padding-right: 12px;
+        padding-right: 16px;
+        width: 80px;
+      }
+
+      .customer-table td:nth-child(3) {
+        font-weight: 500;
+        color: #374151;
+        padding-right: 16px;
         width: 80px;
       }
 
@@ -119,16 +127,35 @@
         width: 100%;
         border-collapse: collapse;
         border: 1px solid #000;
-        flex-grow: 1;
+        table-layout: fixed;
+        font-size: 12px;
+        margin-bottom: 16px;
       }
 
       .items-table th,
       .items-table td {
         border: 1px solid #000;
-        padding: 8px;
+        padding: 8px 6px;
+        word-wrap: break-word;
+        vertical-align: top;
       }
 
       .items-table th {
+        background-color: #e5e7eb;
+        font-weight: 600;
+        text-align: center;
+        font-size: 12px;
+        padding: 10px 6px;
+      }
+
+
+
+      .items-table tfoot td {
+        background-color: #f9fafb;
+        font-weight: 500;
+      }
+
+      .items-table tfoot tr:last-child td {
         background-color: #e5e7eb;
         font-weight: 600;
       }
@@ -221,6 +248,15 @@
         text-align: center;
       }
 
+      .text-sm {
+        font-size: 12px;
+      }
+
+      .py-1 {
+        padding-top: 4px;
+        padding-bottom: 4px;
+      }
+
       @media print {
         body {
           margin: 0;
@@ -230,12 +266,19 @@
           page-break-after: always;
           min-height: 100vh;
         }
+        .items-table {
+          page-break-inside: avoid;
+        }
+        .items-table tbody tr {
+          page-break-inside: avoid;
+        }
+        .items-table tfoot {
+          page-break-inside: avoid;
+        }
       }
     </style>
   </head>
   <body>
-
-
     {% for page in pages %}
       <div class="page">
         <div>
@@ -270,10 +313,7 @@
               </div>
               <div class="quote-header">
                 <h2>QUOTE</h2>
-                <p>Quote #{{ quote.id }} · {{ quote.created_at|date:"d F Y" }}</p>
-                {% if quote.quote_date %}
-                  <p>Valid until: {{ quote.quote_date|date:"d F Y" }}</p>
-                {% endif %}
+                <p>Quote #{{ quote.id }}<br> Release date: {{ quote.created_at|date:"d F Y" }}</p>
               </div>
             </div>
           </header>
@@ -293,6 +333,14 @@
           </div>
 
           <table class="items-table">
+            <colgroup>
+              <col width="5%">
+              <col width="20%">
+              <col width="35%">
+              <col width="10%">
+              <col width="15%">
+              <col width="15%">
+            </colgroup>
             <thead>
               <tr>
                 <th>#</th>
@@ -305,17 +353,17 @@
             </thead>
             <tbody>
               {% for item in page.items %}
-                <tr>
-                  <td>{{ item.global_counter }}</td>
-                  <td>{{ item.product.name }}</td>
-                  <td>{{ item.product.description|default:"-" }}</td>
-                  <td class="text-center">{{ item.quantity }}</td>
-                  <td class="text-right">{{ currency_symbol }}{{ item.unit_price|floatformat:2 }}</td>
-                  <td class="text-right">{{ currency_symbol }}{{ item.total_price|floatformat:2 }}</td>
+                <tr class="text-sm">
+                  <td class="py-1">{{ item.global_counter }}</td>
+                  <td class="py-1">{{ item.product.name }}</td>
+                  <td class="py-1">{{ item.product.description|truncatechars:150|default:"-" }}</td>
+                  <td class="text-center py-1">{{ item.quantity }}</td>
+                  <td class="text-right py-1">{{ item.unit_price|floatformat:2 }}</td>
+                  <td class="text-right py-1">{{ item.total_price|floatformat:2 }}</td>
                 </tr>
               {% empty %}
                 <tr>
-                  <td colspan="6" class="text-center text-gray-500" style="padding: 16px;">No items in this quote</td>
+                  <td colspan="6" class="text-center text-gray-500 text-sm py-1">No items in this quote</td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -323,17 +371,17 @@
               <tfoot>
                 <tr>
                   <td colspan="5" class="text-right font-semibold">Subtotal:</td>
-                  <td class="text-right font-semibold">{{ currency_symbol }}{{ quote.subtotal|floatformat:2 }}</td>
+                  <td class="text-right font-semibold">{{ quote.subtotal|floatformat:2 }}</td>
                 </tr>
                 {% if quote.tax_profile %}
                   <tr>
-                    <td colspan="5" class="text-right">Tax {{ quote.tax_profile.rate|floatformat:2 }}%:</td>
-                    <td class="text-right">{{ currency_symbol }}{{ quote.tax_amount|floatformat:2 }}</td>
+                    <td colspan="5" class="text-right">Tax {{ quote.tax_profile.get_percentage|floatformat:0 }}%:</td>
+                    <td class="text-right">{{ quote.tax_amount|floatformat:2 }}</td>
                   </tr>
                 {% endif %}
                 <tr class="bg-gray-100">
                   <td colspan="5" class="text-right font-bold">Total:</td>
-                  <td class="text-right font-bold text-lg">{{ currency_symbol }}{{ quote.total|floatformat:2 }}</td>
+                  <td class="text-right font-bold text-lg">{{ quote.total|floatformat:2 }}</td>
                 </tr>
               </tfoot>
             {% endif %}
@@ -355,6 +403,7 @@
                 {% if quote.company_profile.terms %}
                   <li>{{ quote.company_profile.terms }}</li>
                 {% endif %}
+                <li>This quote is valid for 14 days after release date</li>
               </ul>
             </div>
           {% endif %}
@@ -378,6 +427,5 @@
         </footer>
       </div>
     {% endfor %}
-
   </body>
 </html>

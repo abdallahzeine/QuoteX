@@ -1,6 +1,8 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.db.models import Q
+from datetime import datetime
 import math
 
 from ..models import Quote, QuoteItem, Product, Coustomer, Company, Tax
@@ -14,14 +16,51 @@ QUOTE_PDF_TEMPLATE = "pdfTemplates/templateQuote.html"
 
 
 def quote_list(request):
-    """Display list of quotes with pagination."""
-    quote_list = (
-        Quote.objects.select_related("customer_profile").all().order_by("-created_at")
-    )
+    """Display list of quotes with pagination and filtering."""
+    quote_list = Quote.objects.select_related("customer_profile").all()
+    
+    # Apply filters
+    customer_filter = request.GET.get('customer')
+    date_from = request.GET.get('date_from')
+    date_to = request.GET.get('date_to')
+    
+    if customer_filter:
+        quote_list = quote_list.filter(customer_profile__name__icontains=customer_filter)
+    
+    if date_from:
+        try:
+            date_from_obj = datetime.strptime(date_from, '%Y-%m-%d').date()
+            quote_list = quote_list.filter(quote_date__date__gte=date_from_obj)
+        except ValueError:
+            pass
+    
+    if date_to:
+        try:
+            date_to_obj = datetime.strptime(date_to, '%Y-%m-%d').date()
+            quote_list = quote_list.filter(quote_date__date__lte=date_to_obj)
+        except ValueError:
+            pass
+    
+    # Order by created_at
+    quote_list = quote_list.order_by("-created_at")
+    
+    # Pagination
     paginator = Paginator(quote_list, 10)  # Default 10 items per page
     page = request.GET.get("page")
     quotes = paginator.get_page(page)
-    return render(request, QUOTE_LIST_TEMPLATE, {"quotes": quotes})
+    
+    # Get all customers for filter dropdown
+    customers = Coustomer.objects.all().order_by('name')
+    
+    context = {
+        "quotes": quotes,
+        "customers": customers,
+        "current_customer": customer_filter,
+        "current_date_from": date_from,
+        "current_date_to": date_to,
+    }
+    
+    return render(request, QUOTE_LIST_TEMPLATE, context)
 
 
 def quote_add(request):
@@ -249,7 +288,7 @@ def quote_print(request, quote_id):
     return quote_print_preview(request, quote_id)
 
 
-def prepare_quote_pages(quote, items_per_page=7):
+def prepare_quote_pages(quote, items_per_page=9):
     """
     Prepare quote data for multi-page print generation.
     Splits quote items across multiple pages and calculates pagination.

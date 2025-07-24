@@ -129,7 +129,49 @@
             </form>
         </dialog>
 
-        <!-- Enhanced Products Table -->
+        <!-- Real-time Search Box -->
+        <div class="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg p-6">
+            <div class="flex flex-col lg:flex-row gap-4 items-end">
+                <div class="flex-1">
+                    <label class="label">
+                        <span class="label-text text-quotex-text font-medium">Search Products</span>
+                    </label>
+                    <div class="relative">
+                        <input type="text" 
+                               name="search" 
+                               value="{{ search_query|default:'' }}"
+                               placeholder="Search by name, description, manufacturer, or model..."
+                               class="input input-bordered w-full bg-quotex-bg border-quotex-border text-quotex-text pl-10"
+                               hx-get="{% url 'products' %}"
+                               hx-trigger="keyup changed delay:500ms, search"
+                               hx-target="#productTableContainer"
+                               hx-indicator="#searchIndicator">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <svg class="h-5 w-5 text-quotex-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </div>
+                        <div id="searchIndicator" class="absolute inset-y-0 right-0 pr-3 flex items-center htmx-indicator">
+                            <div class="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" 
+                            onclick="clearSearch()"
+                            class="btn border border-quotex-border text-quotex-text hover:bg-quotex-bg">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                        Clear
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Products Table Container for HTMX -->
+        <div id="productTableContainer">
+            <!-- Enhanced Products Table -->
         <div class="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg overflow-hidden">
             <form id="bulkDeleteForm" method="post" action="{% url 'product_bulk_delete' %}">
                 {% csrf_token %}
@@ -229,6 +271,7 @@
             </form>
             {% include 'components/pagination.html' with page_obj=products %}
         </div>
+    </div>
 
         <!-- Enhanced Bulk Delete Confirmation Modal -->
         <dialog id="bulkDeleteModal" class="modal backdrop-blur-sm">
@@ -300,6 +343,15 @@
 
         function submitBulkDelete() {
             document.getElementById('bulkDeleteForm').submit();
+        }
+
+        function clearSearch() {
+            const searchInput = document.querySelector('input[name="search"]');
+            if (searchInput) {
+                searchInput.value = '';
+                // Trigger HTMX request to reload without search
+                htmx.trigger(searchInput, 'keyup');
+            }
         }
 
         // OCR Upload Loading functionality
