@@ -1,4 +1,4 @@
-# 📊 Django Accounting System
+# 📊 QuoteX System
 
 A modern, full-featured accounting and quotation management system built with Django, featuring OCR capabilities, dynamic UI interactions, and beautiful PDF generation.
 
