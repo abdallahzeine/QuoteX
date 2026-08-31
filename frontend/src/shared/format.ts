@@ -1,0 +1,25 @@
+/** Format currency-like amounts the way list/detail pages already do. */
+export function formatMoney(value: string | number): string {
+  const n = typeof value === 'number' ? value : parseFloat(value)
+  return Number.isFinite(n) ? n.toFixed(2) : String(value)
+}
+
+type DateStyle = 'short' | 'long'
+
+/**
+ * Format ISO date strings for display.
+ * short → "Jan 5, 2026" (list tables); long → "January 5, 2026" (detail headers).
+ */
+export function formatDate(
+  iso: string | null | undefined,
+  style: DateStyle = 'short',
+): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleDateString(undefined, {
+    month: style === 'long' ? 'long' : 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}

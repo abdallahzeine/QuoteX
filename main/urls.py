@@ -1,29 +1,44 @@
 """
 URL configuration for main project.
 
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/5.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+Route ordering matters: the API (backend.urls), admin, media and static routes
+keep priority and are matched first; the frontend catch-all comes last so that
+deep client-side routes (e.g. /quotes/5/) survive a page refresh instead of
+404ing. Everything is served from the same origin on the same local port, so
+there are no cross-origin concerns.
 """
-from django.contrib import admin
-from django.urls import include, path
+
 from django.conf import settings
 from django.conf.urls.static import static
+from django.contrib import admin
+from django.urls import include, path
+from django.views.static import serve as static_serve
+
+from .frontend_views import serve_frontend
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', include('backend.urls')),  # Redirect root URL to admin
+    path('', include('backend.urls')),  # all /api/... routes
+    # User-uploaded media is always served (desktop app needs uploads visible).
+    path('media/<path:path>', static_serve,
+         {'document_root': settings.MEDIA_ROOT}),
 ]
 
-# Serve media files during development
+# Collected static assets (admin CSS/JS + frontend bundles after collectstatic).
+# In DEBUG the staticfiles finders-based dev view serves them without requiring
+# a collectstatic run; otherwise they are served from STATIC_ROOT, which the
+# frozen build populates at packaging time.
 if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    urlpatterns += static(settings.STATIC_URL)
+else:
+    urlpatterns += [
+        path('static/<path:path>', static_serve,
+             {'document_root': settings.STATIC_ROOT}),
+    ]
+
+# Built React frontend — real files from the build dir, SPA fallback otherwise.
+# Kept last so nothing above is shadowed.
+urlpatterns += [
+    path('', serve_frontend),
+    path('<path:catch>', serve_frontend),
+]

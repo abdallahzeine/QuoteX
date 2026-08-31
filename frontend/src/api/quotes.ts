@@ -1,0 +1,186 @@
+import { api } from './client'
+
+export type QuoteCustomer = {
+  id: number
+  name: string
+  phone: string
+}
+
+export type QuoteCompany = {
+  id: number
+  name: string
+  email: string
+  phone: string
+  tax_code: string
+  city: string
+  full_address: string
+}
+
+export type QuoteTaxProfile = {
+  id: number
+  name: string
+  rate: string
+  percentage: number
+  is_active?: boolean
+}
+
+export type QuoteProduct = {
+  id: number
+  name: string
+  model_number: string
+  manfacturer: string
+  cost_price: string | null
+  selling_price: string | null
+  price: string
+}
+
+export type QuoteItem = {
+  id: number
+  product: QuoteProduct
+  unit_price: string
+  cost_price: string
+  quantity: number
+  total_price: string
+  item_cost_total: string
+  item_profit: string
+  item_profit_margin: number
+}
+
+export type QuoteListItem = {
+  id: number
+  customer: QuoteCustomer
+  quote_date: string | null
+  created_at: string | null
+  total: string
+  status: string
+}
+
+export type QuoteSalesOrderBrief = {
+  id: number
+  order_number: string
+}
+
+export type QuoteDeliveryNoteBrief = {
+  id: number
+  delivery_number: string
+  status: string
+}
+
+export type QuoteInvoiceBrief = {
+  id: number
+  invoice_number: string
+  status: string
+}
+
+export type QuoteDetail = {
+  id: number
+  status: string
+  sales_order: QuoteSalesOrderBrief | null
+  delivery_notes: QuoteDeliveryNoteBrief[]
+  invoices: QuoteInvoiceBrief[]
+  customer: QuoteCustomer
+  company: QuoteCompany | null
+  tax_profile: QuoteTaxProfile | null
+  tax_rate: string
+  effective_tax_rate: string
+  effective_tax_rate_percentage: number
+  tax_display_name: string
+  quote_date: string | null
+  created_at: string | null
+  items: QuoteItem[]
+  subtotal: string
+  tax_amount: string
+  total: string
+  total_cost: string
+  total_profit: string
+  profit_margin_percentage: number
+}
+
+export type QuoteItemPayload = {
+  product: number
+  unit_price: string | number
+  cost_price: string | number
+  quantity: number
+}
+
+export type QuoteWritePayload = {
+  customer: number
+  company_profile?: number | null
+  tax_profile?: number | null
+  items: QuoteItemPayload[]
+}
+
+export type QuoteListParams = {
+  page?: number
+  customer?: string
+  date_from?: string
+  date_to?: string
+}
+
+export type QuoteListResponse = {
+  results: QuoteListItem[]
+  count: number
+  page: number
+  num_pages: number
+  page_size: number
+  has_next: boolean
+  has_previous: boolean
+  start_index: number
+  end_index: number
+  customer: string
+  date_from: string
+  date_to: string
+}
+
+export type QuoteFormOptions = {
+  customers: QuoteCustomer[]
+  companies: { id: number; name: string; city: string }[]
+  tax_profiles: { id: number; name: string; rate: string; percentage: number }[]
+  manufacturers: string[]
+}
+
+export function fetchQuotes(params: QuoteListParams = {}) {
+  return api.get<QuoteListResponse>('/api/quotes/', {
+    params: {
+      page: params.page,
+      customer: params.customer || undefined,
+      date_from: params.date_from || undefined,
+      date_to: params.date_to || undefined,
+    },
+  })
+}
+
+export function fetchQuote(id: number) {
+  return api.get<QuoteDetail>(`/api/quotes/${id}/`)
+}
+
+export function createQuote(data: QuoteWritePayload) {
+  return api.post<QuoteDetail>('/api/quotes/', data)
+}
+
+export function updateQuote(id: number, data: QuoteWritePayload) {
+  return api.put<QuoteDetail>(`/api/quotes/${id}/`, data)
+}
+
+export function deleteQuote(id: number) {
+  return api.delete(`/api/quotes/${id}/`)
+}
+
+export function fetchQuoteFormOptions() {
+  return api.get<QuoteFormOptions>('/api/quotes/form-options/')
+}
+
+export function searchQuoteCustomers(search?: string) {
+  return api.get<{ results: QuoteCustomer[] }>('/api/quotes/selectors/customers/', {
+    params: { search: search || undefined },
+  })
+}
+
+export function searchQuoteProducts(params?: { search?: string; manufacturer?: string }) {
+  return api.get<{ results: QuoteProduct[] }>('/api/quotes/selectors/products/', {
+    params: {
+      search: params?.search || undefined,
+      manufacturer: params?.manufacturer || undefined,
+    },
+  })
+}

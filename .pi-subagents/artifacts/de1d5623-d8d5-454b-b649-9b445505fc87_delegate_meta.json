@@ -1,0 +1,251 @@
+{
+  "runId": "de1d5623-d8d5-454b-b649-9b445505fc87",
+  "agent": "delegate",
+  "task": "Implement the frontend \"Direct Printing on Detail Pages\" layer for QuoteX, following the full spec at:\n\n  /tmp/quotex-preset-specs/agent2-frontend-print.md\n\nRead that spec COMPLETELY first. It contains the VERIFIED backend API contract (Agent 1 finished & tested the backend — you only consume it, never modify backend), the config schema, the existing frontend file map, the normalized PrintViewModel, the config-driven PrintDocument refactor, the PrintPortal/PrintButton/print.css technique (hiding the app shell during @media print while the portal is off-screen but not display:none), the four thin converters, the four detail-page integrations, and the QuoteFormPage navigation change.\n\nCRITICAL CONSTRAINTS:\n- Work ONLY in the active project (cwd = C:/Users/abdallah/Desktop/projects/QuoteX). `QuoteX_0.2/` is OFF-LIMITS. Do NOT modify any backend file. Do NOT add a frontend test runner (Agent 3 will). Do NOT remove the old /print/ routes or the four *PrintPage.tsx (Agent 3's job) — but keep them building (update them to use the new hooks/converters + new print.css import).\n- Follow existing patterns: axios client from src/api/client.ts; hooks use useState+useEffect+queueMicrotask with a cancelled flag; TS is strict (noUnusedLocals/Parameters, verbatimModuleSyntax) so no unused vars and type-only imports use `import type`.\n\nExecute the full spec: printPresets.ts API client, useCompany + usePrintConfig hooks, PrintPortal + PrintButton, move+expand quote-print.css → features/print/print.css, refactor PrintDocument.tsx to config-driven, thin the four converters (keep old print pages building), integrate PrintButton+PrintPortal into all four detail pages, and change QuoteFormPage post-create navigation to the new quote's detail page.\n\nBefore finishing, run and pass the handoff checks (spec §7): `npm run lint` and `npm run build` must both pass with zero errors. Fix everything before reporting.\n\nEnd with the handoff summary (spec §8): public exports (paths+symbols), confirmation lint+build pass, full file list, explicit note that old print routes/pages + \"Print Preview\" links still exist (Agent 3 removes them), and any deviations. Agent 3 will build the settings page on top of your print layer.\n\n## Acceptance Contract\nAcceptance level: checked\nCompletion is not accepted from prose alone. End with a structured acceptance report.\n\nCriteria:\n- criterion-1: Implement the requested change without widening scope\n- criterion-2: Return evidence sufficient for an independent acceptance review\n\nRequired evidence: changed-files, tests-added, commands-run, residual-risks, no-staged-files\n\nReview gate: required by reviewer.\n\nFinish with a fenced JSON block tagged `acceptance-report` in this shape:\nUse empty arrays when no items apply; array fields contain strings unless object entries are shown.\n`criteriaSatisfied[].status` must be exactly one of: satisfied, not-satisfied, not-applicable.\n`commandsRun[].result` must be exactly one of: passed, failed, not-run.\n`manualNotes` and `notes` are optional strings; an empty string means no note and does not satisfy `manual-notes` evidence.\n```acceptance-report\n{\n  \"criteriaSatisfied\": [\n    {\n      \"id\": \"criterion-1\",\n      \"status\": \"satisfied\",\n      \"evidence\": \"specific proof\"\n    },\n    {\n      \"id\": \"criterion-2\",\n      \"status\": \"satisfied\",\n      \"evidence\": \"specific proof\"\n    }\n  ],\n  \"changedFiles\": [\n    \"src/file.ts\"\n  ],\n  \"testsAddedOrUpdated\": [\n    \"test/file.test.ts\"\n  ],\n  \"commandsRun\": [\n    {\n      \"command\": \"command\",\n      \"result\": \"passed\",\n      \"summary\": \"short result\"\n    }\n  ],\n  \"validationOutput\": [\n    \"validation output or concise summary\"\n  ],\n  \"residualRisks\": [\n    \"none\"\n  ],\n  \"noStagedFiles\": true,\n  \"diffSummary\": \"short description of the diff\",\n  \"reviewFindings\": [\n    \"blocker: file.ts:12 - issue found, or no blockers\"\n  ],\n  \"manualNotes\": \"anything else the parent should know\"\n}\n```",
+  "exitCode": 0,
+  "model": "opencode-go/gpt-5.6-luna:max",
+  "attemptedModels": [
+    "opencode-go/gpt-5.6-luna:max"
+  ],
+  "modelAttempts": [
+    {
+      "model": "opencode-go/gpt-5.6-luna:max",
+      "success": true,
+      "exitCode": 0,
+      "usage": {
+        "input": 192,
+        "output": 54538,
+        "cacheRead": 5168178,
+        "cacheWrite": 129492,
+        "cost": 0.10061027999999995,
+        "turns": 64
+      }
+    }
+  ],
+  "acceptance": {
+    "status": "review-required",
+    "evidenceStatus": "checked",
+    "explicit": false,
+    "effectiveAcceptance": {
+      "level": "checked",
+      "explicit": false,
+      "inferredReason": [
+        "async write-capable or risky run"
+      ],
+      "criteria": [
+        {
+          "id": "criterion-1",
+          "must": "Implement the requested change without widening scope",
+          "evidence": [
+            "changed-files",
+            "tests-added",
+            "commands-run",
+            "residual-risks",
+            "no-staged-files"
+          ],
+          "severity": "required"
+        },
+        {
+          "id": "criterion-2",
+          "must": "Return evidence sufficient for an independent acceptance review",
+          "evidence": [
+            "changed-files",
+            "tests-added",
+            "commands-run",
+            "residual-risks",
+            "no-staged-files"
+          ],
+          "severity": "required"
+        }
+      ],
+      "evidence": [
+        "changed-files",
+        "tests-added",
+        "commands-run",
+        "residual-risks",
+        "no-staged-files"
+      ],
+      "verify": [],
+      "review": {
+        "agent": "reviewer",
+        "required": true
+      },
+      "stopRules": []
+    },
+    "inferredReason": [
+      "async write-capable or risky run"
+    ],
+    "criteria": [
+      {
+        "id": "criterion-1",
+        "must": "Implement the requested change without widening scope",
+        "evidence": [
+          "changed-files",
+          "tests-added",
+          "commands-run",
+          "residual-risks",
+          "no-staged-files"
+        ],
+        "severity": "required"
+      },
+      {
+        "id": "criterion-2",
+        "must": "Return evidence sufficient for an independent acceptance review",
+        "evidence": [
+          "changed-files",
+          "tests-added",
+          "commands-run",
+          "residual-risks",
+          "no-staged-files"
+        ],
+        "severity": "required"
+      }
+    ],
+    "runtimeChecks": [
+      {
+        "id": "criterion:criterion-1",
+        "status": "passed",
+        "message": "Required criterion 'criterion-1' satisfied."
+      },
+      {
+        "id": "criterion:criterion-2",
+        "status": "passed",
+        "message": "Required criterion 'criterion-2' satisfied."
+      },
+      {
+        "id": "evidence:changed-files",
+        "status": "passed",
+        "message": "changed-files evidence present."
+      },
+      {
+        "id": "evidence:tests-added",
+        "status": "not-applicable",
+        "message": "tests-added evidence explicitly reported as not applicable."
+      },
+      {
+        "id": "evidence:commands-run",
+        "status": "passed",
+        "message": "commands-run evidence present."
+      },
+      {
+        "id": "evidence:residual-risks",
+        "status": "passed",
+        "message": "residual-risks evidence present."
+      },
+      {
+        "id": "evidence:no-staged-files",
+        "status": "passed",
+        "message": "no-staged-files evidence present."
+      },
+      {
+        "id": "no-staged-files",
+        "status": "passed",
+        "message": "No staged files detected."
+      }
+    ],
+    "verifyRuns": [],
+    "childReport": {
+      "criteriaSatisfied": [
+        {
+          "id": "criterion-1",
+          "status": "satisfied",
+          "evidence": "Implemented only the requested frontend print layer: API client, hooks, portal/button, config-driven renderer, converters, detail-page integrations, quote navigation, and stylesheet migration. No backend files were modified and old print routes/pages were retained."
+        },
+        {
+          "id": "criterion-2",
+          "status": "satisfied",
+          "evidence": "Independent review evidence includes the complete changed-file list, successful lint/build commands, config fallback reasoning, retained legacy route/link confirmation, and no staged changes."
+        }
+      ],
+      "changedFiles": [
+        "frontend/src/api/printPresets.ts",
+        "frontend/src/api/deliveryNotes.ts",
+        "frontend/src/features/print/components/PrintButton.tsx",
+        "frontend/src/features/print/components/PrintDocument.tsx",
+        "frontend/src/features/print/components/PrintPortal.tsx",
+        "frontend/src/features/print/hooks/useCompany.ts",
+        "frontend/src/features/print/hooks/usePrintConfig.ts",
+        "frontend/src/features/print/print.css",
+        "frontend/src/features/quotes/components/QuotePrintDocument.tsx",
+        "frontend/src/features/sales-orders/components/SalesOrderPrintDocument.tsx",
+        "frontend/src/features/delivery-notes/components/DeliveryNotePrintDocument.tsx",
+        "frontend/src/features/invoices/components/InvoicePrintDocument.tsx",
+        "frontend/src/pages/QuoteDetailPage.tsx",
+        "frontend/src/pages/SalesOrderDetailPage.tsx",
+        "frontend/src/pages/DeliveryNoteDetailPage.tsx",
+        "frontend/src/pages/InvoiceDetailPage.tsx",
+        "frontend/src/pages/QuoteFormPage.tsx",
+        "frontend/src/pages/QuotePrintPage.tsx",
+        "frontend/src/pages/SalesOrderPrintPage.tsx",
+        "frontend/src/pages/DeliveryNotePrintPage.tsx",
+        "frontend/src/pages/InvoicePrintPage.tsx",
+        "frontend/src/pages/quote-print.css"
+      ],
+      "testsAddedOrUpdated": [],
+      "commandsRun": [
+        {
+          "command": "cd frontend && npm run lint",
+          "result": "passed",
+          "summary": "ESLint completed with zero errors."
+        },
+        {
+          "command": "cd frontend && npm run build",
+          "result": "passed",
+          "summary": "TypeScript compilation and Vite production build completed successfully."
+        },
+        {
+          "command": "git diff --cached --quiet",
+          "result": "passed",
+          "summary": "No staged files."
+        }
+      ],
+      "validationOutput": [
+        "npm run lint passed.",
+        "npm run build passed; final Vite output reported successful build.",
+        "Legacy /print/ routes remain registered in frontend/src/App.tsx.",
+        "Legacy Print Preview links remain on all four detail pages.",
+        "usePrintConfig resolves factory_default when active_selection.preset is null and resolves active preset config when present."
+      ],
+      "residualRisks": [
+        "No frontend test runner was added by design; Agent 3 owns test infrastructure."
+      ],
+      "noStagedFiles": true,
+      "diffSummary": "Added config-driven direct printing through a body portal, API-backed print preset resolution, company/config hooks, configurable document rendering, four thin converters, detail-page Print buttons, print CSS shell hiding, and post-create quote navigation.",
+      "reviewFindings": [
+        "no blockers"
+      ],
+      "manualNotes": "No backend files or QuoteX_0.2 files were modified. Old print routes/pages remain intentionally. Legacy print pages also render a portal copy so they continue printing correctly under the new app-shell hiding CSS."
+    },
+    "reviewResult": {
+      "status": "review-required",
+      "findings": [
+        {
+          "severity": "non-blocking",
+          "issue": "Independent review has not been supplied.",
+          "rationale": "The run cannot be marked reviewed from child evidence alone."
+        }
+      ]
+    }
+  },
+  "launchContractDigest": "d1de5e1909fce6a709d5147c2c539ce6951730d45ff071b9363ee87ee7e4d6e5",
+  "launchResolvedExtensions": {
+    "version": 1,
+    "source": "launch-resolved",
+    "disableAmbientExtensions": false,
+    "runtime": [
+      "sha256:3fc0a7c88a61c9d2"
+    ],
+    "configured": [],
+    "effective": [
+      "sha256:3fc0a7c88a61c9d2"
+    ],
+    "omitted": {
+      "runtime": 0,
+      "configured": 0,
+      "effective": 0
+    }
+  },
+  "transcriptPath": "C:\\Users\\abdallah\\Desktop\\projects\\QuoteX\\.pi-subagents\\artifacts\\de1d5623-d8d5-454b-b649-9b445505fc87_delegate_transcript.jsonl",
+  "skills": [],
+  "timestamp": 1785964899008
+}

@@ -12,25 +12,69 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 
 from pathlib import Path
 import os
+import sys
+
 from dotenv import load_dotenv
 
-# Load environment variables from .env file
-load_dotenv()
+
+# --------------------------------------------------------------------------- #
+# Frozen (PyInstaller) detection
+#
+# When the app runs as a packaged Windows executable, sys.frozen is True and
+# sys.executable points at the .exe. The folder holding the .exe is where the
+# user-owned, writable data lives (db.sqlite3, media/, .env). The bundled,
+# read-only runtime assets live under sys._MEIPASS (the _internal/ folder).
+# --------------------------------------------------------------------------- #
+FROZEN: bool = bool(getattr(sys, "frozen", False))
+
+if FROZEN:
+    # Folder containing the .exe: user-owned, writable data lives here so it
+    # survives updates that replace only the .exe + _internal/.
+    BASE_DIR = Path(sys.executable).resolve().parent
+    # Bundled, read-only runtime (PyInstaller's temp extraction dir).
+    RUNTIME_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR)).resolve()
+else:
+    # Plain dev checkout: project root.
+    BASE_DIR = Path(__file__).resolve().parent.parent
+    RUNTIME_DIR = BASE_DIR
+
+# Load .env. In frozen mode the .env sits beside the .exe (writable, user-owned).
+if FROZEN:
+    _env_file = BASE_DIR / ".env"
+    if _env_file.is_file():
+        load_dotenv(_env_file)
+else:
+    load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-#1m4w0ugqua_q@gi503g+#9%v6fy2%i8ag%axvdcu!-=a-i4tr'
+# SECURITY WARNING: keep the secret key used for production secret!
+# The frozen build ships a fixed key; it may be overridden via .env/SECRET_KEY.
+SECRET_KEY = os.environ.get(
+    "SECRET_KEY",
+    "django-insecure-#1m4w0ugqua_q@gi503g+#9%v6fy2%i8ag%axvdcu!-=a-i4tr",
+)
+
+# Local production address (the embedded Waitress server).
+LOCAL_PORT = int(os.environ.get("QUOTEX_PORT", "8000"))
+LOCAL_URL = f"http://127.0.0.1:{LOCAL_PORT}"
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = []
+if FROZEN:
+    DEBUG = False
+    ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+else:
+    DEBUG = os.environ.get("DJANGO_DEBUG", "1").lower() in {"1", "true", "yes"}
+    # Dev convenience: optionally allow hosts for prod-mode testing
+    # (`DJANGO_DEBUG=0 DJANGO_ALLOWED_HOSTS=127.0.0.1 ...`). Defaults to none so
+    # the normal dev workflow (runserver, which adds its own hosts) is unchanged.
+    ALLOWED_HOSTS = [
+        h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h
+    ]
 
 
 # Application definition
@@ -42,32 +86,51 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'django.contrib.humanize',  # Add humanize for template tags
     'backend',
-    'tailwind',
-    'theme',
-    "django_htmx",
-    
+    'rest_framework',
+    'corsheaders',
 ]
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+}
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'backend.middleware.UserPreferencesMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    "django_htmx.middleware.HtmxMiddleware",
 ]
+
+# In the frozen build the browser talks to the embedded server on the local
+# production address (same origin), so CSRF + CORS must trust that origin.
+_DEV_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]
+if FROZEN:
+    CORS_ALLOWED_ORIGINS = [LOCAL_URL]
+    CSRF_TRUSTED_ORIGINS = [LOCAL_URL]
+else:
+    CORS_ALLOWED_ORIGINS = _DEV_ORIGINS + ([LOCAL_URL] if LOCAL_PORT != 5173 else [])
+    CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
+CORS_ALLOW_CREDENTIALS = True
 
 ROOT_URLCONF = 'main.urls'
 
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': ['templates'],
+        'DIRS': [],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -129,12 +192,20 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.1/howto/static-files/
 
 STATIC_URL = 'static/'
-STATICFILES_DIRS = [
-    BASE_DIR / 'static',
-]
-STATIC_ROOT = BASE_DIR / 'staticfiles'
+# Collected static (admin assets + frontend build). In the frozen build this
+# points at the bundled, read-only runtime dir; collectstatic is run at build
+# time into a folder that PyInstaller bundles alongside the code.
+STATIC_ROOT = (RUNTIME_DIR if FROZEN else BASE_DIR) / 'staticfiles'
 
-# Media files (user uploads)
+# Built React app. In dev this is the Vite build output under frontend/dist;
+# in the frozen build it is the bundled, read-only runtime copy.
+if FROZEN:
+    FRONTEND_DIST_DIR = RUNTIME_DIR / 'frontend_dist'
+else:
+    FRONTEND_DIST_DIR = BASE_DIR / 'frontend' / 'dist'
+
+# Media files (user uploads). Always user-owned and writable: lives beside the
+# .exe in frozen mode, beside manage.py in dev.
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
@@ -144,12 +215,14 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Authentication settings
-LOGIN_URL = '/login/'
-LOGIN_REDIRECT_URL = '/dashboard/'
-LOGOUT_REDIRECT_URL = '/login/'
-
-# Tailwind CSS settings
-TAILWIND_APP_NAME = 'theme'
-#C:/Program Files/nodejs/npm.cmd
-NPM_BIN_PATH = "C:/Program Files/nodejs/npm.cmd"  # Adjust this path if necessary
+# Fernet key (url-safe base64 32-byte) for encrypting per-user AI API keys at rest.
+# Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+#
+# IMPORTANT: once any AI settings have been saved, this key MUST NEVER change, or
+# the stored, encrypted values become permanently unreadable. The frozen build
+# reads it from the .env file beside the .exe (the launcher seeds it on first
+# run if missing and never overwrites it).
+AI_ENCRYPTION_KEY = os.environ.get("AI_ENCRYPTION_KEY", "")
+AI_ALLOW_PRIVATE_BASE_URLS = os.environ.get("AI_ALLOW_PRIVATE_BASE_URLS", "").lower() in {
+    "1", "true", "yes"
+}

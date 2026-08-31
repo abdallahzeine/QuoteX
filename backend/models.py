@@ -1,47 +1,8 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
 
-# Global Preferences Model (Singleton Pattern)
-class UserPreferences(models.Model):
-    # API Configuration
-    google_api_key = models.CharField(
-        max_length=500, 
-        blank=True, 
-        null=True, 
-        verbose_name="Google API Key",
-        help_text="API key for Google GenAI OCR services"
-    )
-    
-    # Timestamps
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-    
-    class Meta:
-        verbose_name = "Global Preferences"
-        verbose_name_plural = "Global Preferences"
-    
-    def __str__(self):
-        return "Global Application Preferences"
-    
-    @classmethod
-    def get_or_create_global(cls):
-        """Get or create the single global preferences instance"""
-        preferences, created = cls.objects.get_or_create(
-            id=1,  # Always use ID 1 for the global instance
-            defaults={
-                'google_api_key': '',
-            }
-        )
-        return preferences
-    
-    @classmethod
-    def get_global(cls):
-        """Get the global preferences instance"""
-        return cls.get_or_create_global()
-
-
-# Create your models here.
 class Company(models.Model):
     name = models.CharField(max_length=200, verbose_name="Company Name")
     email = models.EmailField(blank=True, null=True, verbose_name="Email")
@@ -114,10 +75,10 @@ class Tax(models.Model):
 
 class Product(models.Model):
     name = models.CharField(max_length=100)
-    description = models.TextField()
-    product_type = models.CharField(max_length=50)
-    manfacturer = models.CharField(max_length=100)
-    model_number = models.CharField(max_length=50)
+    description = models.TextField(blank=True, default="")
+    product_type = models.CharField(max_length=50, blank=True, default="")
+    manfacturer = models.CharField(max_length=100, blank=True, default="")
+    model_number = models.CharField(max_length=50, blank=True, default="")
     cost_price = models.DecimalField(
         max_digits=10, 
         decimal_places=2, 
@@ -171,11 +132,11 @@ class Product(models.Model):
 
 class Quote(models.Model):
     company_profile = models.ForeignKey(
-        "Company", on_delete=models.CASCADE, related_name="quotes", verbose_name="Company",
+        "Company", on_delete=models.PROTECT, related_name="quotes", verbose_name="Company",
         null=True, blank=True
-    )  # Reference to Company profile - temporarily nullable for migration
+    )
     customer_profile = models.ForeignKey(
-        "Coustomer", on_delete=models.CASCADE, related_name="quotes"
+        "Coustomer", on_delete=models.PROTECT, related_name="quotes"
     )
     quote_date = models.DateTimeField(default=timezone.now)  # Add default date field
     created_at = models.DateTimeField(
@@ -187,6 +148,11 @@ class Quote(models.Model):
     tax_rate = models.DecimalField(
         max_digits=5, decimal_places=4, default=0.00
     )  # Fallback tax rate field
+    status = models.CharField(
+        max_length=20,
+        choices=[("active", "Active"), ("accepted", "Accepted")],
+        default="active",
+    )
 
     def __str__(self):
         return f"Quote for {self.customer_profile.name} on {self.quote_date.strftime('%Y-%m-%d')}"
@@ -223,10 +189,7 @@ class Quote(models.Model):
     
     def total_cost(self):
         """Calculate total cost of all items in the quote"""
-        return sum(
-            item.quantity * (item.product.cost_price if item.product.cost_price else 0)
-            for item in self.items.all()
-        )
+        return sum(item.item_cost_total for item in self.items.all())
     
     def total_profit(self):
         """Calculate total profit of the quote (selling price - cost price)"""
@@ -242,8 +205,10 @@ class Quote(models.Model):
 
 class QuoteItem(models.Model):
     quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="items")
-    product = models.ForeignKey("Product", on_delete=models.CASCADE)
+    product = models.ForeignKey("Product", on_delete=models.PROTECT)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    # Snapshot at quote time — edit on quote does not change Product.cost_price
+    cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     quantity = models.PositiveIntegerField()
     total_price = models.DecimalField(max_digits=10, decimal_places=2)
 
@@ -253,8 +218,8 @@ class QuoteItem(models.Model):
     @property
     def item_cost_total(self):
         """Calculate total cost for this item"""
-        if self.product.cost_price:
-            return self.quantity * self.product.cost_price
+        if self.cost_price:
+            return self.quantity * self.cost_price
         return 0
     
     @property
@@ -277,3 +242,301 @@ class Coustomer(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class CustomerAction(models.Model):
+    """A follow-up action / to-do item attached to a customer profile."""
+
+    customer = models.ForeignKey(
+        Coustomer, on_delete=models.CASCADE, related_name="actions"
+    )
+    title = models.CharField(max_length=200, verbose_name="Title")
+    note = models.TextField(blank=True, default="", verbose_name="Note")
+    done = models.BooleanField(default=False, verbose_name="Completed")
+    due_date = models.DateField(blank=True, null=True, verbose_name="Due Date")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Customer Action"
+        verbose_name_plural = "Customer Actions"
+        # Open items first, then by due date, newest created on top.
+        ordering = ["done", "due_date", "-created_at"]
+
+    def __str__(self):
+        return f"{self.title} ({self.customer.name})"
+
+
+class DocumentCounter(models.Model):
+    doc_type = models.CharField(max_length=10)  # "SO" | "DN" | "INV"
+    year = models.PositiveIntegerField()
+    last_seq = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = ("doc_type", "year")
+
+    @classmethod
+    def next_number(cls, doc_type):
+        """Return the next document number; call inside transaction.atomic()."""
+        year = timezone.now().year
+        counter, _ = cls.objects.get_or_create(doc_type=doc_type, year=year)
+        counter.last_seq = models.F("last_seq") + 1
+        counter.save(update_fields=["last_seq"])
+        counter.refresh_from_db()
+        return f"{doc_type}-{year}-{counter.last_seq:04d}"
+
+
+class SalesOrder(models.Model):
+    order_number = models.CharField(max_length=20, unique=True)
+    quote = models.OneToOneField(
+        Quote, on_delete=models.PROTECT, related_name="sales_order"
+    )
+    company_profile = models.ForeignKey(
+        "Company",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="sales_orders",
+    )
+    customer_profile = models.ForeignKey(
+        "Coustomer", on_delete=models.PROTECT, related_name="sales_orders"
+    )
+    tax_profile = models.ForeignKey(
+        "Tax",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sales_orders",
+    )  # Kept for tax reference and auditing only
+    tax_rate = models.DecimalField(
+        max_digits=5, decimal_places=4, default=0.00
+    )  # Frozen snapshot copied from the quote at conversion time
+    status = models.CharField(
+        max_length=20,
+        choices=[("confirmed", "Confirmed"), ("fulfilled", "Fulfilled")],
+        default="confirmed",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.order_number
+
+    def subtotal(self):
+        # Calculate the total of all sales order items before tax
+        return sum(item.total_price for item in self.items.all())
+
+    def tax_amount(self):
+        # Use the frozen tax_rate snapshot; tax_profile is reference-only.
+        return self.subtotal() * self.tax_rate
+
+    def get_effective_tax_rate(self):
+        """Get the frozen tax rate snapshot for this sales order."""
+        return self.tax_rate
+
+    def get_effective_tax_rate_percentage(self):
+        """Get the effective tax rate as a percentage for display"""
+        return self.get_effective_tax_rate() * 100
+
+    def get_tax_display_name(self):
+        """Get the tax display name without changing the frozen rate."""
+        if self.tax_profile:
+            return self.tax_profile.name
+        return f"Manual Rate ({self.get_effective_tax_rate() * 100}%)"
+
+    def total(self):
+        # Calculate the grand total including tax
+        return self.subtotal() + self.tax_amount()
+
+
+class SalesOrderItem(models.Model):
+    sales_order = models.ForeignKey(
+        SalesOrder, on_delete=models.CASCADE, related_name="items"
+    )
+    product = models.ForeignKey("Product", on_delete=models.PROTECT)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    # Snapshot at conversion time — parity with QuoteItem
+    cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    quantity = models.PositiveIntegerField()
+    total_price = models.DecimalField(max_digits=10, decimal_places=2)
+
+    def __str__(self):
+        return f"{self.sales_order.order_number}: {self.product.name} - {self.quantity} units"
+
+
+class DeliveryNote(models.Model):
+    delivery_number = models.CharField(max_length=20, unique=True)
+    sales_order = models.ForeignKey(
+        "SalesOrder",
+        on_delete=models.PROTECT,
+        related_name="delivery_notes",
+        null=True,
+        blank=True,
+    )
+    # Direct origin: a delivery note can be created straight from a quote
+    # (free chain) without an intermediate sales order.
+    quote = models.ForeignKey(
+        "Quote",
+        on_delete=models.PROTECT,
+        related_name="delivery_notes",
+        null=True,
+        blank=True,
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=[("pending", "Pending"), ("delivered", "Delivered")],
+        default="pending",
+    )
+    delivery_date = models.DateTimeField(null=True, blank=True)
+    received_by = models.CharField(max_length=100, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.delivery_number
+
+
+class DeliveryNoteItem(models.Model):
+    delivery_note = models.ForeignKey(
+        DeliveryNote, on_delete=models.CASCADE, related_name="items"
+    )
+    product = models.ForeignKey("Product", on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField()
+
+    def __str__(self):
+        return f"{self.delivery_note.delivery_number}: {self.product.name} - {self.quantity} units"
+
+
+class Invoice(models.Model):
+    invoice_number = models.CharField(max_length=20, unique=True)
+    sales_order = models.OneToOneField(
+        "SalesOrder",
+        on_delete=models.PROTECT,
+        related_name="invoice",
+        null=True,
+        blank=True,
+    )
+    # Direct origin: an invoice can be created straight from a quote
+    # (free chain) without an intermediate sales order.
+    quote = models.ForeignKey(
+        "Quote",
+        on_delete=models.PROTECT,
+        related_name="invoices",
+        null=True,
+        blank=True,
+    )
+    delivery_note = models.ForeignKey(
+        "DeliveryNote",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="invoices",
+    )
+    company_profile = models.ForeignKey(
+        "Company",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="invoices",
+    )
+    customer_profile = models.ForeignKey(
+        "Coustomer", on_delete=models.PROTECT, related_name="invoices"
+    )
+    tax_profile = models.ForeignKey(
+        "Tax",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="invoices",
+    )  # Kept for reference and auditing only; not used for calculations
+    tax_rate = models.DecimalField(
+        max_digits=5, decimal_places=4, default=0.00
+    )  # Frozen snapshot copied from the SalesOrder
+    status = models.CharField(
+        max_length=20,
+        choices=[("unpaid", "Unpaid"), ("paid", "Paid")],
+        default="unpaid",
+    )
+    paid_at = models.DateTimeField(null=True, blank=True)
+    payment_method = models.CharField(max_length=50, blank=True, default="")
+    payment_reference = models.CharField(max_length=100, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.invoice_number
+
+    def subtotal(self):
+        # Calculate the total of all invoice items before tax
+        return sum(item.total_price for item in self.items.all())
+
+    def tax_amount(self):
+        # Use the frozen tax_rate snapshot; tax_profile is reference-only.
+        return self.subtotal() * self.tax_rate
+
+    def get_effective_tax_rate(self):
+        """Get the effective tax rate being used for this invoice"""
+        return self.tax_rate
+
+    def get_effective_tax_rate_percentage(self):
+        """Get the effective tax rate as a percentage for display"""
+        return self.get_effective_tax_rate() * 100
+
+    def get_tax_display_name(self):
+        """Get display name for the tax being applied"""
+        if self.tax_profile:
+            return self.tax_profile.name
+        return f"Manual Rate ({self.get_effective_tax_rate() * 100}%)"
+
+    def total(self):
+        # Calculate the grand total including tax
+        return self.subtotal() + self.tax_amount()
+
+
+class InvoiceItem(models.Model):
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey("Product", on_delete=models.PROTECT)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    quantity = models.PositiveIntegerField()
+    total_price = models.DecimalField(max_digits=10, decimal_places=2)
+
+
+class UserAISettings(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="ai_settings",
+    )
+    base_url = models.URLField(max_length=500, blank=True, default="")
+    model_id = models.CharField(max_length=200, blank=True, default="")
+    encrypted_api_key = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"AI settings for {self.user_id}"
+
+
+class PrintPreset(models.Model):
+    # Exactly one row per (owner, document_type): the user's customization of
+    # the built-in template.  When no row exists the factory default is used.
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="print_presets",
+    )
+    document_type = models.CharField(max_length=20)
+    config = models.JSONField()
+    config_version = models.PositiveSmallIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "document_type"],
+                name="uniq_preset_owner_type",
+            )
+        ]
+        ordering = ["document_type", "id"]
+
+    def __str__(self):
+        return f"{self.document_type} template ({self.owner_id})"

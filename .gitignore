@@ -91,6 +91,8 @@ docs/_build/
 # PyInstaller
 *.manifest
 *.spec
+# Track the project's build spec (it's source, not a build artifact)
+!QuoteX.spec
 
 # Installer logs
 pip-log.txt
@@ -202,3 +204,6 @@ temp_uploads/
 pdf_temp/
 
 .github
+
+# Windows reserved-device artifact
+/nul

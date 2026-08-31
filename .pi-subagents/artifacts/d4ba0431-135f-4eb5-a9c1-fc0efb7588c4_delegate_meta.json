@@ -1,0 +1,204 @@
+{
+  "runId": "d4ba0431-135f-4eb5-a9c1-fc0efb7588c4",
+  "agent": "delegate",
+  "task": "Implement a UI fix plan for the QuoteX \"Print Templates\" page. You are the SOLE writer for `frontend/`. Work only in the active project (`frontend/`, `backend/`, `main/`, `manage.py`).\n\nHARD CONSTRAINT — DO NOT modify, move, rename, or delete anything under `QuoteX_0.2/` (the old deployed app; see `AGENT.md`). All edits stay in `frontend/`.\n\nSTACK: React + TS + Vite, Tailwind v4 + DaisyUI v5 (CSS-based theme; no tailwind.config.js). Theme tokens live in `frontend/src/index.css`:\n  --color-primary:#852221, --color-primary-light:#a63b3a, --color-primary-soft:#c94b4a,\n  --color-quotex-bg:#f4f1ee, --color-quotex-surface:#ffffff, --color-quotex-border:#dcdcdc,\n  --color-quotex-text:#1a1a1a, --color-quotex-text-muted:#666666, --color-quotex-accent:#e3b97c,\n  --color-quotex-error:#d64545.\nUse these via `text-quotex-*` / `bg-primary` etc. Do NOT introduce hardcoded colors that drift from the theme.\n\nEXISTING PRIMITIVES — REUSE, do not reinvent:\n- `frontend/src/components/ui/ConfirmDialog.tsx` props: { open, title, children, confirmLabel?, cancelLabel?, busy?, error?, onConfirm, onCancel }. Use for Delete confirmation.\n- `frontend/src/components/ui/PageHeader.tsx` accepts `children` (a slot portaled into the navbar). Use it to host the \"Active\" status chip (fix P3#12).\n- `frontend/src/components/ui/classes.ts`: btnPrimary, btnSecondary, btnDanger, inputClass, selectClass.\n- DaisyUI v5 components: tabs tabs-boxed, dropdown/menu, tooltip, badge, checkbox, btn. Prefer these over custom CSS.\n\nFILES IN SCOPE:\n- `frontend/src/pages/PrintTemplatesPage.tsx` (539 lines) — main page: action wall (8 buttons), preset selector, layout editor (item columns), preview wrapper. Most edits land here.\n- `frontend/src/features/print/print.css` — .qp-root, .qp-page (min-height:100vh; max-width:210mm -> forces the huge/clip behavior).\n- `frontend/src/features/print/components/PrintDocument.tsx` (546 lines) — the A4 doc renderer (consume/wrap it; do not rewrite its layout).\n- `frontend/src/components/layout/AppLayout.tsx` (228 lines) — nav rail (drawer). Rail already shows labels when expanded on lg+ and every NavLink has data-tip+aria-label; active = \"active bg-primary/10 text-primary\". Scope fix P3#11 here ONLY; do NOT change global layout behavior for other routes.\n- `frontend/src/index.css` — theme tokens; add small CSS only if needed.\n\nTHE 12 FIXES (by priority; each P is independently shippable):\n\nP0 — make the core task possible\n1. PREVIEW SCALES TO PANE (no horizontal clip, ever). Current clipper markup in PrintTemplatesPage:\n     <div data-testid=\"print-preview\" className=\"max-h-[calc(100vh-10rem)] overflow-auto rounded-xl border border-quotex-border bg-quotex-bg p-3 shadow-inner\">\n     wrapping <div className=\"qp-root min-w-[210mm]\"><PrintDocument .../></div>.\n   The min-w-[210mm] forces horizontal overflow. Replace with a SCALED preview: add zoom state (default = Fit page), controls [-] [NN%] [+] | Fit page* | Fit width, render the A4 sheet with CSS transform: scale() (origin top-center) so the WHOLE sheet is visible at once and never clips horizontally. Default = Fit page (whole sheet), NOT Fit width (fit-width shrinks portrait A4 too much). \"Fit page\" = scale to fit BOTH width and height of the pane; \"Fit width\" = scale to pane width only. Keep data-testid=\"print-preview\". Note .qp-page has min-height:100vh in print.css — for the on-screen preview, relax that so the sheet has a real A4 aspect (210x297mm) instead of forcing 100vh; do it preview-scoped (e.g., a .qp-preview wrapper) so @media print output is unaffected.\n2. EDITOR PANE SCROLLS INTERNALLY. The item-column list (<ol className=\"space-y-2\"> inside the Layout editor section) is in normal flow and later rows get clipped. Give the list its own overflow-auto with a bounded max-height so it scrolls independently (do NOT scroll the whole page for it).\n3. KILL NESTED PAGE SCROLL — viewport-height flex shell. Restructure PrintTemplatesPage's root into a flex column that fills the main area: PageHeader (already portaled into navbar) -> fixed tabs row -> fixed preset bar -> flex-1 min-h-0 two-pane body (editor | preview) where EACH pane scrolls internally. Use h-[calc(100dvh-7rem)] (navbar ~4rem + page py-6 ~3rem) — VERIFY the actual navbar height and adjust the number. Scope this shell to THIS page only; do NOT change AppLayout's global wrapper behavior (other routes must keep normal scroll). Fallback: below ~700px viewport height, let the page scroll normally instead of crushing the panes (Tailwind v4 arbitrary variant like [@media(max-height:700px)]:h-auto [@media(max-height:700px)]:overflow-visible, or a small CSS block).\n\nP1 — collapse the action wall & de-emphasize destructive\n4. MAX 2 VISIBLE PRIMARIES, context-driven:\n   - Read-only mode (Factory Default / read-only preset): primary = \"Make a copy\" (filled btnPrimary). Keep Save VISIBLE but DISABLED with a tooltip \"Preset is read-only — use Make a copy.\" (Disabled-with-reason, NOT hidden.)\n   - Editing mode (existing editable preset, or New): primary = \"Save\" (filled btnPrimary); secondary = \"New\" (btnSecondary).\n5. OVERFLOW \"More\" menu (DaisyUI dropdown + menu) holds: Save as copy, Activate, Use Factory Default, Reset to original. (Delete handled in #7.)\n6. MERGE SEMANTIC DUPLICATES: collapse \"Save as new\" + \"Duplicate\" -> ONE \"Save as copy\" (creates a new preset from the current draft — the existing onSaveAsNew behavior; the read-only \"Make a copy\" primary is the SAME operation wired to the same handler). The two restore actions are NOT identical — verify in code: onUseFactoryDefault calls server activateFactoryDefault(documentType) (switches active preset server-side); onResetToOriginal only resets the local draft setDraft(cloneConfig(savedConfig)). KEEP BOTH, but give each a one-line subtitle: \"Use Factory Default\" -> \"switch active preset to factory\"; \"Reset to original\" -> \"discard unsaved edits on current preset\". (If you find them truly identical after reading code, FLAG it in residual-risks instead of guessing — but they are not.)\n7. DELETE -> bottom of the \"More\" menu, red (btnDanger-styled menu item), behind ConfirmDialog (reuse the existing primitive; do not build a new dialog).\n\nP2 — repair affordances & states\n8. READ-ONLY MODE MADE OBVIOUS: keep the colored info banner but DE-TUNE its saturation so it stops competing with Save; add a lock glyph (svg) on the preset bar; add per-control disabled tooltips (title/data-tip) explaining \"read-only — make a copy to edit\". Single clear CTA = \"Make a copy\".\n9. COLUMN ROWS affordances: high-contrast reorder arrows (up/down currently btn-ghost — MEASURE the actual contrast and pick a style that passes WCAG AA >=4.5:1; do NOT assert a pass without computing the ratio against the surface bg #ffffff); add a drag-handle glyph (3 horizontal lines) as a visual affordance (reordering can stay button-based — the handle is an affordance, not necessarily DnD); use a real checked-checkbox style (ensure the checked state reads as checked, not grayed-out); rename inputs must look ENABLED when editable and clearly LOCKED (disabled) when read-only.\n10. TABS: active = filled brand bg (bg-primary) + white text; inactive = a dark gray. MEASURE the inactive gray against WCAG AA and pick one that passes — do NOT claim a failure without the ratio (current inactive uses DaisyUI tabs-boxed default). Replace the tabs tabs-boxed styling to achieve the filled-active/dark-inactive differential.\n\nP3 — low-cost polish\n11. NAV RAIL: every NavLink already has aria-label + data-tip — verify ALL items including Logout. Active item: add a SOLID LEFT BAR + tint (currently bg-primary/10 text-primary — add a left accent bar). The rail already expands on lg+ showing labels; keep that. Do NOT remove the icon-rail concept (accepted pattern). Do not change AppLayout global behavior.\n12. STATUS CHIP -> HEADER: move the \"Active\" badge out of the action row into PageHeader's children slot (it's information, not an action).\n\nEXPLICITLY OUT OF SCOPE — LEAVE ALONE (these were retracted \"problems\", not defects):\n- The colored info banner's existence (convention; only de-tune saturation per #8).\n- The \"Preset name\" field — it is a rename target; showing the current value is correct. Do not change its value-binding behavior.\n- \"Dead space\" (aesthetic) — leave it.\n- The icon-rail concept itself (accepted pattern — only add labels/active-bar per #11).\n\nACCEPTANCE — you MUST self-validate before finishing (evidence required: changed-files, commands-run, validation-output, residual-risks):\n- cd frontend && npx tsc --noEmit (typecheck) — fix any errors you introduce.\n- cd frontend && npm run build (or npx vite build) — must succeed.\n- Run existing print tests: frontend/src/features/print/PrintLayer.test.tsx via the project's test script (npm test -- --run or whatever package.json defines) — keep them green.\n- Report in your final answer: changed-files, commands-run (with exit status), validation-output (typecheck/build/test summaries), and residual-risks (any either/or decision you couldn't make, any magic numbers like the 7rem/700px, anything not measured/verified). If you hit a genuine either/or the user must decide, list it explicitly rather than guessing.\n\nRead the files fresh, implement all 12 fixes, self-validate, then report.\n\n## Acceptance Contract\nAcceptance level: checked\nCompletion is not accepted from prose alone. End with a structured acceptance report.\n\nCriteria:\n- criterion-1: Return concrete findings with file paths and severity when applicable\n\nRequired evidence: changed-files, tests-added, commands-run, residual-risks, no-staged-files\n\nFinish with a fenced JSON block tagged `acceptance-report` in this shape:\nUse empty arrays when no items apply; array fields contain strings unless object entries are shown.\n`criteriaSatisfied[].status` must be exactly one of: satisfied, not-satisfied, not-applicable.\n`commandsRun[].result` must be exactly one of: passed, failed, not-run.\n`manualNotes` and `notes` are optional strings; an empty string means no note and does not satisfy `manual-notes` evidence.\n```acceptance-report\n{\n  \"criteriaSatisfied\": [\n    {\n      \"id\": \"criterion-1\",\n      \"status\": \"satisfied\",\n      \"evidence\": \"specific proof\"\n    }\n  ],\n  \"changedFiles\": [\n    \"src/file.ts\"\n  ],\n  \"testsAddedOrUpdated\": [\n    \"test/file.test.ts\"\n  ],\n  \"commandsRun\": [\n    {\n      \"command\": \"command\",\n      \"result\": \"passed\",\n      \"summary\": \"short result\"\n    }\n  ],\n  \"validationOutput\": [\n    \"validation output or concise summary\"\n  ],\n  \"residualRisks\": [\n    \"none\"\n  ],\n  \"noStagedFiles\": true,\n  \"diffSummary\": \"short description of the diff\",\n  \"reviewFindings\": [\n    \"blocker: file.ts:12 - issue found, or no blockers\"\n  ],\n  \"manualNotes\": \"anything else the parent should know\"\n}\n```",
+  "exitCode": 0,
+  "model": "opencode-go/gpt-5.6-luna:max",
+  "attemptedModels": [
+    "opencode-go/gpt-5.6-luna:max"
+  ],
+  "modelAttempts": [
+    {
+      "model": "opencode-go/gpt-5.6-luna:max",
+      "success": true,
+      "exitCode": 0,
+      "usage": {
+        "input": 153,
+        "output": 38038,
+        "cacheRead": 2902437,
+        "cacheWrite": 79996,
+        "cost": 0.061861969999999995,
+        "turns": 51
+      }
+    }
+  ],
+  "acceptance": {
+    "status": "checked",
+    "evidenceStatus": "checked",
+    "explicit": true,
+    "effectiveAcceptance": {
+      "level": "checked",
+      "explicit": true,
+      "inferredReason": [
+        "read-only task wording"
+      ],
+      "criteria": [
+        {
+          "id": "criterion-1",
+          "must": "Return concrete findings with file paths and severity when applicable",
+          "evidence": [
+            "changed-files",
+            "tests-added",
+            "commands-run",
+            "residual-risks",
+            "no-staged-files"
+          ],
+          "severity": "required"
+        }
+      ],
+      "evidence": [
+        "changed-files",
+        "tests-added",
+        "commands-run",
+        "residual-risks",
+        "no-staged-files"
+      ],
+      "verify": [],
+      "stopRules": []
+    },
+    "inferredReason": [
+      "read-only task wording"
+    ],
+    "criteria": [
+      {
+        "id": "criterion-1",
+        "must": "Return concrete findings with file paths and severity when applicable",
+        "evidence": [
+          "changed-files",
+          "tests-added",
+          "commands-run",
+          "residual-risks",
+          "no-staged-files"
+        ],
+        "severity": "required"
+      }
+    ],
+    "runtimeChecks": [
+      {
+        "id": "criterion:criterion-1",
+        "status": "passed",
+        "message": "Required criterion 'criterion-1' satisfied."
+      },
+      {
+        "id": "evidence:changed-files",
+        "status": "passed",
+        "message": "changed-files evidence present."
+      },
+      {
+        "id": "evidence:tests-added",
+        "status": "not-applicable",
+        "message": "tests-added evidence explicitly reported as not applicable."
+      },
+      {
+        "id": "evidence:commands-run",
+        "status": "passed",
+        "message": "commands-run evidence present."
+      },
+      {
+        "id": "evidence:residual-risks",
+        "status": "passed",
+        "message": "residual-risks evidence present."
+      },
+      {
+        "id": "evidence:no-staged-files",
+        "status": "passed",
+        "message": "no-staged-files evidence present."
+      },
+      {
+        "id": "no-staged-files",
+        "status": "passed",
+        "message": "No staged files detected."
+      }
+    ],
+    "verifyRuns": [],
+    "childReport": {
+      "criteriaSatisfied": [
+        {
+          "id": "criterion-1",
+          "status": "satisfied",
+          "evidence": "Implemented and validated the Print Templates fixes in frontend/src/pages/PrintTemplatesPage.tsx, frontend/src/features/print/print.css, and frontend/src/components/layout/AppLayout.tsx. Typecheck, lint, build, and the existing print test suite all pass."
+        }
+      ],
+      "changedFiles": [
+        "frontend/src/pages/PrintTemplatesPage.tsx",
+        "frontend/src/features/print/print.css",
+        "frontend/src/components/layout/AppLayout.tsx"
+      ],
+      "testsAddedOrUpdated": [],
+      "commandsRun": [
+        {
+          "command": "cd frontend && npx tsc --noEmit",
+          "result": "passed",
+          "summary": "TypeScript completed with no errors."
+        },
+        {
+          "command": "cd frontend && npm run lint",
+          "result": "passed",
+          "summary": "ESLint completed with no errors."
+        },
+        {
+          "command": "cd frontend && npm test -- --run src/features/print/PrintLayer.test.tsx",
+          "result": "passed",
+          "summary": "1 test file passed; 12 tests passed."
+        },
+        {
+          "command": "cd frontend && npm run build",
+          "result": "passed",
+          "summary": "Vite production build succeeded; only the existing large-chunk warning was emitted."
+        },
+        {
+          "command": "WCAG contrast-ratio calculation for configured UI colors",
+          "result": "passed",
+          "summary": "Arrow text #1a1a1a on #ffffff: 17.40:1; inactive tab #2e2e2e on #f4f1ee: 12.07:1; active tab white on #852221: 9.34:1."
+        },
+        {
+          "command": "git diff --cached --quiet",
+          "result": "passed",
+          "summary": "No staged files."
+        }
+      ],
+      "validationOutput": [
+        "Typecheck passed with no output.",
+        "Lint passed with no errors.",
+        "PrintLayer.test.tsx passed: 12/12 tests.",
+        "Production build succeeded.",
+        "Contrast measurements exceed WCAG AA for the updated tab and reorder controls."
+      ],
+      "residualRisks": [
+        "frontend/src/pages/PrintTemplatesPage.tsx: preview sizing uses ResizeObserver; before browser layout measurement, a temporary 100% fallback scale is used.",
+        "frontend/src/features/print/print.css: the page shell uses the requested 7rem height calibration and a 700px short-viewport fallback.",
+        "Manual zoom above Fit width can intentionally use the preview container's overflow scrolling; automatic Fit page and Fit width modes remain pane-safe.",
+        "Build emits a non-failing Vite warning about chunks larger than 500 kB."
+      ],
+      "noStagedFiles": true,
+      "diffSummary": "Added a fixed-height two-pane Print Templates editor, scaled A4 preview controls and preview CSS, context-aware preset actions with overflow menu and confirmation dialog, read-only affordances, accessible reorder controls, high-contrast tabs, and active navigation rail bars.",
+      "reviewFindings": [
+        "blocker: none",
+        "low: frontend/src/pages/PrintTemplatesPage.tsx: browser-only preview dimensions are measured asynchronously through ResizeObserver.",
+        "info: frontend/src/features/print/print.css: shell height and short-viewport breakpoint are intentional layout calibration values."
+      ],
+      "manualNotes": "No either/or product decisions remained unresolved. QuoteX_0.2 was not modified."
+    }
+  },
+  "launchContractDigest": "2d0b56de14d09690a03c317c892836099604b94d73800668074a94804c32083f",
+  "launchResolvedExtensions": {
+    "version": 1,
+    "source": "launch-resolved",
+    "disableAmbientExtensions": false,
+    "runtime": [
+      "sha256:3fc0a7c88a61c9d2"
+    ],
+    "configured": [],
+    "effective": [
+      "sha256:3fc0a7c88a61c9d2"
+    ],
+    "omitted": {
+      "runtime": 0,
+      "configured": 0,
+      "effective": 0
+    }
+  },
+  "transcriptPath": "C:\\Users\\abdallah\\Desktop\\projects\\QuoteX\\.pi-subagents\\artifacts\\d4ba0431-135f-4eb5-a9c1-fc0efb7588c4_delegate_transcript.jsonl",
+  "skills": [],
+  "timestamp": 1785972218874
+}

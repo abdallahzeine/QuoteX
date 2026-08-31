@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
-from backend.models import Company, Tax, Product, Quote, QuoteItem, Coustomer, UserPreferences
+from backend.models import Company, Tax, Product, Quote, QuoteItem, Coustomer
 from decimal import Decimal
 import random
 from datetime import datetime, timedelta
@@ -77,21 +77,15 @@ class Command(BaseCommand):
         Coustomer.objects.all().delete()
         Tax.objects.all().delete()
         Company.objects.all().delete()
-        UserPreferences.objects.all().delete()
         self.stdout.write(self.style.SUCCESS('Existing data cleared.'))
 
     def create_admin_user(self):
         """Create admin user if not exists"""
         if not User.objects.filter(username='admin').exists():
-            admin_user = User.objects.create_superuser(
+            User.objects.create_superuser(
                 username='admin',
                 email='admin@example.com',
                 password='admin123'
-            )
-            # Create user preferences
-            UserPreferences.objects.create(
-                user=admin_user,
-                google_api_key='your-google-api-key-here'
             )
             self.stdout.write(self.style.SUCCESS('Admin user created (username: admin, password: admin123)'))
 
