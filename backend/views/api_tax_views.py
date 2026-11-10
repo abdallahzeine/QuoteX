@@ -3,7 +3,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from backend.payloads.taxes import tax_list_payload, tax_payload
+from backend.payloads.common import page_envelope
+from backend.payloads.taxes import tax_payload
 from backend.services import taxes
 
 
@@ -11,7 +12,8 @@ class TaxListCreateView(APIView):
     def get(self, request):
         search = (request.query_params.get("q") or request.query_params.get("search") or "").strip()
         page = request.query_params.get("page") or 1
-        return Response(tax_list_payload(taxes.list_taxes(search=search, page=page)))
+        results = taxes.list_taxes(search=search, page=page)
+        return Response(page_envelope(results, tax_payload))
 
     def post(self, request):
         tax = taxes.create_tax(request.data)
