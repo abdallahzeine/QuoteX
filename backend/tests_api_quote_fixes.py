@@ -66,17 +66,24 @@ class QuoteFixContractTests(TestCase):
         self.assertEqual(len(logs.records), 2)
 
     def test_put_and_patch_refuse_converted_quote(self):
-        created = self.client.post(reverse("api_quote_list"), self.quote_data(), format="json")
-        self.assertEqual(created.status_code, 201)
-        quote_id = created.json()["id"]
-        converted = self.client.post(reverse("api_quote_convert_to_sales_order", args=[quote_id]))
-        self.assertEqual(converted.status_code, 201)
-        url = reverse("api_quote_detail", args=[quote_id])
+        for conversion in (
+            "api_quote_convert_to_sales_order",
+            "api_quote_convert_to_delivery_note",
+            "api_quote_convert_to_invoice",
+        ):
+            created = self.client.post(reverse("api_quote_list"), self.quote_data(), format="json")
+            self.assertEqual(created.status_code, 201)
+            quote_id = created.json()["id"]
+            converted = self.client.post(reverse(conversion, args=[quote_id]))
+            self.assertEqual(converted.status_code, 201)
+            url = reverse("api_quote_detail", args=[quote_id])
 
-        for method in (self.client.put, self.client.patch):
-            with self.subTest(method=method):
-                response = method(url, self.quote_data(unit_price="30.00"), format="json")
-                self.assertEqual(response.status_code, 400)
-                self.assertEqual(response.json(), {
-                    "detail": "Quote is locked because it has been converted. Revert the linked documents to edit it.",
-                })
+            for method in ("put", "patch"):
+                with self.subTest(conversion=conversion, method=method):
+                    response = getattr(self.client, method)(
+                        url, self.quote_data(unit_price="30.00"), format="json",
+                    )
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(response.json(), {
+                        "detail": "Quote is locked because it has been converted. Revert the linked documents to edit it.",
+                    })
