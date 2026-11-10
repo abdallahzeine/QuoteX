@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -118,3 +119,34 @@ class ProductServiceTests(TestCase):
         self.assertEqual((result.deleted, result.blocked, result.not_found), (1, 0, 2))
         repeated = products.delete_products([product.id])
         self.assertEqual((repeated.deleted, repeated.blocked, repeated.not_found), (0, 0, 1))
+
+    def test_bulk_delete_handles_more_ids_than_one_sqlite_query_allows(self):
+        Product.objects.bulk_create(
+            Product(name=f"Bulk {index}", cost_price=Decimal("1"), selling_price=Decimal("2"))
+            for index in range(9000)
+        )
+        product_ids = list(Product.objects.values_list("id", flat=True))
+        unknown = max(product_ids) + 1
+        result = products.delete_products([*product_ids, unknown])
+        self.assertEqual((result.deleted, result.blocked, result.not_found), (9000, 0, 1))
+        self.assertFalse(Product.objects.exists())
+
+    def test_bulk_delete_counts_stay_exact_across_batches(self):
+        created = products.create_products([{"name": f"Batch {index}", **PRICES} for index in range(5)])
+        on_quote, on_invoice = created[1], created[3]
+        customer = Coustomer.objects.create(name="Client")
+        quote = Quote.objects.create(customer_profile=customer)
+        invoice = Invoice.objects.create(invoice_number="INV-1", customer_profile=customer)
+        line = {"quantity": 1, "unit_price": Decimal("15"), "total_price": Decimal("15")}
+        QuoteItem.objects.create(quote=quote, product=on_quote, **line)
+        InvoiceItem.objects.create(invoice=invoice, product=on_invoice, **line)
+        product_ids = [product.id for product in created]
+        unknown = max(product_ids) + 1
+
+        with patch.object(products, "_ID_BATCH", 2):
+            result = products.delete_products([*product_ids, unknown])
+
+        self.assertEqual((result.deleted, result.blocked, result.not_found), (3, 2, 1))
+        self.assertEqual(
+            set(Product.objects.values_list("id", flat=True)), {on_quote.id, on_invoice.id},
+        )

@@ -18,6 +18,9 @@ __all__ = (
 )
 
 PAGE_SIZE = 10
+# SQLite allows 32,766 parameters per query; stay far below it.
+_ID_BATCH = 500
+_LINE_MODELS = (QuoteItem, SalesOrderItem, DeliveryNoteItem, InvoiceItem)
 
 
 @dataclass(frozen=True)
@@ -102,13 +105,33 @@ def _product_refs(model, product_ids):
     return model.objects.filter(product_id__in=product_ids).values_list("product_id", flat=True)
 
 
+def _batches(ids):
+    """Yield sorted slices small enough for SQLite's query parameter limit."""
+    ordered = sorted(ids)
+    for start in range(0, len(ordered), _ID_BATCH):
+        yield ordered[start:start + _ID_BATCH]
+
+
 def _used_product_ids(product_ids):
-    quote_refs = _product_refs(QuoteItem, product_ids)
-    return set(quote_refs.union(
-        _product_refs(SalesOrderItem, product_ids),
-        _product_refs(DeliveryNoteItem, product_ids),
-        _product_refs(InvoiceItem, product_ids),
-    ))
+    used = set()
+    for batch in _batches(product_ids):
+        for model in _LINE_MODELS:
+            used.update(_product_refs(model, batch))
+    return used
+
+
+def _existing_product_ids(requested):
+    minimum, maximum = connection.ops.integer_field_range(Product._meta.pk.get_internal_type())
+    queryable = [product_id for product_id in requested if minimum <= product_id <= maximum]
+    existing = set()
+    for batch in _batches(queryable):
+        existing.update(Product.objects.filter(pk__in=batch).values_list("pk", flat=True))
+    return existing
+
+
+def _delete_batch(batch):
+    _, deleted_by_model = Product.objects.filter(pk__in=batch).delete()
+    return deleted_by_model.get(Product._meta.label, 0)
 
 
 @transaction.atomic
@@ -133,13 +156,11 @@ def delete_products(ids):
         raise RuleViolation("No products selected for deletion.")
 
     requested = set(ids)
-    minimum, maximum = connection.ops.integer_field_range(Product._meta.pk.get_internal_type())
-    queryable = [product_id for product_id in requested if minimum <= product_id <= maximum]
-    existing = set(Product.objects.filter(pk__in=queryable).values_list("pk", flat=True))
+    existing = _existing_product_ids(requested)
     blocked = _used_product_ids(existing)
-    _, deleted_by_model = Product.objects.filter(pk__in=existing - blocked).delete()
+    deleted = sum(_delete_batch(batch) for batch in _batches(existing - blocked))
     return BulkDeleteResult(
-        deleted=deleted_by_model.get(Product._meta.label, 0),
+        deleted=deleted,
         blocked=len(blocked),
         not_found=len(requested - existing),
     )
