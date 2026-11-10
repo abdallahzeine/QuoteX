@@ -1,4 +1,9 @@
 import ast
+import json
+import os
+import subprocess
+import sys
+import textwrap
 from importlib import import_module
 from importlib.util import resolve_name
 from pathlib import Path
@@ -9,6 +14,10 @@ from backend import services
 
 
 BACKEND = Path(__file__).parent
+EXPECTED_DOMAINS = (
+    "taxes", "customers", "companies", "products", "quotes",
+    "sales_orders", "delivery_notes", "invoices", "dashboard", "print_templates",
+)
 ADAPTERS = (
     "tax", "customer", "company", "product", "quote",
     "sales_order", "delivery_note", "invoice", "dashboard", "print_preset",
@@ -47,6 +56,49 @@ class ServiceLayerTests(SimpleTestCase):
                 operations.add((name, operation))
         self.assertEqual(len(domains), len(ADAPTERS))
         self.assertEqual(len(operations), 64)
+
+    def test_package_import_is_light_and_never_loads_tkinter(self):
+        # A fresh interpreter: this test process has already imported every domain.
+        # PyInstaller's collect_submodules imports the package without django.setup(),
+        # so the package import itself must not load models.
+        script = textwrap.dedent("""
+            import importlib, json, sys
+            import backend.services as services
+            result = {"models_loaded_by_import": "backend.models" in sys.modules}
+            import django
+            django.setup()
+            domains = [name for name in services.__all__ if name != "SERVICE_API_VERSION"]
+            result["domains"] = domains
+            result["same_modules"] = all(
+                getattr(services, name) is importlib.import_module(f"backend.services.{name}")
+                for name in domains
+            )
+            result["listed_by_dir"] = set(services.__all__) <= set(dir(services))
+            try:
+                services.legacy_import
+                result["legacy_by_attribute"] = True
+            except AttributeError:
+                result["legacy_by_attribute"] = False
+            result["tkinter"] = "tkinter" in sys.modules
+            result["legacy_loaded"] = "backend.services.legacy_import" in sys.modules
+            print(json.dumps(result))
+        """)
+        env = {**os.environ, "DJANGO_SETTINGS_MODULE": "main.settings"}
+        completed = subprocess.run(
+            [sys.executable, "-c", script], cwd=BACKEND.parent, env=env,
+            capture_output=True, text=True, timeout=120,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        result = json.loads(completed.stdout.strip().splitlines()[-1])
+        self.assertEqual(result, {
+            "models_loaded_by_import": False,
+            "domains": list(EXPECTED_DOMAINS),
+            "same_modules": True,
+            "listed_by_dir": True,
+            "legacy_by_attribute": False,
+            "tkinter": False,
+            "legacy_loaded": False,
+        })
 
     def test_services_have_no_adapter_dependencies(self):
         forbidden = ("rest_framework", "backend.views", "backend.payloads", "agent")
