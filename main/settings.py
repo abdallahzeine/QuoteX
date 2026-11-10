@@ -223,6 +223,23 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Unexpected request errors (500s). Django's default handlers only print with DEBUG on or
+# mail ADMINS (there are none), so outside DEBUG a traceback would be lost. This handler
+# writes to stderr, which the launcher points at QuoteX.log in a windowed build.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'timestamped': {'format': '{asctime} {levelname} {name}: {message}', 'style': '{'},
+    },
+    'handlers': {
+        'stderr': {'class': 'logging.StreamHandler', 'formatter': 'timestamped'},
+    },
+    'loggers': {
+        'django.request': {'handlers': ['stderr'], 'level': 'ERROR', 'propagate': False},
+    },
+}
+
 # Fernet key (url-safe base64 32-byte) for encrypting per-user AI API keys at rest.
 # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 #

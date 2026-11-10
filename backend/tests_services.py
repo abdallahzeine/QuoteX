@@ -1,3 +1,5 @@
+import io
+import logging
 from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
@@ -5,7 +7,7 @@ from unittest.mock import patch
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.http import Http404, QueryDict
-from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework.exceptions import NotAuthenticated
 
@@ -124,6 +126,26 @@ class DatabaseSettingsTests(TransactionTestCase):
         with connection.cursor() as cursor:
             cursor.execute("PRAGMA busy_timeout")
             self.assertEqual(cursor.fetchone()[0], 20_000)
+
+
+class RequestLoggingTests(SimpleTestCase):
+    def test_request_errors_have_a_debug_independent_handler(self):
+        logger = logging.getLogger("django.request")
+        self.assertFalse(logger.propagate)
+        self.assertEqual(logger.level, logging.ERROR)
+        handlers = [
+            handler for handler in logger.handlers
+            if type(handler) is logging.StreamHandler and not handler.filters
+        ]
+        self.assertEqual(len(handlers), 1)
+        sink = io.StringIO()
+        original = handlers[0].setStream(sink)
+        try:
+            with override_settings(DEBUG=False):
+                logger.error("Internal Server Error: /api/quotes/")
+        finally:
+            handlers[0].setStream(original)
+        self.assertIn("Internal Server Error: /api/quotes/", sink.getvalue())
 
 
 class ExceptionMappingTests(SimpleTestCase):
