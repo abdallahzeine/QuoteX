@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -146,7 +148,7 @@ class Quote(models.Model):
         "Tax", on_delete=models.SET_NULL, null=True, blank=True, related_name="quotes"
     )  # Reference to Tax profile
     tax_rate = models.DecimalField(
-        max_digits=5, decimal_places=4, default=0.00
+        max_digits=5, decimal_places=4, default=Decimal("0.00")
     )  # Fallback tax rate field
     status = models.CharField(
         max_length=20,
@@ -309,7 +311,7 @@ class SalesOrder(models.Model):
         related_name="sales_orders",
     )  # Kept for tax reference and auditing only
     tax_rate = models.DecimalField(
-        max_digits=5, decimal_places=4, default=0.00
+        max_digits=5, decimal_places=4, default=Decimal("0.00")
     )  # Frozen snapshot copied from the quote at conversion time
     status = models.CharField(
         max_length=20,
@@ -448,7 +450,7 @@ class Invoice(models.Model):
         related_name="invoices",
     )  # Kept for reference and auditing only; not used for calculations
     tax_rate = models.DecimalField(
-        max_digits=5, decimal_places=4, default=0.00
+        max_digits=5, decimal_places=4, default=Decimal("0.00")
     )  # Frozen snapshot copied from the SalesOrder
     status = models.CharField(
         max_length=20,

@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.http import Http404, QueryDict
@@ -7,7 +8,7 @@ from django.test import SimpleTestCase, TestCase
 from rest_framework.exceptions import NotAuthenticated
 
 from backend.api_errors import exception_handler
-from backend.models import Tax
+from backend.models import Invoice, Quote, SalesOrder, Tax
 from backend.payloads.common import page_envelope
 from backend.services._common import (
     form_errors,
@@ -107,3 +108,14 @@ class ExceptionMappingTests(SimpleTestCase):
         self.assertEqual(exception_handler(NotAuthenticated(), {}).status_code, 401)
         self.assertEqual(exception_handler(Http404("Missing."), {}).status_code, 404)
         self.assertIsNone(exception_handler(RuntimeError("Unexpected."), {}))
+
+
+class DocumentTaxDefaultTests(SimpleTestCase):
+    def test_f13_new_documents_calculate_tax_with_decimal_defaults(self):
+        for model in (Quote, SalesOrder, Invoice):
+            with self.subTest(model=model.__name__), patch.object(
+                model, "subtotal", return_value=Decimal("13.75")
+            ):
+                document = model()
+                self.assertIsInstance(document.tax_rate, Decimal)
+                self.assertEqual(document.tax_amount(), Decimal("0.00"))
