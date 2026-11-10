@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 
 from backend.forms.product_forms import product_form
@@ -24,6 +24,7 @@ PAGE_SIZE = 10
 class BulkDeleteResult:
     deleted: int
     blocked: int
+    not_found: int
 
 
 def list_products(search="", page=1):
@@ -126,15 +127,19 @@ def delete_product(product_id):
 
 @transaction.atomic
 def delete_products(ids):
-    # F3: permissive coercion and counting preserve the existing API behavior.
-    try:
-        product_ids = [int(product_id) for product_id in ids]
-    except (TypeError, ValueError):
-        raise RuleViolation("Invalid product ids.") from None
-    if not product_ids:
+    if not isinstance(ids, list) or any(type(product_id) is not int for product_id in ids):
+        raise RuleViolation("Invalid product ids.")
+    if not ids:
         raise RuleViolation("No products selected for deletion.")
-    in_use = _used_product_ids(product_ids)
-    deletable = [product_id for product_id in product_ids if product_id not in in_use]
-    if deletable:
-        Product.objects.filter(id__in=deletable).delete()
-    return BulkDeleteResult(deleted=len(deletable), blocked=len(product_ids) - len(deletable))
+
+    requested = set(ids)
+    minimum, maximum = connection.ops.integer_field_range(Product._meta.pk.get_internal_type())
+    queryable = [product_id for product_id in requested if minimum <= product_id <= maximum]
+    existing = set(Product.objects.filter(pk__in=queryable).values_list("pk", flat=True))
+    blocked = _used_product_ids(existing)
+    _, deleted_by_model = Product.objects.filter(pk__in=existing - blocked).delete()
+    return BulkDeleteResult(
+        deleted=deleted_by_model.get(Product._meta.label, 0),
+        blocked=len(blocked),
+        not_found=len(requested - existing),
+    )

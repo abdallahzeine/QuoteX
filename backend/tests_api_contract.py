@@ -171,9 +171,14 @@ class ApiContractTests(TestCase):
         updated = self.client.put(url, {"name": "Spare 2", "cost_price": "2", "selling_price": "4"}, format="json")
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()["name"], "Spare 2")
-        deleted = self.client.post(reverse("api_product_bulk_delete"), {"ids": [self.product.pk, spare["id"]]}, format="json")
+        unknown_id = spare["id"] + 100
+        deleted = self.client.post(
+            reverse("api_product_bulk_delete"),
+            {"ids": [self.product.pk, spare["id"], spare["id"], unknown_id]},
+            format="json",
+        )
         self.assertEqual(deleted.status_code, 200)
-        self.assertEqual(deleted.json(), {"deleted": 1, "blocked": 1})
+        self.assertEqual(deleted.json(), {"deleted": 1, "blocked": 1, "not_found": 1})
 
     def test_dashboard_and_print_shapes(self):
         dashboard = self.get("api_dashboard")

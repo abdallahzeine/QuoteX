@@ -96,3 +96,17 @@ class ProductServiceTests(TestCase):
         result = products.delete_products(product_ids)
         self.assertEqual((result.deleted, result.blocked), (0, 3))
         self.assertEqual(Product.objects.filter(id__in=product_ids).count(), 3)
+
+    def test_bulk_delete_validates_ids_and_counts_distinct_rows(self):
+        product = products.create_product({"name": "Delete me", **PRICES})
+        for invalid in (str(product.id), [str(product.id)], [True], [1.0], None):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesMessage(RuleViolation, "Invalid product ids."):
+                    products.delete_products(invalid)
+        with self.assertRaisesMessage(RuleViolation, "No products selected for deletion."):
+            products.delete_products([])
+        unknown = product.id + 100
+        result = products.delete_products([product.id, product.id, unknown, unknown, 2**100])
+        self.assertEqual((result.deleted, result.blocked, result.not_found), (1, 0, 2))
+        repeated = products.delete_products([product.id])
+        self.assertEqual((repeated.deleted, repeated.blocked, repeated.not_found), (0, 0, 1))

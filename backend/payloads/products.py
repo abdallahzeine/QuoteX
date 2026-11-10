@@ -14,4 +14,8 @@ def product_payload(product):
 
 
 def bulk_delete_payload(result):
-    return {"deleted": result.deleted, "blocked": result.blocked}
+    return {
+        "deleted": result.deleted,
+        "blocked": result.blocked,
+        "not_found": result.not_found,
+    }

@@ -37,7 +37,7 @@ class ProductDetailView(APIView):
 
 class ProductBulkDeleteView(APIView):
     def post(self, request):
-        product_ids = request.data.get("ids") or request.data.get("selected_products") or []
+        product_ids = request.data.get("ids", request.data.get("selected_products", []))
         return Response(bulk_delete_payload(products.delete_products(product_ids)))
 
 
