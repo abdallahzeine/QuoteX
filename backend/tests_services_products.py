@@ -38,6 +38,14 @@ class ProductServiceTests(TestCase):
         with self.assertRaises(NotFound):
             products.get_product(item.id)
 
+    def test_create_product_reports_a_repeated_non_field_error_once(self):
+        with self.assertRaises(ValidationFailed) as caught:
+            products.create_product({"name": "Invalid", "cost_price": "10", "selling_price": "5"})
+        self.assertEqual(
+            caught.exception.errors["__all__"],
+            ["Selling price cannot be less than cost price."],
+        )
+
     def test_bulk_create_validates_each_row_before_saving(self):
         with self.assertRaises(ValidationFailed) as caught:
             products.create_products(

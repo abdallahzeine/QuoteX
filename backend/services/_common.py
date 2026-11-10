@@ -64,7 +64,10 @@ def with_active_default(data, instance):
 
 
 def form_errors(form):
-    return {field: [str(error) for error in errors] for field, errors in form.errors.items()}
+    return {
+        field: list(dict.fromkeys(str(error) for error in errors))
+        for field, errors in form.errors.items()
+    }
 
 
 def to_money(value, field):
