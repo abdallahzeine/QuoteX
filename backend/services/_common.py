@@ -56,6 +56,13 @@ def get_or_not_found(queryset_or_model, **lookup):
         raise NotFound(source.model.__name__) from None
 
 
+def with_active_default(data, instance):
+    # Indexing a QueryDict selects the submitted field value, not its value list.
+    values = {field: data[field] for field in data}
+    values.setdefault("is_active", instance.is_active if instance is not None else True)
+    return values
+
+
 def form_errors(form):
     return {field: [str(error) for error in errors] for field, errors in form.errors.items()}
 

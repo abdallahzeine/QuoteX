@@ -8,7 +8,7 @@ from django.db.models.functions import Coalesce
 from backend.forms.company_forms import company_form
 from backend.models import Company
 
-from ._common import form_errors, get_or_not_found, paginate
+from ._common import form_errors, get_or_not_found, paginate, with_active_default
 from .errors import Conflict, ValidationFailed
 
 
@@ -69,8 +69,9 @@ def get_company_stats(company_id):
 
 
 def _save_company(data, files, instance=None):
-    # F9: the legacy form sets an omitted is_active checkbox to false.
-    form = company_form(data=data, files=files, instance=instance)
+    form = company_form(
+        data=with_active_default(data, instance), files=files, instance=instance
+    )
     if not form.is_valid():
         raise ValidationFailed(form_errors(form))
     return form.save()

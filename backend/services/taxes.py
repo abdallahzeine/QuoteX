@@ -4,7 +4,7 @@ from django.db.models import Q
 from backend.forms.tax_forms import tax_form
 from backend.models import Tax
 
-from ._common import form_errors, get_or_not_found, paginate
+from ._common import form_errors, get_or_not_found, paginate, with_active_default
 from .errors import RuleViolation, ValidationFailed
 
 
@@ -28,10 +28,7 @@ def get_tax(tax_id):
 
 
 def _save_tax(data, instance=None):
-    # F9: dict(QueryDict) produces lists, and an omitted checkbox becomes false.
-    values = dict(data)
-    values.setdefault("is_active", False)
-    form = tax_form(values, instance=instance)
+    form = tax_form(with_active_default(data, instance), instance=instance)
     if not form.is_valid():
         raise ValidationFailed(form_errors(form))
     return form.save()

@@ -34,3 +34,13 @@ class CompanyServiceTests(TestCase):
         companies.delete_company(company.id, force=True)
         quote.refresh_from_db()
         self.assertIsNone(quote.company_profile)
+
+    def test_company_defaults_to_active_and_keeps_existing_status_if_omitted(self):
+        company = companies.create_company({"name": "Issuer"})
+        self.assertTrue(company.is_active)
+        self.assertTrue(companies.update_company(company.id, {"name": "Renamed"}).is_active)
+        inactive = companies.update_company(
+            company.id, {"name": "Renamed", "is_active": False}
+        )
+        self.assertFalse(inactive.is_active)
+        self.assertFalse(companies.update_company(company.id, {"name": "Renamed"}).is_active)
