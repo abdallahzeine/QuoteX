@@ -51,7 +51,7 @@ def set_sales_order_status(order_id, status):
     else:
         raise RuleViolation("Sales order status must be fulfilled or confirmed.")
 
-    # F8: A missing order still uses the legacy wrong-state response.
+    get_or_not_found(SalesOrder, id=order_id)
     updated = SalesOrder.objects.filter(id=order_id, status=previous_status).update(status=status)
     if not updated:
         raise RuleViolation(f"Sales order is already {status}.")

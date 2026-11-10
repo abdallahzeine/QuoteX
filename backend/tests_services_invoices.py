@@ -116,6 +116,11 @@ class InvoiceServiceTests(DocumentServiceTestCase):
         with self.assertRaisesMessage(RuleViolation, "Invoice is already unpaid."):
             invoices.mark_invoice_unpaid(invoice.pk)
 
+    def test_f8_mark_invoice_unpaid_reports_missing_invoice(self):
+        with self.assertRaises(NotFound) as error:
+            invoices.mark_invoice_unpaid(9999)
+        self.assertEqual(error.exception.model_name, "Invoice")
+
     def test_revert_invoice_deletes_items_and_keeps_source(self):
         invoice = invoices.create_invoice_from_sales_order(self.order.pk)
         item_id = invoice.items.get().pk

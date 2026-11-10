@@ -24,3 +24,18 @@ class DocumentFixContractTests(DocumentServiceTestCase):
             "detail": "Source document already has an invoice.",
             "invoice": existing.pk,
         })
+
+    def test_f8_missing_document_transitions_return_not_found(self):
+        for route, model in (
+            ("api_sales_order_fulfill", "SalesOrder"),
+            ("api_sales_order_unfulfill", "SalesOrder"),
+            ("api_delivery_note_deliver", "DeliveryNote"),
+            ("api_delivery_note_undeliver", "DeliveryNote"),
+            ("api_invoice_mark_unpaid", "Invoice"),
+        ):
+            with self.subTest(route=route):
+                response = self.client.post(reverse(route, args=[9999]))
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.json(), {
+                    "detail": f"No {model} matches the given query.",
+                })

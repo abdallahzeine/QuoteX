@@ -67,6 +67,13 @@ class SalesOrderServiceTests(TestCase):
         with self.assertRaisesMessage(RuleViolation, "Sales order is already confirmed."):
             sales_orders.set_sales_order_status(order.id, "confirmed")
 
+    def test_f8_sales_order_transitions_report_missing_orders(self):
+        for status in ("fulfilled", "confirmed"):
+            with self.subTest(status=status):
+                with self.assertRaises(NotFound) as error:
+                    sales_orders.set_sales_order_status(9999, status)
+                self.assertEqual(error.exception.model_name, "SalesOrder")
+
     def test_revert_sales_order_removes_its_downstream_documents(self):
         quote = self.create_quote()
         order = sales_orders.create_sales_order_from_quote(quote.id)

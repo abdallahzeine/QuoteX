@@ -152,11 +152,11 @@ def mark_invoice_paid(invoice_id, payment_method=None, payment_reference=None):
 
 
 def mark_invoice_unpaid(invoice_id):
+    get_or_not_found(Invoice, id=invoice_id)
     updated = Invoice.objects.filter(id=invoice_id, status="paid").update(
         status="unpaid", paid_at=None, payment_method="", payment_reference=""
     )
     if not updated:
-        # F8 distinguishes a missing invoice from an existing unpaid invoice.
         raise RuleViolation("Invoice is already unpaid.")
     return get_invoice(invoice_id)
 

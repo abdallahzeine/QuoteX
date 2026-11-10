@@ -81,6 +81,7 @@ def _create_delivery_note(source, *, sales_order=None, quote=None):
 
 
 def mark_delivered(note_id, received_by=""):
+    get_or_not_found(DeliveryNote, id=note_id)
     if received_by is None:
         received_by = ""
     if not isinstance(received_by, str):
@@ -92,17 +93,16 @@ def mark_delivered(note_id, received_by=""):
         status="delivered", delivery_date=timezone.now(), received_by=received_by
     )
     if not updated:
-        # F8 distinguishes a missing note from an existing note in the wrong state.
         raise RuleViolation("Delivery note already delivered.")
     return get_delivery_note(note_id)
 
 
 def mark_undelivered(note_id):
+    get_or_not_found(DeliveryNote, id=note_id)
     updated = DeliveryNote.objects.filter(id=note_id, status="delivered").update(
         status="pending", delivery_date=None, received_by=""
     )
     if not updated:
-        # F8 distinguishes a missing note from an existing note in the wrong state.
         raise RuleViolation("Delivery note is already pending.")
     return get_delivery_note(note_id)
 

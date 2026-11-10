@@ -82,6 +82,13 @@ class DeliveryNoteServiceTests(DocumentServiceTestCase):
         with self.assertRaisesMessage(RuleViolation, "Delivery note is already pending."):
             delivery_notes.mark_undelivered(note.pk)
 
+    def test_f8_delivery_transitions_report_missing_notes(self):
+        for transition in (delivery_notes.mark_delivered, delivery_notes.mark_undelivered):
+            with self.subTest(transition=transition.__name__):
+                with self.assertRaises(NotFound) as error:
+                    transition(9999)
+                self.assertEqual(error.exception.model_name, "DeliveryNote")
+
     def test_revert_delivery_note_deletes_its_invoice(self):
         note = delivery_notes.create_delivery_note_from_quote(self.quote.pk)
         invoice = Invoice.objects.create(
