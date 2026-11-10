@@ -87,9 +87,9 @@ def _create_items(quote, items):
 
 
 def create_quote(data):
-    parsed = _quote_input.parse(require_mapping(data))
-    quote = Quote()
     with transaction.atomic():
+        parsed = _quote_input.parse(require_mapping(data))
+        quote = Quote()
         _set_quote_fields(quote, parsed)
         _create_items(quote, parsed.items)
     return get_quote(quote.id)

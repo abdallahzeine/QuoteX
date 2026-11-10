@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import TestCase
 
 from backend.models import Company, Coustomer, DeliveryNote, Invoice, Product, Quote, SalesOrder, Tax
@@ -55,6 +56,19 @@ class QuoteServiceTests(TestCase):
         page = quotes.list_quotes(customer="cme", date_from="2025-01-01", date_to="bad")
         self.assertEqual(page.items, (later,))
         self.assertEqual(quotes.list_quotes(customer="other").items, ())
+
+    def test_create_quote_parses_inside_its_transaction(self):
+        depths = []
+        real_parse = quotes._quote_input.parse
+
+        def spy(data):
+            depths.append(len(connection.atomic_blocks))
+            return real_parse(data)
+
+        baseline = len(connection.atomic_blocks)
+        with patch.object(quotes._quote_input, "parse", side_effect=spy):
+            quotes.create_quote(self.quote_data())
+        self.assertEqual(depths, [baseline + 1])
 
     def test_list_quotes_loads_tax_profiles_with_the_page(self):
         for _ in range(3):
