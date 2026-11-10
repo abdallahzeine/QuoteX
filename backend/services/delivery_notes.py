@@ -8,7 +8,7 @@ from ._common import get_or_not_found, paginate, parse_date
 from .errors import RuleViolation
 
 
-__all__ = [
+__all__ = (
     "list_delivery_notes",
     "get_delivery_note",
     "create_delivery_note_from_sales_order",
@@ -16,7 +16,7 @@ __all__ = [
     "mark_delivered",
     "mark_undelivered",
     "revert_delivery_note",
-]
+)
 
 PAGE_SIZE = 10
 

@@ -3,18 +3,18 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
-from ..models import PrintPreset
-from ..print_presets.defaults import get_factory_default
-from ..print_presets.schema import CONFIG_VERSION, DOCUMENT_TYPES
-from ..print_presets.validation import ConfigValidationError, normalize_config, validate_or_raise
+from backend.models import PrintPreset
+from backend.print_presets.defaults import get_factory_default
+from backend.print_presets.schema import CONFIG_VERSION, DOCUMENT_TYPES
+from backend.print_presets.validation import ConfigValidationError, normalize_config, validate_or_raise
 from .errors import RuleViolation, ValidationFailed
 
-__all__ = [
+__all__ = (
     "get_print_template",
     "get_factory_print_template",
     "save_print_template",
     "reset_print_template",
-]
+)
 
 
 @dataclass(frozen=True)

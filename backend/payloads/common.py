@@ -70,6 +70,12 @@ def product_document_brief(product):
     }
 
 
+def sales_order_ref(order):
+    if order is None:
+        return None
+    return {"id": order.id, "order_number": order.order_number}
+
+
 def page_envelope(page, row_fn, **echo):
     return {
         "count": page.count,

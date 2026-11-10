@@ -2,8 +2,8 @@ from django.urls import path
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..payloads.dashboard import dashboard_payload
-from ..services.dashboard import get_dashboard
+from backend.payloads.dashboard import dashboard_payload
+from backend.services.dashboard import get_dashboard
 
 
 class DashboardView(APIView):

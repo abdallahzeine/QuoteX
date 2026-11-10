@@ -6,9 +6,9 @@ from django.db.models import DecimalField, F, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from ..models import Coustomer, Product, Quote, QuoteItem
+from backend.models import Coustomer, Product, Quote, QuoteItem
 
-__all__ = ["get_dashboard"]
+__all__ = ("get_dashboard",)
 
 
 @dataclass(frozen=True)

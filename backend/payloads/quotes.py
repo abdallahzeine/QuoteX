@@ -1,4 +1,6 @@
-from .common import company_brief, customer_brief, money, product_brief, rate, tax_brief
+from .common import (
+    company_brief, customer_brief, money, product_brief, rate, sales_order_ref, tax_brief,
+)
 
 
 def quote_item_payload(item):
@@ -27,10 +29,7 @@ def quote_list_payload(quote):
 
 
 def sales_order_brief(quote):
-    sales_order = getattr(quote, "sales_order", None)
-    if sales_order is None:
-        return None
-    return {"id": sales_order.id, "order_number": sales_order.order_number}
+    return sales_order_ref(getattr(quote, "sales_order", None))
 
 
 def quote_delivery_note_brief(note):

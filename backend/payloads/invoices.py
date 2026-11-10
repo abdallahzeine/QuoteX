@@ -1,4 +1,6 @@
-from .common import company_brief, customer_brief, money, product_document_brief, rate, tax_brief
+from .common import (
+    company_brief, customer_brief, money, product_document_brief, rate, sales_order_ref, tax_brief,
+)
 
 
 def _invoice_item_payload(item):
@@ -11,12 +13,6 @@ def _invoice_item_payload(item):
     }
 
 
-def _sales_order_brief(order):
-    if order is None:
-        return None
-    return {"id": order.id, "order_number": order.order_number}
-
-
 def _delivery_note_brief(note):
     if note is None:
         return None
@@ -27,7 +23,7 @@ def invoice_list_payload(invoice):
     return {
         "id": invoice.id,
         "invoice_number": invoice.invoice_number,
-        "sales_order": _sales_order_brief(invoice.sales_order),
+        "sales_order": sales_order_ref(invoice.sales_order),
         "quote": {"id": invoice.quote_id} if invoice.quote_id is not None else None,
         "customer": customer_brief(invoice.customer_profile),
         "status": invoice.status,

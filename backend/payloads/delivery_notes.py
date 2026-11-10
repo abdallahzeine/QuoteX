@@ -1,4 +1,4 @@
-from .common import company_brief, customer_brief, product_document_brief
+from .common import company_brief, customer_brief, product_document_brief, sales_order_ref
 
 
 def _delivery_note_item_payload(item):
@@ -9,18 +9,12 @@ def _delivery_note_item_payload(item):
     }
 
 
-def _sales_order_brief(order):
-    if order is None:
-        return None
-    return {"id": order.id, "order_number": order.order_number}
-
-
 def delivery_note_list_payload(note):
     source = note.sales_order or note.quote
     return {
         "id": note.id,
         "delivery_number": note.delivery_number,
-        "sales_order": _sales_order_brief(note.sales_order),
+        "sales_order": sales_order_ref(note.sales_order),
         "quote": {"id": note.quote_id} if note.quote_id is not None else None,
         "customer": customer_brief(source.customer_profile),
         "status": note.status,

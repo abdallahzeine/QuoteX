@@ -50,6 +50,7 @@ class ServiceLayerTests(SimpleTestCase):
         operations = set()
         for name in domains:
             domain = import_module(f"backend.services.{name}")
+            self.assertIsInstance(domain.__all__, tuple)
             self.assertEqual(len(domain.__all__), len(set(domain.__all__)))
             for operation in domain.__all__:
                 self.assertTrue(callable(getattr(domain, operation)))

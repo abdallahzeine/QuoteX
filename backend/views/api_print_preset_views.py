@@ -3,9 +3,9 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..payloads.print_templates import print_template_payload
-from ..services import print_templates
-from ._request import request_object, required_query_param
+from backend.payloads.print_templates import print_template_payload
+from backend.services import print_templates
+from backend.views._request import request_object, required_query_param
 
 
 def _query_document_type(request):

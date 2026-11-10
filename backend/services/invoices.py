@@ -7,7 +7,7 @@ from ._common import get_or_not_found, paginate, parse_date
 from .errors import RuleViolation
 
 
-__all__ = [
+__all__ = (
     "list_invoices",
     "get_invoice",
     "create_invoice_from_sales_order",
@@ -16,7 +16,7 @@ __all__ = [
     "mark_invoice_paid",
     "mark_invoice_unpaid",
     "revert_invoice",
-]
+)
 
 PAGE_SIZE = 10
 
