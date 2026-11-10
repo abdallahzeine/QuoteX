@@ -131,3 +131,35 @@ class QuoteServiceTests(TestCase):
                 linked.delete()
                 quotes.delete_quote(quote.id)
                 self.assertFalse(Quote.objects.filter(id=quote.id).exists())
+
+    def test_create_quote_rounds_prices_before_calculating_total(self):
+        quote = quotes.create_quote(self.quote_data(items=[{
+            "product": self.product.id,
+            "unit_price": "0.014",
+            "cost_price": "0.006",
+            "quantity": 100,
+        }]))
+        item = quote.items.get()
+        self.assertEqual(item.unit_price, Decimal("0.01"))
+        self.assertEqual(item.cost_price, Decimal("0.01"))
+        self.assertEqual(item.total_price, Decimal("1.00"))
+
+    def test_create_quote_rejects_nonfinite_and_out_of_range_money(self):
+        base = {"product": self.product.id, "unit_price": "12.50", "quantity": 2}
+        for override in (
+            {"unit_price": "NaN"},
+            {"cost_price": "Infinity"},
+            {"unit_price": "100000000"},
+            {"cost_price": "100000000"},
+            {"unit_price": "90000000"},
+        ):
+            with self.subTest(override=override), self.assertRaises(ValidationFailed) as caught:
+                quotes.create_quote(self.quote_data(items=[{**base, **override}]))
+            self.assertEqual(caught.exception.errors, {"items": ["Item 1: product or prices are invalid."]})
+        self.assertFalse(Quote.objects.exists())
+
+    def test_create_quote_rejects_negative_amount_even_if_it_rounds_to_zero(self):
+        item = {"product": self.product.id, "unit_price": "-0.001", "quantity": 1}
+        with self.assertRaises(ValidationFailed) as caught:
+            quotes.create_quote(self.quote_data(items=[item]))
+        self.assertEqual(caught.exception.errors, {"items": ["Item 1: Unit price cannot be negative."]})

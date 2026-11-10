@@ -1,8 +1,11 @@
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
-from backend.models import Company, Coustomer, Product, Tax
+from django.core.exceptions import ValidationError
 
+from backend.models import Company, Coustomer, Product, QuoteItem, Tax
+
+from ._common import to_money
 from .errors import ValidationFailed
 
 
@@ -105,7 +108,6 @@ def _parse_item(raw, index):
     cost_price_raw = raw.get("cost_price")
     try:
         product = Product.objects.get(id=product_id)
-        # F4: Legacy prices are unrounded and not checked for finiteness.
         unit_price = Decimal(str(unit_price_raw))
         cost_price = (
             product.cost_price or Decimal("0")
@@ -118,8 +120,19 @@ def _parse_item(raw, index):
         raise _item_error(index, "product or prices are invalid.") from None
     if quantity <= 0:
         raise _item_error(index, "Quantity must be greater than zero.")
-    if unit_price < 0:
-        raise _item_error(index, "Unit price cannot be negative.")
-    if cost_price < 0:
-        raise _item_error(index, "Cost price cannot be negative.")
-    return QuoteItemInput(product, unit_price, cost_price, quantity, unit_price * quantity)
+    unit_price = _round_price(unit_price, "unit_price", index)
+    cost_price = _round_price(cost_price, "cost_price", index)
+    total_price = _round_price(unit_price * quantity, "total_price", index)
+    return QuoteItemInput(product, unit_price, cost_price, quantity, total_price)
+
+
+def _round_price(amount, field, index):
+    if amount.is_finite() and amount < 0:
+        label = field.replace("_", " ").capitalize()
+        raise _item_error(index, f"{label} cannot be negative.")
+    try:
+        rounded = to_money(amount, field)
+        QuoteItem._meta.get_field(field).run_validators(rounded)
+    except (ValidationFailed, ValidationError):
+        raise _item_error(index, "product or prices are invalid.") from None
+    return rounded
