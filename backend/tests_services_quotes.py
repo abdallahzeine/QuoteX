@@ -201,3 +201,31 @@ class QuoteServiceTests(TestCase):
         persisted = quotes.get_quote(existing.id)
         self.assertEqual(persisted.company_profile, self.company)
         self.assertEqual(persisted.items.get(), original_item)
+
+    def test_update_quote_requires_all_linked_documents_to_be_reverted(self):
+        quote = quotes.create_quote(self.quote_data())
+        original_item = quote.items.get()
+        order = SalesOrder.objects.create(
+            quote=quote, customer_profile=self.customer, order_number="SO-locked",
+        )
+        note = DeliveryNote.objects.create(quote=quote, delivery_number="DN-locked")
+        invoice = Invoice.objects.create(
+            quote=quote, customer_profile=self.customer, invoice_number="INV-locked",
+        )
+        revised_data = self.quote_data(company_profile=None)
+
+        for document in (order, note, invoice):
+            with self.subTest(document=document):
+                with self.assertRaisesMessage(
+                    RuleViolation,
+                    "Quote is locked because it has been converted. Revert the linked documents to edit it.",
+                ):
+                    quotes.update_quote(quote.id, revised_data)
+                persisted = quotes.get_quote(quote.id)
+                self.assertEqual(persisted.company_profile, self.company)
+                self.assertEqual(persisted.items.get(), original_item)
+                document.delete()
+
+        updated = quotes.update_quote(quote.id, revised_data)
+        self.assertIsNone(updated.company_profile)
+        self.assertNotEqual(updated.items.get(), original_item)

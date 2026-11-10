@@ -94,10 +94,18 @@ def create_quote(data):
 
 
 def update_quote(quote_id, data):
-    quote = get_quote(quote_id)
-    # F12: Keep converted quotes editable until the separate rule change.
-    parsed = _quote_input.parse(data)
     with transaction.atomic():
+        quote = get_or_not_found(Quote, id=quote_id)
+        if (
+            getattr(quote, "sales_order", None) is not None
+            or quote.delivery_notes.exists()
+            or quote.invoices.exists()
+        ):
+            raise RuleViolation(
+                "Quote is locked because it has been converted. "
+                "Revert the linked documents to edit it."
+            )
+        parsed = _quote_input.parse(data)
         _set_quote_fields(quote, parsed)
         quote.items.all().delete()
         _create_items(quote, parsed.items)
