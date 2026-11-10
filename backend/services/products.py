@@ -7,7 +7,7 @@ from django.db.models import Q
 from backend.forms.product_forms import product_form
 from backend.models import DeliveryNoteItem, InvoiceItem, Product, QuoteItem, SalesOrderItem
 
-from ._common import form_errors, get_or_not_found, paginate, require_mapping
+from ._common import form_errors, get_or_not_found, paginate, require_mapping, to_limit
 from .errors import RuleViolation, ValidationFailed
 
 
@@ -42,6 +42,7 @@ def list_products(search="", page=1):
 
 
 def search_products(search="", manufacturer="", limit=50):
+    limit = to_limit(limit)
     products = Product.objects.order_by("name")
     if search:
         products = products.filter(Q(name__icontains=search) | Q(model_number__icontains=search))

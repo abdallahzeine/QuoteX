@@ -86,6 +86,33 @@ class ObjectLookupTests(TestCase):
             get_or_not_found(Tax.objects.none(), pk=tax.pk)
         self.assertEqual(caught.exception.model_name, "Tax")
 
+    def test_get_or_not_found_rejects_non_integer_ids(self):
+        tax = Tax.objects.create(name="VAT", rate=Decimal("0.15"))
+        for value in (str(tax.pk), True, float(tax.pk), [tax.pk], None):
+            with self.subTest(value=value), self.assertRaises(NotFound) as caught:
+                get_or_not_found(Tax, pk=value)
+            self.assertEqual(caught.exception.model_name, "Tax")
+
+    def test_selector_arguments_are_validated(self):
+        customer = customers.create_customer({"name": "Acme", "phone": "1"})
+        product = products.create_product(
+            {"name": "Pump", "cost_price": "1.00", "selling_price": "2.00"}
+        )
+        self.assertEqual(customers.search_customers(limit=None), (customer,))
+        self.assertEqual(customers.search_customers(limit=0), ())
+        self.assertEqual(products.search_products(limit=1), (product,))
+        for limit in (-1, True, 1.5, "5", [1]):
+            for search in (customers.search_customers, products.search_products):
+                with self.subTest(search=search.__name__, limit=limit):
+                    with self.assertRaises(ValidationFailed) as caught:
+                        search(limit=limit)
+                    self.assertEqual(
+                        caught.exception.errors, {"limit": ["Enter a non-negative integer."]}
+                    )
+        for ordering in (None, 5, ["name"]):
+            with self.subTest(ordering=ordering):
+                self.assertEqual(customers.list_customers(ordering=ordering).items, (customer,))
+
 
 class ExceptionMappingTests(SimpleTestCase):
     def test_service_error_shapes(self):

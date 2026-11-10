@@ -6,7 +6,7 @@ from django.db.models import Q
 from backend.forms.customer_forms import customer_action_form, customer_form
 from backend.models import Coustomer, CustomerAction, DeliveryNote
 
-from ._common import form_errors, get_or_not_found, paginate, require_mapping
+from ._common import form_errors, get_or_not_found, paginate, require_mapping, to_limit
 from .errors import RuleViolation, ValidationFailed
 
 
@@ -36,7 +36,7 @@ def _matching_customers(search):
 
 
 def list_customers(search="", ordering="name", page=1):
-    ordering = ordering.strip().lower()
+    ordering = ordering.strip().lower() if isinstance(ordering, str) else ""
     field = SORT_FIELDS.get(ordering.lstrip("-"))
     if field is None:
         order_by = "name"
@@ -46,7 +46,7 @@ def list_customers(search="", ordering="name", page=1):
 
 
 def search_customers(search="", limit=50):
-    return tuple(_matching_customers(search).order_by("name")[:limit])
+    return tuple(_matching_customers(search).order_by("name")[:to_limit(limit)])
 
 
 def get_customer(customer_id):

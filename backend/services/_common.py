@@ -49,11 +49,25 @@ def require_mapping(data):
 
 
 def get_or_not_found(queryset_or_model, **lookup):
+    """Return the row matching integer ``lookup`` values, or raise NotFound.
+
+    Any non-int value (a string, bool, float, list or None) is treated as an unknown id,
+    as HTTP's ``<int:>`` routes do.
+    """
     source = getattr(queryset_or_model, "_default_manager", queryset_or_model)
+    if any(type(value) is not int for value in lookup.values()):
+        raise NotFound(source.model.__name__)
     try:
         return source.get(**lookup)
     except source.model.DoesNotExist:
         raise NotFound(source.model.__name__) from None
+
+
+def to_limit(limit):
+    """Return a selector result limit: None (no limit) or a non-negative int."""
+    if limit is None or (type(limit) is int and limit >= 0):
+        return limit
+    raise ValidationFailed({"limit": ["Enter a non-negative integer."]})
 
 
 def with_active_default(data, instance):
