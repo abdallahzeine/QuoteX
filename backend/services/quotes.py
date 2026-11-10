@@ -37,7 +37,9 @@ def _quote_qs():
 
 
 def list_quotes(customer="", date_from=None, date_to=None, page=1):
-    queryset = Quote.objects.select_related("customer_profile").prefetch_related("items")
+    queryset = Quote.objects.select_related(
+        "customer_profile", "tax_profile"
+    ).prefetch_related("items")
     if customer:
         queryset = queryset.filter(customer_profile__name__icontains=customer)
     start_date = parse_date(date_from)

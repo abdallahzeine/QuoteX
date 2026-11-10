@@ -56,6 +56,14 @@ class QuoteServiceTests(TestCase):
         self.assertEqual(page.items, (later,))
         self.assertEqual(quotes.list_quotes(customer="other").items, ())
 
+    def test_list_quotes_loads_tax_profiles_with_the_page(self):
+        for _ in range(3):
+            quotes.create_quote(self.quote_data())
+        with self.assertNumQueries(3):
+            page = quotes.list_quotes()
+            totals = [quote.total() for quote in page.items]
+        self.assertEqual(len(totals), 3)
+
     def test_form_options_returns_sorted_customers_and_active_options(self):
         earlier_customer = Coustomer.objects.create(name="Aardvark")
         Company.objects.create(name="Inactive", is_active=False)
