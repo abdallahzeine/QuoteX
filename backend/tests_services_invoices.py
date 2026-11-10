@@ -54,6 +54,32 @@ class InvoiceServiceTests(DocumentServiceTestCase):
             invoices.create_invoice_from_quote(self.quote.pk)
         self.assertEqual(error.exception.extra, {"invoice": invoice.pk})
 
+    def test_f7_sales_order_invoice_blocks_quote_and_quote_delivery_note_paths(self):
+        existing = invoices.create_invoice_from_sales_order(self.order.pk)
+        note = delivery_notes.create_delivery_note_from_quote(self.quote.pk)
+        for create, source_id in (
+            (invoices.create_invoice_from_quote, self.quote.pk),
+            (invoices.create_invoice_from_delivery_note, note.pk),
+        ):
+            with self.subTest(create=create.__name__):
+                with self.assertRaises(RuleViolation) as error:
+                    create(source_id)
+                self.assertEqual(error.exception.extra, {"invoice": existing.pk})
+        self.assertEqual(Invoice.objects.count(), 1)
+
+    def test_f7_quote_invoice_blocks_sales_order_and_its_delivery_note_paths(self):
+        existing = invoices.create_invoice_from_quote(self.quote.pk)
+        note = delivery_notes.create_delivery_note_from_sales_order(self.order.pk)
+        for create, source_id in (
+            (invoices.create_invoice_from_sales_order, self.order.pk),
+            (invoices.create_invoice_from_delivery_note, note.pk),
+        ):
+            with self.subTest(create=create.__name__):
+                with self.assertRaises(RuleViolation) as error:
+                    create(source_id)
+                self.assertEqual(error.exception.extra, {"invoice": existing.pk})
+        self.assertEqual(Invoice.objects.count(), 1)
+
     def test_get_and_list_invoices(self):
         invoice = invoices.create_invoice_from_quote(self.quote.pk)
         self.assertEqual(invoices.get_invoice(invoice.pk), invoice)

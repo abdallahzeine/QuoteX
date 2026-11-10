@@ -76,12 +76,23 @@ def create_invoice_from_quote(quote_id):
     return _create_invoice(quote)
 
 
+def _existing_source_invoice(source, source_link):
+    alternate_link = (
+        {"sales_order__quote_id": source.id}
+        if isinstance(source, Quote)
+        else {"quote_id": source.quote_id}
+    )
+    return (
+        Invoice.objects.filter(**source_link).first()
+        or Invoice.objects.filter(**alternate_link).first()
+    )
+
+
 def _create_invoice(source, delivery_note=None):
     source_link = {"quote": source} if isinstance(source, Quote) else {"sales_order": source}
     # F11 handles the unique constraint when another write wins the race.
     with transaction.atomic():
-        # F7 also checks invoices created through the quote's sales order.
-        existing = Invoice.objects.filter(**source_link).first()
+        existing = _existing_source_invoice(source, source_link)
         if existing is not None:
             raise RuleViolation(
                 "Source document already has an invoice.", extra={"invoice": existing.id}
