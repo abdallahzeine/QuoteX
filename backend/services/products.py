@@ -5,7 +5,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from backend.forms.product_forms import product_form
-from backend.models import Product, QuoteItem
+from backend.models import DeliveryNoteItem, InvoiceItem, Product, QuoteItem, SalesOrderItem
 
 from ._common import form_errors, get_or_not_found, paginate
 from .errors import RuleViolation, ValidationFailed
@@ -97,20 +97,29 @@ def update_product(product_id, data):
     return _save_product(data, get_product(product_id))
 
 
+def _product_refs(model, product_ids):
+    return model.objects.filter(product_id__in=product_ids).values_list("product_id", flat=True)
+
+
 def _used_product_ids(product_ids):
-    # F2: the existing guard only recognizes quote lines.
-    return set(
-        QuoteItem.objects.filter(product_id__in=product_ids)
-        .values_list("product_id", flat=True)
-    )
+    quote_refs = _product_refs(QuoteItem, product_ids)
+    return set(quote_refs.union(
+        _product_refs(SalesOrderItem, product_ids),
+        _product_refs(DeliveryNoteItem, product_ids),
+        _product_refs(InvoiceItem, product_ids),
+    ))
 
 
 @transaction.atomic
 def delete_product(product_id):
     product = get_product(product_id)
     if _used_product_ids([product_id]):
+        if _product_refs(QuoteItem, [product_id]).exists():
+            raise RuleViolation(
+                f'Cannot delete product "{product.name}" because it is used on one or more quotes.'
+            )
         raise RuleViolation(
-            f'Cannot delete product "{product.name}" because it is used on one or more quotes.'
+            f'Cannot delete product "{product.name}" because it is used on documents.'
         )
     product.delete()
 

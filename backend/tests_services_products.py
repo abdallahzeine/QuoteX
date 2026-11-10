@@ -2,7 +2,18 @@ from decimal import Decimal
 
 from django.test import TestCase
 
-from backend.models import Coustomer, Product, Quote, QuoteItem
+from backend.models import (
+    Coustomer,
+    DeliveryNote,
+    DeliveryNoteItem,
+    Invoice,
+    InvoiceItem,
+    Product,
+    Quote,
+    QuoteItem,
+    SalesOrder,
+    SalesOrderItem,
+)
 from backend.services import products
 from backend.services.errors import NotFound, RuleViolation, ValidationFailed
 
@@ -56,3 +67,32 @@ class ProductServiceTests(TestCase):
         self.assertEqual(products.get_product(used.id), used)
         with self.assertRaises(NotFound):
             products.get_product(spare.id)
+
+    def test_products_used_only_by_downstream_lines_cannot_be_deleted(self):
+        customer = Coustomer.objects.create(name="Client")
+        quote = Quote.objects.create(customer_profile=customer)
+        order = SalesOrder.objects.create(
+            order_number="SO-1", quote=quote, customer_profile=customer
+        )
+        note = DeliveryNote.objects.create(delivery_number="DN-1", sales_order=order)
+        invoice = Invoice.objects.create(
+            invoice_number="INV-1", sales_order=order, customer_profile=customer
+        )
+        order_item, note_item, invoice_item = products.create_products([
+            {"name": "Order item", **PRICES},
+            {"name": "Note item", **PRICES},
+            {"name": "Invoice item", **PRICES},
+        ])
+        line = {"quantity": 1, "unit_price": Decimal("15"), "total_price": Decimal("15")}
+        SalesOrderItem.objects.create(sales_order=order, product=order_item, **line)
+        DeliveryNoteItem.objects.create(delivery_note=note, product=note_item, quantity=1)
+        InvoiceItem.objects.create(invoice=invoice, product=invoice_item, **line)
+
+        product_ids = [order_item.id, note_item.id, invoice_item.id]
+        for product_id in product_ids:
+            with self.subTest(product_id=product_id):
+                with self.assertRaisesMessage(RuleViolation, "used on documents."):
+                    products.delete_product(product_id)
+        result = products.delete_products(product_ids)
+        self.assertEqual((result.deleted, result.blocked), (0, 3))
+        self.assertEqual(Product.objects.filter(id__in=product_ids).count(), 3)
