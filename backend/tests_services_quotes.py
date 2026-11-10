@@ -121,6 +121,50 @@ class QuoteServiceTests(TestCase):
             self.assertEqual(caught.exception.errors, errors)
         self.assertFalse(Quote.objects.exists())
 
+    def test_create_quote_reports_each_input_error(self):
+        inactive_company = Company.objects.create(name="Closed", is_active=False)
+        inactive_tax = Tax.objects.create(name="Old", rate=Decimal("0.20"), is_active=False)
+        product = self.product.id
+        valid = {"product": product, "unit_price": "12.50", "quantity": 2}
+
+        def item(**fields):
+            return self.quote_data(items=[{**valid, **fields}])
+
+        cases = (
+            ({"items": [valid]}, "customer", "Please select a customer."),
+            (self.quote_data(customer=999_999), "customer", "Selected customer not found."),
+            (self.quote_data(customer="abc"), "customer", "Selected customer not found."),
+            (self.quote_data(company_profile=inactive_company.id),
+             "company_profile", "Selected company not found or inactive."),
+            (self.quote_data(tax_profile=inactive_tax.id),
+             "tax_profile", "Selected tax profile not found or inactive."),
+            (self.quote_data(items="abc"), "items", "Items must be a list."),
+            (self.quote_data(items=[]), "items",
+             "Please add at least one complete item to the quote."),
+            (self.quote_data(items=[{"product": "", "unit_price": None}]), "items",
+             "Please add at least one complete item to the quote."),
+            (self.quote_data(items=["abc"]), "items", "Item 1: invalid payload."),
+            (item(product=None), "items", "Item 1: Please select a product."),
+            (item(unit_price=""), "items", "Item 1: Please enter a unit price."),
+            (item(quantity=None), "items", "Item 1: Please enter a quantity."),
+            (item(product=999_999), "items", "Item 1: product or prices are invalid."),
+            (item(unit_price="abc"), "items", "Item 1: product or prices are invalid."),
+            (item(unit_price="-1"), "items", "Item 1: Unit price cannot be negative."),
+            (item(cost_price="-1"), "items", "Item 1: Cost price cannot be negative."),
+            (item(quantity=1.5), "items", "Item 1: Quantity must be a positive integer."),
+            (item(quantity=-2), "items", "Item 1: Quantity must be greater than zero."),
+            (item(quantity="x"), "items", "Item 1: product or prices are invalid."),
+            (item(quantity=10**100), "items", "Item 1: Quantity is too large."),
+            (self.quote_data(items=[valid, {**valid, "quantity": 0}]), "items",
+             "Item 2: Quantity must be greater than zero."),
+        )
+        for data, field, message in cases:
+            with self.subTest(field=field, message=message, data=data):
+                with self.assertRaises(ValidationFailed) as caught:
+                    quotes.create_quote(data)
+                self.assertEqual(caught.exception.errors, {field: [message]})
+        self.assertFalse(Quote.objects.exists())
+
     def test_set_quote_status_is_idempotent(self):
         quote = quotes.create_quote(self.quote_data())
         self.assertEqual(quotes.set_quote_status(quote.id, "accepted").status, "accepted")
