@@ -54,11 +54,8 @@ class InvoiceRevertView(APIView):
 class InvoiceMarkPaidView(APIView):
     def post(self, request, invoice_id):
         body = require_mapping(request.data)
-        # The HTTP API treats explicit null as a request to clear the field.
         payment_fields = {
-            name: "" if value is None else value
-            for name, value in body.items()
-            if name in {"payment_method", "payment_reference"}
+            name: body[name] for name in ("payment_method", "payment_reference") if name in body
         }
         invoice = invoices.mark_invoice_paid(invoice_id, **payment_fields)
         return Response(invoice_detail_payload(invoice))

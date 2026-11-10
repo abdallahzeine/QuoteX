@@ -137,9 +137,15 @@ def _copy_invoice_items(source, invoice):
     )
 
 
+# Default for payment fields the caller did not supply: keep the stored value.
+_KEEP = object()
+
+
 def _payment_value(value, name, current, max_length):
-    if value is None:
+    if value is _KEEP:
         return current
+    if value is None:
+        return ""
     if not isinstance(value, str):
         raise RuleViolation(f"{name} must be a string.")
     if len(value) > max_length:
@@ -147,7 +153,11 @@ def _payment_value(value, name, current, max_length):
     return value
 
 
-def mark_invoice_paid(invoice_id, payment_method=None, payment_reference=None):
+def mark_invoice_paid(invoice_id, payment_method=_KEEP, payment_reference=_KEEP):
+    """Mark an unpaid invoice as paid.
+
+    Omit an argument to keep the stored value; pass None or "" to clear it.
+    """
     invoice = get_or_not_found(Invoice, id=invoice_id)
     payment_method = _payment_value(
         payment_method, "payment_method", invoice.payment_method, 50

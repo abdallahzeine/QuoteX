@@ -130,6 +130,18 @@ class InvoiceServiceTests(DocumentServiceTestCase):
         with self.assertRaisesMessage(RuleViolation, "Invoice is already paid."):
             invoices.mark_invoice_paid(invoice.pk)
 
+    def test_mark_paid_keeps_omitted_and_clears_null_payment_fields(self):
+        invoice = invoices.create_invoice_from_quote(self.quote.pk)
+        Invoice.objects.filter(pk=invoice.pk).update(payment_method="card", payment_reference="old")
+
+        paid = invoices.mark_invoice_paid(invoice.pk, payment_reference=None)
+
+        self.assertEqual((paid.payment_method, paid.payment_reference), ("card", ""))
+        invoices.mark_invoice_unpaid(invoice.pk)
+        Invoice.objects.filter(pk=invoice.pk).update(payment_method="card", payment_reference="old")
+        paid = invoices.mark_invoice_paid(invoice.pk, payment_method="", payment_reference="new")
+        self.assertEqual((paid.payment_method, paid.payment_reference), ("", "new"))
+
     def test_mark_unpaid_clears_payment_fields(self):
         invoice = invoices.create_invoice_from_quote(self.quote.pk)
         invoices.mark_invoice_paid(invoice.pk, payment_method="cash", payment_reference="123")

@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from backend.models import Quote
+from backend.models import Invoice, Quote
 from backend.services import invoices
 from backend.tests_services_delivery_notes import DocumentServiceTestCase
 
@@ -49,6 +49,24 @@ class DocumentFixContractTests(DocumentServiceTestCase):
             "detail": "Source document already has an invoice.",
             "invoice": winner.pk,
         })
+
+    def test_mark_paid_null_clears_and_omitted_keeps_payment_fields(self):
+        invoice = invoices.create_invoice_from_quote(self.quote.pk)
+        url = reverse("api_invoice_mark_paid", args=[invoice.pk])
+        for body, expected in (
+            ({"payment_method": None}, ("", "old")),
+            ({"payment_reference": None, "payment_method": "cash"}, ("cash", "")),
+            ({}, ("card", "old")),
+        ):
+            with self.subTest(body=body):
+                Invoice.objects.filter(pk=invoice.pk).update(
+                    status="unpaid", paid_at=None, payment_method="card", payment_reference="old",
+                )
+                response = self.client.post(url, body, format="json")
+                self.assertEqual(response.status_code, 200)
+                data = response.json()
+                self.assertEqual((data["payment_method"], data["payment_reference"]), expected)
+                self.assertEqual(data["status"], "paid")
 
     def test_f8_missing_document_transitions_return_not_found(self):
         for route, model in (
