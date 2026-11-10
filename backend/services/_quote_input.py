@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 
 from backend.models import Company, Coustomer, Product, QuoteItem, Tax
 
-from ._common import to_money
+from ._common import to_money, to_positive_int
 from .errors import ValidationFailed
 
 
@@ -114,12 +114,9 @@ def _parse_item(raw, index):
             if cost_price_raw in (None, "")
             else Decimal(str(cost_price_raw))
         )
-        # F5: Preserve the legacy integer coercion during extraction.
-        quantity = int(quantity_raw)
     except (Product.DoesNotExist, InvalidOperation, ValueError, TypeError):
         raise _item_error(index, "product or prices are invalid.") from None
-    if quantity <= 0:
-        raise _item_error(index, "Quantity must be greater than zero.")
+    quantity = _parse_quantity(quantity_raw, index)
     unit_price = _round_price(unit_price, "unit_price", index)
     cost_price = _round_price(cost_price, "cost_price", index)
     total_price = _round_price(unit_price * quantity, "total_price", index)
@@ -136,3 +133,24 @@ def _round_price(amount, field, index):
     except (ValidationFailed, ValidationError):
         raise _item_error(index, "product or prices are invalid.") from None
     return rounded
+
+
+def _parse_quantity(raw, index):
+    try:
+        quantity = to_positive_int(raw, "quantity")
+    except ValidationFailed:
+        # Keep the established messages for inputs already rejected before F5.
+        try:
+            legacy_value = int(raw)
+        except (TypeError, ValueError, OverflowError):
+            message = "product or prices are invalid."
+        else:
+            message = "Quantity must be a positive integer."
+            if legacy_value <= 0:
+                message = "Quantity must be greater than zero."
+        raise _item_error(index, message) from None
+    try:
+        QuoteItem._meta.get_field("quantity").run_validators(quantity)
+    except ValidationError:
+        raise _item_error(index, "Quantity is too large.") from None
+    return quantity

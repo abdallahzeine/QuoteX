@@ -36,3 +36,10 @@ class QuoteFixContractTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {"items": ["Item 1: product or prices are invalid."]})
+
+    def test_fractional_quote_quantity_returns_indexed_item_error(self):
+        response = self.client.post(
+            reverse("api_quote_list"), self.quote_data(quantity=1.9), format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"items": ["Item 1: Quantity must be a positive integer."]})

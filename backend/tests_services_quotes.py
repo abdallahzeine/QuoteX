@@ -163,3 +163,24 @@ class QuoteServiceTests(TestCase):
         with self.assertRaises(ValidationFailed) as caught:
             quotes.create_quote(self.quote_data(items=[item]))
         self.assertEqual(caught.exception.errors, {"items": ["Item 1: Unit price cannot be negative."]})
+
+    def test_create_quote_rejects_noninteger_and_out_of_range_quantities(self):
+        base = {"product": self.product.id, "unit_price": "0"}
+        cases = (
+            (1.9, "Quantity must be a positive integer."),
+            (2.0, "Quantity must be a positive integer."),
+            (True, "Quantity must be a positive integer."),
+            ("1.9", "product or prices are invalid."),
+            ("0", "Quantity must be greater than zero."),
+            (10**100, "Quantity is too large."),
+        )
+        for quantity, message in cases:
+            with self.subTest(quantity=quantity), self.assertRaises(ValidationFailed) as caught:
+                quotes.create_quote(self.quote_data(items=[{**base, "quantity": quantity}]))
+            self.assertEqual(caught.exception.errors, {"items": [f"Item 1: {message}"]})
+        self.assertFalse(Quote.objects.exists())
+
+    def test_create_quote_accepts_positive_integer_strings(self):
+        item = {"product": self.product.id, "unit_price": "12.50", "quantity": "02"}
+        quote = quotes.create_quote(self.quote_data(items=[item]))
+        self.assertEqual(quote.items.get().quantity, 2)
