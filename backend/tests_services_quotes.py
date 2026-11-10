@@ -1,0 +1,133 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from django.test import TestCase
+
+from backend.models import Company, Coustomer, DeliveryNote, Invoice, Product, Quote, SalesOrder, Tax
+from backend.services import quotes
+from backend.services.errors import NotFound, RuleViolation, ValidationFailed
+
+
+class QuoteServiceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.customer = Coustomer.objects.create(name="Acme")
+        cls.company = Company.objects.create(name="Issuer", city="Amman")
+        cls.tax = Tax.objects.create(name="VAT", rate=Decimal("0.15"), is_active=True)
+        cls.product = Product.objects.create(
+            name="Valve", manfacturer="Maker",
+            cost_price=Decimal("8.50"), selling_price=Decimal("12.50"),
+        )
+
+    def quote_data(self, **fields):
+        return {
+            "customer": self.customer.id,
+            "company_profile": self.company.id,
+            "tax_profile": self.tax.id,
+            "items": [{"product": self.product.id, "unit_price": "12.50", "quantity": 2}],
+            **fields,
+        }
+
+    def test_create_quote_snapshots_items_and_tax(self):
+        quote = quotes.create_quote(self.quote_data())
+        item = quote.items.get()
+        self.assertEqual(quote.customer_profile, self.customer)
+        self.assertEqual(quote.company_profile, self.company)
+        self.assertEqual(quote.tax_rate, self.tax.rate)
+        self.assertEqual(item.cost_price, Decimal("8.50"))
+        self.assertEqual(item.total_price, Decimal("25.00"))
+
+    def test_get_quote_raises_for_missing_id(self):
+        with self.assertRaises(NotFound) as caught:
+            quotes.get_quote(999)
+        self.assertEqual(caught.exception.model_name, "Quote")
+
+    def test_list_quotes_filters_on_customer_and_quote_date(self):
+        earlier = quotes.create_quote(self.quote_data())
+        later = quotes.create_quote(self.quote_data())
+        Quote.objects.filter(id=earlier.id).update(
+            quote_date=datetime(2024, 12, 31, 12, tzinfo=timezone.utc)
+        )
+        Quote.objects.filter(id=later.id).update(
+            quote_date=datetime(2025, 1, 2, 12, tzinfo=timezone.utc)
+        )
+        page = quotes.list_quotes(customer="cme", date_from="2025-01-01", date_to="bad")
+        self.assertEqual(page.items, (later,))
+        self.assertEqual(quotes.list_quotes(customer="other").items, ())
+
+    def test_form_options_returns_sorted_customers_and_active_options(self):
+        earlier_customer = Coustomer.objects.create(name="Aardvark")
+        Company.objects.create(name="Inactive", is_active=False)
+        Tax.objects.create(name="Old", rate=Decimal("0.20"), is_active=False)
+        options = quotes.quote_form_options()
+        self.assertEqual(options.customers, (earlier_customer, self.customer))
+        self.assertEqual(options.companies, (self.company,))
+        self.assertEqual(options.tax_profiles, (self.tax,))
+        self.assertEqual(options.manufacturers, ["Maker"])
+
+    def test_update_quote_replaces_items_only_after_validation(self):
+        quote = quotes.create_quote(self.quote_data())
+        original = quote.items.get()
+        with self.assertRaises(ValidationFailed):
+            quotes.update_quote(quote.id, self.quote_data(items=[]))
+        self.assertEqual(quotes.get_quote(quote.id).items.get(), original)
+        updated = quotes.update_quote(quote.id, self.quote_data(
+            company_profile=None,
+            items=[{"product": self.product.id, "unit_price": "30", "quantity": 1}],
+        ))
+        self.assertIsNone(updated.company_profile)
+        self.assertNotEqual(updated.items.get().id, original.id)
+        self.assertEqual(updated.items.get().total_price, Decimal("30.00"))
+
+    def test_create_quote_reports_field_and_line_item_errors(self):
+        cases = (
+            (self.quote_data(customer=0), {"customer": ["Please select a customer."]}),
+            (self.quote_data(company_profile=999), {
+                "company_profile": ["Selected company not found or inactive."],
+            }),
+            (self.quote_data(tax_profile=999), {
+                "tax_profile": ["Selected tax profile not found or inactive."],
+            }),
+            (self.quote_data(items=[{}, {"product": self.product.id, "unit_price": "12"}]), {
+                "items": ["Item 2: Please enter a quantity."],
+            }),
+        )
+        for data, errors in cases:
+            with self.subTest(errors=errors), self.assertRaises(ValidationFailed) as caught:
+                quotes.create_quote(data)
+            self.assertEqual(caught.exception.errors, errors)
+        self.assertFalse(Quote.objects.exists())
+
+    def test_set_quote_status_is_idempotent(self):
+        quote = quotes.create_quote(self.quote_data())
+        self.assertEqual(quotes.set_quote_status(quote.id, "accepted").status, "accepted")
+        self.assertEqual(quotes.set_quote_status(quote.id, "accepted").status, "accepted")
+        self.assertEqual(quotes.set_quote_status(quote.id, "active").status, "active")
+        with self.assertRaises(RuleViolation):
+            quotes.set_quote_status(quote.id, "invalid")
+
+    def test_delete_quote_protects_all_conversion_paths(self):
+        for model, fields, message in (
+            (
+                SalesOrder, {"order_number": "SO-1"},
+                "Cannot delete a quote that has been converted to a sales order.",
+            ),
+            (
+                DeliveryNote, {"delivery_number": "DN-1"},
+                "Cannot delete a quote that has been converted to a delivery note or invoice.",
+            ),
+            (
+                Invoice, {"invoice_number": "INV-1"},
+                "Cannot delete a quote that has been converted to a delivery note or invoice.",
+            ),
+        ):
+            with self.subTest(model=model):
+                quote = quotes.create_quote(self.quote_data())
+                if model is not DeliveryNote:
+                    fields["customer_profile"] = self.customer
+                linked = model.objects.create(quote=quote, **fields)
+                with self.assertRaisesMessage(RuleViolation, message):
+                    quotes.delete_quote(quote.id)
+                linked.delete()
+                quotes.delete_quote(quote.id)
+                self.assertFalse(Quote.objects.filter(id=quote.id).exists())
