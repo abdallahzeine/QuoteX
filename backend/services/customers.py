@@ -85,9 +85,12 @@ def update_customer(customer_id, data, partial=False):
 @transaction.atomic
 def delete_customer(customer_id):
     customer = get_customer(customer_id)
-    # F6: existing guard only recognizes quotes.
     if customer.quotes.exists():
         raise RuleViolation(f'Cannot delete customer "{customer.name}" because they have associated quotes.')
+    if customer.sales_orders.exists() or customer.invoices.exists():
+        raise RuleViolation(
+            f'Cannot delete customer "{customer.name}" because they have associated sales orders or invoices.'
+        )
     customer.delete()
 
 
