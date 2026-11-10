@@ -57,6 +57,7 @@ def get_or_not_found(queryset_or_model, **lookup):
 
 
 def with_active_default(data, instance):
+    data = require_mapping(data)
     # Indexing a QueryDict selects the submitted field value, not its value list.
     values = {field: data[field] for field in data}
     values.setdefault("is_active", instance.is_active if instance is not None else True)

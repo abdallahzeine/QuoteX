@@ -302,6 +302,38 @@ class ApiContractTests(TestCase):
         self.assertEqual(response.status_code, 502)
         self.keys(response.json(), "detail")
 
+    def test_f1_business_write_bodies_must_be_objects(self):
+        order, note, invoice = self.documents()
+        customer = self.customer.pk
+        action = self.post("api_customer_actions", customer, data={"title": "Call"})["id"]
+        cases = (
+            ("post", "api_tax_list", ()),
+            ("put", "api_tax_detail", (self.tax.pk,)),
+            ("post", "api_company_list", ()),
+            ("patch", "api_company_detail", (self.company.pk,)),
+            ("post", "api_customer_list", ()),
+            ("put", "api_customer_detail", (customer,)),
+            ("patch", "api_customer_detail", (customer,)),
+            ("post", "api_customer_actions", (customer,)),
+            ("patch", "api_customer_action_detail", (customer, action)),
+            ("post", "api_product_list", ()),
+            ("put", "api_product_detail", (self.product.pk,)),
+            ("post", "api_product_bulk_delete", ()),
+            ("post", "api_quote_list", ()),
+            ("put", "api_quote_detail", (self.quote.pk,)),
+            ("post", "api_delivery_note_deliver", (note,)),
+            ("post", "api_sales_order_create_invoice", (order,)),
+            ("post", "api_invoice_mark_paid", (invoice,)),
+            ("put", "api_print_template", ()),
+        )
+        for method, route, args in cases:
+            with self.subTest(method=method, route=route):
+                response = getattr(self.client, method)(
+                    reverse(route, args=args), [1, 2], format="json"
+                )
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(response.json(), {"detail": "Request body must be a JSON object."})
+
     def test_unhandled_error_is_html(self):
         self.client.raise_request_exception = False
         with patch.object(Company, "get_full_address", side_effect=RuntimeError("internal")):

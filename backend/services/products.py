@@ -7,7 +7,7 @@ from django.db.models import Q
 from backend.forms.product_forms import product_form
 from backend.models import DeliveryNoteItem, InvoiceItem, Product, QuoteItem, SalesOrderItem
 
-from ._common import form_errors, get_or_not_found, paginate
+from ._common import form_errors, get_or_not_found, paginate, require_mapping
 from .errors import RuleViolation, ValidationFailed
 
 
@@ -61,7 +61,7 @@ def get_product(product_id):
 
 
 def _save_product(data, instance=None):
-    form = product_form(data=data, instance=instance)
+    form = product_form(data=require_mapping(data), instance=instance)
     if not form.is_valid():
         raise ValidationFailed(form_errors(form))
     return form.save()

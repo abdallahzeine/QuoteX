@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from backend.payloads.common import page_envelope
 from backend.payloads.delivery_notes import delivery_note_detail_payload, delivery_note_list_payload
 from backend.services import delivery_notes
+from backend.services._common import require_mapping
 
 
 class DeliveryNoteListView(APIView):
@@ -33,7 +34,8 @@ class SalesOrderCreateDeliveryNoteView(APIView):
 
 class DeliveryNoteDeliverView(APIView):
     def post(self, request, note_id):
-        note = delivery_notes.mark_delivered(note_id, request.data.get("received_by", ""))
+        body = require_mapping(request.data)
+        note = delivery_notes.mark_delivered(note_id, body.get("received_by", ""))
         return Response(delivery_note_detail_payload(note))
 
 

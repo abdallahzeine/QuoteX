@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from backend.payloads.common import page_envelope
 from backend.payloads.products import bulk_delete_payload, product_payload
 from backend.services import products
+from backend.services._common import require_mapping
 
 
 class ProductListCreateView(APIView):
@@ -37,7 +38,8 @@ class ProductDetailView(APIView):
 
 class ProductBulkDeleteView(APIView):
     def post(self, request):
-        product_ids = request.data.get("ids", request.data.get("selected_products", []))
+        body = require_mapping(request.data)
+        product_ids = body.get("ids", body.get("selected_products", []))
         return Response(bulk_delete_payload(products.delete_products(product_ids)))
 
 

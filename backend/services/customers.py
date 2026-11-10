@@ -6,7 +6,7 @@ from django.db.models import Q
 from backend.forms.customer_forms import customer_action_form, customer_form
 from backend.models import Coustomer, CustomerAction, DeliveryNote
 
-from ._common import form_errors, get_or_not_found, paginate
+from ._common import form_errors, get_or_not_found, paginate, require_mapping
 from .errors import RuleViolation, ValidationFailed
 
 
@@ -67,7 +67,7 @@ def _merge_fields(form_class, instance, data, **current_values):
 
 @transaction.atomic
 def create_customer(data):
-    form = customer_form(data=data)
+    form = customer_form(data=require_mapping(data))
     _validate(form)
     return form.save()
 
@@ -75,6 +75,7 @@ def create_customer(data):
 @transaction.atomic
 def update_customer(customer_id, data, partial=False):
     customer = get_customer(customer_id)
+    data = require_mapping(data)
     if partial:
         data = _merge_fields(customer_form, customer, data)
     form = customer_form(data=data, instance=customer)
@@ -152,7 +153,7 @@ def list_customer_actions(customer_id):
 @transaction.atomic
 def create_customer_action(customer_id, data):
     customer = get_customer(customer_id)
-    form = customer_action_form(data=data)
+    form = customer_action_form(data=require_mapping(data))
     _validate(form)
     action = form.save(commit=False)
     action.customer = customer
@@ -168,7 +169,9 @@ def _get_action(customer_id, action_id):
 def update_customer_action(customer_id, action_id, data):
     action = _get_action(customer_id, action_id)
     due_date = action.due_date.isoformat() if action.due_date is not None else None
-    values = _merge_fields(customer_action_form, action, data, due_date=due_date)
+    values = _merge_fields(
+        customer_action_form, action, require_mapping(data), due_date=due_date
+    )
     form = customer_action_form(data=values, instance=action)
     _validate(form)
     return form.save()

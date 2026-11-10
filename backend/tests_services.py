@@ -10,6 +10,7 @@ from rest_framework.exceptions import NotAuthenticated
 from backend.api_errors import exception_handler
 from backend.models import Invoice, Quote, SalesOrder, Tax
 from backend.payloads.common import page_envelope
+from backend.services import companies, customers, products, quotes, taxes
 from backend.services._common import (
     form_errors,
     get_or_not_found,
@@ -119,3 +120,15 @@ class DocumentTaxDefaultTests(SimpleTestCase):
                 document = model()
                 self.assertIsInstance(document.tax_rate, Decimal)
                 self.assertEqual(document.tax_amount(), Decimal("0.00"))
+
+
+class ServiceBodyTests(TestCase):
+    def test_f1_service_writes_reject_non_object_bodies(self):
+        for create in (
+            companies.create_company, customers.create_customer,
+            products.create_product, quotes.create_quote, taxes.create_tax,
+        ):
+            with self.subTest(service=create.__name__), self.assertRaisesMessage(
+                RuleViolation, "Request body must be a JSON object."
+            ):
+                create([1, 2])

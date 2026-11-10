@@ -5,7 +5,7 @@ from django.db import transaction
 from backend.models import Company, Quote, QuoteItem, Tax
 
 from . import _quote_input, customers, products
-from ._common import get_or_not_found, paginate, parse_date
+from ._common import get_or_not_found, paginate, parse_date, require_mapping
 from .errors import RuleViolation
 
 
@@ -85,7 +85,7 @@ def _create_items(quote, items):
 
 
 def create_quote(data):
-    parsed = _quote_input.parse(data)
+    parsed = _quote_input.parse(require_mapping(data))
     quote = Quote()
     with transaction.atomic():
         _set_quote_fields(quote, parsed)
@@ -96,6 +96,7 @@ def create_quote(data):
 def update_quote(quote_id, data):
     with transaction.atomic():
         quote = get_or_not_found(Quote, id=quote_id)
+        data = require_mapping(data)
         if (
             getattr(quote, "sales_order", None) is not None
             or quote.delivery_notes.exists()
