@@ -18,7 +18,7 @@ import mimetypes
 from pathlib import Path
 
 from django.conf import settings
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, JsonResponse
 
 # Make sure mimetypes knows the web-asset extensions we care about; Windows
 # sometimes lacks .mjs/.svg/etc. defaults which would break module workers.
@@ -32,6 +32,10 @@ _INDEX = "index.html"
 
 
 def serve_frontend(request, catch: str = ""):
+    # A mistyped API URL must not receive the SPA shell (F15).
+    if catch == "api" or catch.startswith("api/"):
+        return JsonResponse({"detail": "Not found."}, status=404)
+
     dist = Path(settings.FRONTEND_DIST_DIR).resolve()
     if not dist.is_dir():
         raise Http404(

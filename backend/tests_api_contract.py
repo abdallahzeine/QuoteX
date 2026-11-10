@@ -1,9 +1,11 @@
+import tempfile
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -333,6 +335,29 @@ class ApiContractTests(TestCase):
                 )
                 self.assertEqual(response.status_code, 400, response.content)
                 self.assertEqual(response.json(), {"detail": "Request body must be a JSON object."})
+
+    def test_f15_unknown_api_path_returns_json_404(self):
+        dist = tempfile.TemporaryDirectory()
+        # Cleanups run last-in first-out: responses close before the directory is removed,
+        # which Windows needs because FileResponse holds the file open.
+        self.addCleanup(dist.cleanup)
+        Path(dist.name, "index.html").write_text("<html>app</html>", encoding="utf-8")
+
+        def get(url):
+            response = self.client.get(url)
+            self.addCleanup(response.close)
+            return response
+
+        with override_settings(FRONTEND_DIST_DIR=dist.name):
+            for url in ("/api", "/api/", "/api/no-such-endpoint/", "/api/quotes/1/typo/"):
+                with self.subTest(url=url):
+                    response = get(url)
+                    self.assertEqual(response.status_code, 404)
+                    self.assertEqual(response["Content-Type"], "application/json")
+                    self.assertEqual(response.json(), {"detail": "Not found."})
+            spa = get("/quotes/5/")
+        self.assertEqual(spa.status_code, 200)
+        self.assertEqual(b"".join(spa.streaming_content), b"<html>app</html>")
 
     def test_unhandled_error_is_html(self):
         self.client.raise_request_exception = False
