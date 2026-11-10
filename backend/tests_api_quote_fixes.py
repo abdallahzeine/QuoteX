@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -43,3 +44,23 @@ class QuoteFixContractTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {"items": ["Item 1: Quantity must be a positive integer."]})
+
+    def test_quote_storage_fault_returns_500_without_exception_details(self):
+        url = reverse("api_quote_list")
+        created = self.client.post(url, self.quote_data(), format="json")
+        self.assertEqual(created.status_code, 201)
+        quote_url = reverse("api_quote_detail", args=[created.json()["id"]])
+        self.client.raise_request_exception = False
+
+        with (
+            patch("backend.services.quotes.QuoteItem.objects.bulk_create",
+                  side_effect=RuntimeError("internal storage fault")),
+            self.assertLogs("django.request", level="ERROR") as logs,
+        ):
+            create = self.client.post(url, self.quote_data(), format="json")
+            update = self.client.put(quote_url, self.quote_data(), format="json")
+
+        for response in (create, update):
+            self.assertEqual(response.status_code, 500)
+            self.assertNotContains(response, "internal storage fault", status_code=500)
+        self.assertEqual(len(logs.records), 2)

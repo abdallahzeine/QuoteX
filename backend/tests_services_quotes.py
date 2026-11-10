@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -184,3 +185,19 @@ class QuoteServiceTests(TestCase):
         item = {"product": self.product.id, "unit_price": "12.50", "quantity": "02"}
         quote = quotes.create_quote(self.quote_data(items=[item]))
         self.assertEqual(quote.items.get().quantity, 2)
+
+    def test_quote_storage_fault_propagates_and_rolls_back_create_and_update(self):
+        existing = quotes.create_quote(self.quote_data())
+        original_item = existing.items.get()
+
+        with patch("backend.services.quotes.QuoteItem.objects.bulk_create",
+                   side_effect=RuntimeError("internal storage fault")):
+            with self.assertRaisesMessage(RuntimeError, "internal storage fault"):
+                quotes.create_quote(self.quote_data())
+            with self.assertRaisesMessage(RuntimeError, "internal storage fault"):
+                quotes.update_quote(existing.id, self.quote_data(company_profile=None))
+
+        self.assertEqual(Quote.objects.count(), 1)
+        persisted = quotes.get_quote(existing.id)
+        self.assertEqual(persisted.company_profile, self.company)
+        self.assertEqual(persisted.items.get(), original_item)

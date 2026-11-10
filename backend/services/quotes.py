@@ -87,13 +87,9 @@ def _create_items(quote, items):
 def create_quote(data):
     parsed = _quote_input.parse(data)
     quote = Quote()
-    try:
-        with transaction.atomic():
-            _set_quote_fields(quote, parsed)
-            _create_items(quote, parsed.items)
-    except Exception as exc:
-        # F10: Preserve the legacy HTTP error body during extraction.
-        raise RuleViolation(f"Could not create quote: {exc}") from exc
+    with transaction.atomic():
+        _set_quote_fields(quote, parsed)
+        _create_items(quote, parsed.items)
     return get_quote(quote.id)
 
 
@@ -101,14 +97,10 @@ def update_quote(quote_id, data):
     quote = get_quote(quote_id)
     # F12: Keep converted quotes editable until the separate rule change.
     parsed = _quote_input.parse(data)
-    try:
-        with transaction.atomic():
-            _set_quote_fields(quote, parsed)
-            quote.items.all().delete()
-            _create_items(quote, parsed.items)
-    except Exception as exc:
-        # F10: Preserve the legacy HTTP error body during extraction.
-        raise RuleViolation(f"Could not update quote: {exc}") from exc
+    with transaction.atomic():
+        _set_quote_fields(quote, parsed)
+        quote.items.all().delete()
+        _create_items(quote, parsed.items)
     return get_quote(quote.id)
 
 
