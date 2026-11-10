@@ -14,10 +14,51 @@ from backend import services
 
 
 BACKEND = Path(__file__).parent
-EXPECTED_DOMAINS = (
-    "taxes", "customers", "companies", "products", "quotes",
-    "sales_orders", "delivery_notes", "invoices", "dashboard", "print_templates",
-)
+# The public service API (PLAN.md section 5). Renaming or removing a name here is an API
+# change: raise SERVICE_API_VERSION once an agent has been released.
+EXPECTED_OPERATIONS = {
+    "taxes": {
+        "list_taxes", "get_tax", "create_tax", "update_tax", "set_tax_active", "delete_tax",
+    },
+    "customers": {
+        "list_customers", "search_customers", "get_customer", "get_customer_profile",
+        "create_customer", "update_customer", "delete_customer", "list_customer_actions",
+        "create_customer_action", "update_customer_action", "delete_customer_action",
+    },
+    "companies": {
+        "list_companies", "get_company", "get_company_stats", "create_company",
+        "update_company", "delete_company",
+    },
+    "products": {
+        "list_products", "search_products", "list_manufacturers", "get_product",
+        "create_product", "create_products", "update_product", "delete_product",
+        "delete_products",
+    },
+    "quotes": {
+        "list_quotes", "get_quote", "quote_form_options", "create_quote", "update_quote",
+        "set_quote_status", "delete_quote",
+    },
+    "sales_orders": {
+        "list_sales_orders", "get_sales_order", "create_sales_order_from_quote",
+        "set_sales_order_status", "revert_sales_order",
+    },
+    "delivery_notes": {
+        "list_delivery_notes", "get_delivery_note", "create_delivery_note_from_sales_order",
+        "create_delivery_note_from_quote", "mark_delivered", "mark_undelivered",
+        "revert_delivery_note",
+    },
+    "invoices": {
+        "list_invoices", "get_invoice", "create_invoice_from_sales_order",
+        "create_invoice_from_delivery_note", "create_invoice_from_quote", "mark_invoice_paid",
+        "mark_invoice_unpaid", "revert_invoice",
+    },
+    "dashboard": {"get_dashboard"},
+    "print_templates": {
+        "get_print_template", "get_factory_print_template", "save_print_template",
+        "reset_print_template",
+    },
+}
+EXPECTED_DOMAINS = tuple(EXPECTED_OPERATIONS)
 ADAPTERS = (
     "tax", "customer", "company", "product", "quote",
     "sales_order", "delivery_note", "invoice", "dashboard", "print_preset",
@@ -47,16 +88,29 @@ class ServiceLayerTests(SimpleTestCase):
     def test_public_operations_are_exported(self):
         self.assertEqual(services.SERVICE_API_VERSION, 1)
         domains = [name for name in services.__all__ if name != "SERVICE_API_VERSION"]
-        operations = set()
+        self.assertEqual(tuple(domains), EXPECTED_DOMAINS)
+        exported = {}
         for name in domains:
             domain = import_module(f"backend.services.{name}")
             self.assertIsInstance(domain.__all__, tuple)
             self.assertEqual(len(domain.__all__), len(set(domain.__all__)))
             for operation in domain.__all__:
                 self.assertTrue(callable(getattr(domain, operation)))
-                operations.add((name, operation))
-        self.assertEqual(len(domains), len(ADAPTERS))
-        self.assertEqual(len(operations), 64)
+            exported[name] = set(domain.__all__)
+        self.assertEqual(exported, EXPECTED_OPERATIONS)
+        self.assertEqual(sum(map(len, EXPECTED_OPERATIONS.values())), 64)
+
+    def test_payloads_have_no_service_or_adapter_dependencies(self):
+        forbidden = (
+            "rest_framework", "backend.views", "backend.services", "backend.api_errors", "agent",
+        )
+        sources = sorted((BACKEND / "payloads").glob("*.py"))
+        self.assertTrue(sources)
+        for source in sources:
+            tree = ast.parse(source.read_text(encoding="utf-8"))
+            imports = list(_imports(tree, "backend.payloads"))
+            with self.subTest(payload=source.name):
+                self.assertEqual([name for name in imports if _is_from(name, forbidden)], [])
 
     def test_package_import_is_light_and_never_loads_tkinter(self):
         # A fresh interpreter: this test process has already imported every domain.
