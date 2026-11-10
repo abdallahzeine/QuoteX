@@ -11,11 +11,6 @@ from backend.payloads.quotes import (
 )
 from backend.services import customers, products, quotes
 
-# Temporary compatibility for the sales-order views until their extraction.
-from backend.services.quotes import _quote_qs
-
-_quote_detail_payload = quote_detail_payload
-
 
 class QuoteListCreateView(APIView):
     def get(self, request):
