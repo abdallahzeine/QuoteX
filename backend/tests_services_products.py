@@ -1,0 +1,58 @@
+from decimal import Decimal
+
+from django.test import TestCase
+
+from backend.models import Coustomer, Product, Quote, QuoteItem
+from backend.services import products
+from backend.services.errors import NotFound, RuleViolation, ValidationFailed
+
+
+PRICES = {"cost_price": "10.00", "selling_price": "15.00"}
+
+
+class ProductServiceTests(TestCase):
+    def test_catalogue_crud_and_selector_search(self):
+        item = products.create_product(
+            {"name": "Pump", "manfacturer": "Flow", "model_number": "AB-12", **PRICES}
+        )
+        self.assertEqual(products.get_product(item.id), item)
+        self.assertEqual(products.list_products(search="flow").items, (item,))
+        self.assertEqual(products.search_products(search="12", manufacturer="Flow"), (item,))
+        self.assertEqual(products.search_products(search="flow"), ())
+        self.assertEqual(products.search_products(manufacturer="Flo"), ())
+        self.assertEqual(products.list_manufacturers(), ["Flow"])
+        updated = products.update_product(item.id, {"name": "New pump", **PRICES})
+        self.assertEqual(updated.name, "New pump")
+        products.delete_product(item.id)
+        with self.assertRaises(NotFound):
+            products.get_product(item.id)
+
+    def test_bulk_create_validates_each_row_before_saving(self):
+        with self.assertRaises(ValidationFailed) as caught:
+            products.create_products(
+                [{"name": "Valid", **PRICES}, {"name": "Invalid", "cost_price": "0"}, "invalid"]
+            )
+        self.assertEqual([row["index"] for row in caught.exception.errors["errors"]], [1, 2])
+        self.assertFalse(Product.objects.exists())
+        created = products.create_products([{"name": "One", **PRICES}, {"name": "Two", **PRICES}])
+        self.assertEqual([product.name for product in created], ["One", "Two"])
+
+    def test_delete_blocks_products_on_quotes(self):
+        used = products.create_product({"name": "Used", **PRICES})
+        spare = products.create_product({"name": "Spare", **PRICES})
+        customer = Coustomer.objects.create(name="Client")
+        quote = Quote.objects.create(customer_profile=customer)
+        QuoteItem.objects.create(
+            quote=quote,
+            product=used,
+            quantity=1,
+            unit_price=Decimal("15.00"),
+            total_price=Decimal("15.00"),
+        )
+        with self.assertRaisesMessage(RuleViolation, "used on one or more quotes."):
+            products.delete_product(used.id)
+        result = products.delete_products([used.id, spare.id])
+        self.assertEqual((result.deleted, result.blocked), (1, 1))
+        self.assertEqual(products.get_product(used.id), used)
+        with self.assertRaises(NotFound):
+            products.get_product(spare.id)
