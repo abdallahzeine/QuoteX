@@ -1,8 +1,10 @@
 from decimal import Decimal
+from unittest.mock import patch
 
+from django.db import IntegrityError
 from django.test import TestCase
 
-from backend.models import Coustomer, DeliveryNote, Invoice, Product, SalesOrder, Tax
+from backend.models import Coustomer, DeliveryNote, DocumentCounter, Invoice, Product, Quote, SalesOrder, Tax
 from backend.services import quotes, sales_orders
 from backend.services.errors import NotFound, RuleViolation
 
@@ -40,6 +42,29 @@ class SalesOrderServiceTests(TestCase):
         with self.assertRaisesMessage(RuleViolation, "Quote already converted to a sales order.") as caught:
             sales_orders.create_sales_order_from_quote(quote.id)
         self.assertEqual(caught.exception.extra, {"sales_order": order.id})
+
+    def test_f11_conversion_collision_reports_winner_and_rolls_back_counter(self):
+        quote = self.create_quote()
+        winner = sales_orders.create_sales_order_from_quote(quote.id)
+        counter = DocumentCounter.objects.get(doc_type="SO")
+
+        # Hide the winner from the initial check, then hit the real database constraint.
+        with patch.object(Quote, "sales_order", None):
+            with self.assertRaises(RuleViolation) as error:
+                sales_orders.create_sales_order_from_quote(quote.id)
+        self.assertEqual(error.exception.extra, {"sales_order": winner.pk})
+        self.assertEqual(DocumentCounter.objects.get(pk=counter.pk).last_seq, counter.last_seq)
+        self.assertEqual(SalesOrder.objects.count(), 1)
+
+    def test_f11_unrelated_conversion_integrity_error_propagates(self):
+        quote = self.create_quote()
+        failure = IntegrityError("unrelated item constraint")
+        with patch.object(sales_orders, "_copy_quote_items", side_effect=failure):
+            with self.assertRaises(IntegrityError) as error:
+                sales_orders.create_sales_order_from_quote(quote.id)
+        self.assertIs(error.exception, failure)
+        self.assertFalse(SalesOrder.objects.exists())
+        self.assertFalse(DocumentCounter.objects.filter(doc_type="SO").exists())
 
     def test_get_sales_order_raises_for_missing_id(self):
         order = sales_orders.create_sales_order_from_quote(self.create_quote().id)

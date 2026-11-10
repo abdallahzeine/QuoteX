@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from backend.models import DeliveryNote, DocumentCounter, Invoice, InvoiceItem, Quote, SalesOrder
@@ -88,38 +88,53 @@ def _existing_source_invoice(source, source_link):
     )
 
 
+def _duplicate_invoice(invoice_id):
+    return RuleViolation(
+        "Source document already has an invoice.", extra={"invoice": invoice_id}
+    )
+
+
 def _create_invoice(source, delivery_note=None):
     source_link = {"quote": source} if isinstance(source, Quote) else {"sales_order": source}
-    # F11 handles the unique constraint when another write wins the race.
-    with transaction.atomic():
-        existing = _existing_source_invoice(source, source_link)
-        if existing is not None:
-            raise RuleViolation(
-                "Source document already has an invoice.", extra={"invoice": existing.id}
+    try:
+        with transaction.atomic():
+            existing = _existing_source_invoice(source, source_link)
+            if existing is not None:
+                raise _duplicate_invoice(existing.id)
+            invoice = Invoice.objects.create(
+                invoice_number=DocumentCounter.next_number("INV"),
+                delivery_note=delivery_note,
+                company_profile_id=source.company_profile_id,
+                customer_profile_id=source.customer_profile_id,
+                tax_profile_id=source.tax_profile_id,
+                tax_rate=source.tax_rate,
+                **source_link,
             )
-        invoice = Invoice.objects.create(
-            invoice_number=DocumentCounter.next_number("INV"),
-            delivery_note=delivery_note,
-            company_profile_id=source.company_profile_id,
-            customer_profile_id=source.customer_profile_id,
-            tax_profile_id=source.tax_profile_id,
-            tax_rate=source.tax_rate,
-            **source_link,
-        )
-        InvoiceItem.objects.bulk_create(
-            [
-                InvoiceItem(
-                    invoice=invoice,
-                    product_id=item.product_id,
-                    unit_price=item.unit_price,
-                    cost_price=item.cost_price,
-                    quantity=item.quantity,
-                    total_price=item.total_price,
-                )
-                for item in source.items.all()
-            ]
-        )
+            _copy_invoice_items(source, invoice)
+    except IntegrityError as exc:
+        if str(exc) != f"UNIQUE constraint failed: {Invoice._meta.db_table}.sales_order_id":
+            raise
+        winner_id = Invoice.objects.filter(**source_link).values_list("id", flat=True).first()
+        if winner_id is None:
+            raise
+        raise _duplicate_invoice(winner_id) from exc
     return get_invoice(invoice.id)
+
+
+def _copy_invoice_items(source, invoice):
+    InvoiceItem.objects.bulk_create(
+        [
+            InvoiceItem(
+                invoice=invoice,
+                product_id=item.product_id,
+                unit_price=item.unit_price,
+                cost_price=item.cost_price,
+                quantity=item.quantity,
+                total_price=item.total_price,
+            )
+            for item in source.items.all()
+        ]
+    )
 
 
 def _payment_value(value, name, current, max_length):

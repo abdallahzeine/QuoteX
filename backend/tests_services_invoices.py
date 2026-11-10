@@ -1,6 +1,9 @@
 from decimal import Decimal
+from unittest.mock import patch
 
-from backend.models import DeliveryNote, Invoice, InvoiceItem, SalesOrder
+from django.db import IntegrityError
+
+from backend.models import DeliveryNote, DocumentCounter, Invoice, InvoiceItem, SalesOrder
 from backend.services import delivery_notes, invoices
 from backend.services.errors import NotFound, RuleViolation
 from backend.tests_services_delivery_notes import DocumentServiceTestCase
@@ -79,6 +82,27 @@ class InvoiceServiceTests(DocumentServiceTestCase):
                     create(source_id)
                 self.assertEqual(error.exception.extra, {"invoice": existing.pk})
         self.assertEqual(Invoice.objects.count(), 1)
+
+    def test_f11_invoice_collision_reports_winner_and_rolls_back_counter(self):
+        winner = invoices.create_invoice_from_sales_order(self.order.pk)
+        counter = DocumentCounter.objects.get(doc_type="INV")
+
+        # Hide the winner from the initial check, then hit the real database constraint.
+        with patch.object(invoices, "_existing_source_invoice", return_value=None):
+            with self.assertRaises(RuleViolation) as error:
+                invoices.create_invoice_from_sales_order(self.order.pk)
+        self.assertEqual(error.exception.extra, {"invoice": winner.pk})
+        self.assertEqual(DocumentCounter.objects.get(pk=counter.pk).last_seq, counter.last_seq)
+        self.assertEqual(Invoice.objects.count(), 1)
+
+    def test_f11_unrelated_invoice_integrity_error_propagates(self):
+        failure = IntegrityError("unrelated invoice item constraint")
+        with patch.object(invoices, "_copy_invoice_items", side_effect=failure):
+            with self.assertRaises(IntegrityError) as error:
+                invoices.create_invoice_from_sales_order(self.order.pk)
+        self.assertIs(error.exception, failure)
+        self.assertFalse(Invoice.objects.exists())
+        self.assertFalse(DocumentCounter.objects.filter(doc_type="INV").exists())
 
     def test_get_and_list_invoices(self):
         invoice = invoices.create_invoice_from_quote(self.quote.pk)

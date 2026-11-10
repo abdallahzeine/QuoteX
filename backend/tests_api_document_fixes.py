@@ -1,7 +1,10 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from backend.models import Quote
 from backend.services import invoices
 from backend.tests_services_delivery_notes import DocumentServiceTestCase
 
@@ -23,6 +26,28 @@ class DocumentFixContractTests(DocumentServiceTestCase):
         self.assertEqual(response.json(), {
             "detail": "Source document already has an invoice.",
             "invoice": existing.pk,
+        })
+
+    def test_f11_conversion_races_keep_the_duplicate_error_shapes(self):
+        with patch.object(Quote, "sales_order", None):
+            response = self.client.post(
+                reverse("api_quote_convert_to_sales_order", args=[self.quote.pk])
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {
+            "detail": "Quote already converted to a sales order.",
+            "sales_order": self.order.pk,
+        })
+
+        winner = invoices.create_invoice_from_sales_order(self.order.pk)
+        with patch.object(invoices, "_existing_source_invoice", return_value=None):
+            response = self.client.post(
+                reverse("api_sales_order_create_invoice", args=[self.order.pk])
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {
+            "detail": "Source document already has an invoice.",
+            "invoice": winner.pk,
         })
 
     def test_f8_missing_document_transitions_return_not_found(self):

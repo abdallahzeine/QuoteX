@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from backend.models import DocumentCounter, Quote, SalesOrder, SalesOrderItem
 
@@ -72,25 +72,37 @@ def _copy_quote_items(quote, order):
     ])
 
 
+def _duplicate_order(order_id):
+    return RuleViolation(
+        "Quote already converted to a sales order.", extra={"sales_order": order_id}
+    )
+
+
 def create_sales_order_from_quote(quote_id):
-    quote = get_or_not_found(Quote.objects.prefetch_related("items"), id=quote_id)
-    with transaction.atomic():
-        existing = getattr(quote, "sales_order", None)
-        if existing is not None:
-            raise RuleViolation(
-                "Quote already converted to a sales order.",
-                extra={"sales_order": existing.id},
+    try:
+        with transaction.atomic():
+            quote = get_or_not_found(Quote.objects.prefetch_related("items"), id=quote_id)
+            existing = getattr(quote, "sales_order", None)
+            if existing is not None:
+                raise _duplicate_order(existing.id)
+            order = SalesOrder.objects.create(
+                order_number=DocumentCounter.next_number("SO"),
+                quote=quote,
+                company_profile_id=quote.company_profile_id,
+                customer_profile_id=quote.customer_profile_id,
+                tax_profile_id=quote.tax_profile_id,
+                tax_rate=quote.tax_rate,
             )
-        # F11: A race on the unique quote constraint still propagates.
-        order = SalesOrder.objects.create(
-            order_number=DocumentCounter.next_number("SO"),
-            quote=quote,
-            company_profile=quote.company_profile,
-            customer_profile=quote.customer_profile,
-            tax_profile=quote.tax_profile,
-            tax_rate=quote.tax_rate,
+            _copy_quote_items(quote, order)
+    except IntegrityError as exc:
+        if str(exc) != f"UNIQUE constraint failed: {SalesOrder._meta.db_table}.quote_id":
+            raise
+        winner_id = (
+            SalesOrder.objects.filter(quote_id=quote_id).values_list("id", flat=True).first()
         )
-        _copy_quote_items(quote, order)
+        if winner_id is None:
+            raise
+        raise _duplicate_order(winner_id) from exc
     return get_sales_order(order.id)
 
 
