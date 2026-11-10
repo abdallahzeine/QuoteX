@@ -1,0 +1,88 @@
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from typing import Generic, TypeVar
+
+from django.core.paginator import Paginator
+
+from .errors import NotFound, RuleViolation, ValidationFailed
+
+
+T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class Page(Generic[T]):
+    items: tuple[T, ...]
+    count: int
+    page: int
+    num_pages: int
+    page_size: int
+    has_next: bool
+    has_previous: bool
+    start_index: int
+    end_index: int
+
+
+def paginate(queryset, page, page_size):
+    paginator = Paginator(queryset, page_size)
+    result = paginator.get_page(page)
+    return Page(
+        items=tuple(result),
+        count=paginator.count,
+        page=result.number,
+        num_pages=paginator.num_pages,
+        page_size=page_size,
+        has_next=result.has_next(),
+        has_previous=result.has_previous(),
+        start_index=result.start_index(),
+        end_index=result.end_index(),
+    )
+
+
+def require_mapping(data):
+    if not isinstance(data, Mapping):
+        raise RuleViolation("Request body must be a JSON object.")
+    return data
+
+
+def get_or_not_found(queryset_or_model, **lookup):
+    source = getattr(queryset_or_model, "_default_manager", queryset_or_model)
+    try:
+        return source.get(**lookup)
+    except source.model.DoesNotExist:
+        raise NotFound(source.model.__name__) from None
+
+
+def form_errors(form):
+    return {field: [str(error) for error in errors] for field, errors in form.errors.items()}
+
+
+def to_money(value, field):
+    try:
+        amount = Decimal(str(value))
+        if amount.is_finite():
+            return amount.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        pass
+    raise ValidationFailed({field: ["Enter a finite monetary amount."]})
+
+
+def to_positive_int(value, field):
+    if isinstance(value, str) and re.fullmatch(r"[+-]?\d+", value.strip()):
+        try:
+            value = int(value)
+        except ValueError:
+            pass
+    if type(value) is int and value > 0:
+        return value
+    raise ValidationFailed({field: ["Enter a positive integer."]})
+
+
+def parse_date(value):
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None

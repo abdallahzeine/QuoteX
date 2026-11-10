@@ -1,0 +1,109 @@
+from datetime import date
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
+from django.http import Http404, QueryDict
+from django.test import SimpleTestCase, TestCase
+from rest_framework.exceptions import NotAuthenticated
+
+from backend.api_errors import exception_handler
+from backend.models import Tax
+from backend.payloads.common import page_envelope
+from backend.services._common import (
+    form_errors,
+    get_or_not_found,
+    paginate,
+    parse_date,
+    require_mapping,
+    to_money,
+    to_positive_int,
+)
+from backend.services.errors import Conflict, NotFound, RuleViolation, ValidationFailed
+
+
+class ServiceHelperTests(SimpleTestCase):
+    def test_page_preserves_paginator_defaults(self):
+        page = paginate([1, 2, 3], "invalid", 2)
+        self.assertEqual(page.items, (1, 2))
+        self.assertEqual(page_envelope(page, str), {
+            "count": 3, "page": 1, "num_pages": 2, "page_size": 2,
+            "has_next": True, "has_previous": False, "start_index": 1,
+            "end_index": 2, "results": ["1", "2"],
+        })
+        last = paginate([1, 2, 3], 99, 2)
+        self.assertEqual((last.page, last.items, last.end_index), (2, (3,), 3))
+        empty = paginate([], 1, 2)
+        self.assertEqual((empty.start_index, empty.end_index, empty.items), (0, 0, ()))
+
+    def test_mapping_accepts_plain_and_multipart_data(self):
+        for value in ({"name": "Tax"}, QueryDict("name=Tax")):
+            self.assertIs(require_mapping(value), value)
+        for value in ([], None, "name=Tax"):
+            with self.assertRaisesMessage(RuleViolation, "Request body must be a JSON object."):
+                require_mapping(value)
+
+    def test_form_errors_are_field_lists(self):
+        from django import forms
+
+        class NameForm(forms.Form):
+            name = forms.CharField()
+
+            def clean(self):
+                raise ValidationError("Invalid combination.")
+
+        self.assertEqual(form_errors(NameForm({})), {
+            "name": ["This field is required."], "__all__": ["Invalid combination."],
+        })
+
+    def test_money_rejects_non_finite_and_unrepresentable_values(self):
+        self.assertEqual(to_money("19.235", "price"), Decimal("19.24"))
+        for value in ("NaN", "Infinity", "-Infinity", "1e100", [], None):
+            with self.subTest(value=value), self.assertRaises(ValidationFailed) as caught:
+                to_money(value, "price")
+            self.assertIn("price", caught.exception.errors)
+
+    def test_quantity_rejects_non_integer_inputs(self):
+        self.assertEqual(to_positive_int(" 02 ", "quantity"), 2)
+        self.assertEqual(to_positive_int(2, "quantity"), 2)
+        for value in (True, 1.0, 1.9, "1.0", "1_000", 0, -1, None):
+            with self.subTest(value=value), self.assertRaises(ValidationFailed):
+                to_positive_int(value, "quantity")
+
+    def test_optional_dates(self):
+        self.assertEqual(parse_date("2026-01-02"), date(2026, 1, 2))
+        self.assertIsNone(parse_date("2026-02-30"))
+        self.assertIsNone(parse_date(None))
+
+
+class ObjectLookupTests(TestCase):
+    def test_model_and_queryset_lookup(self):
+        tax = Tax.objects.create(name="VAT", rate=Decimal("0.15"))
+        self.assertEqual(get_or_not_found(Tax, pk=tax.pk), tax)
+        self.assertEqual(get_or_not_found(Tax.objects.filter(name="VAT"), pk=tax.pk), tax)
+        with self.assertRaises(NotFound) as caught:
+            get_or_not_found(Tax.objects.none(), pk=tax.pk)
+        self.assertEqual(caught.exception.model_name, "Tax")
+
+
+class ExceptionMappingTests(SimpleTestCase):
+    def test_service_error_shapes(self):
+        cases = (
+            (ValidationFailed({"name": ["Required."]}), 400, {"name": ["Required."]}),
+            (ValidationFailed(["Invalid."], message="Invalid configuration."),
+             400, {"detail": "Invalid configuration.", "errors": ["Invalid."]}),
+            (NotFound("Tax"), 404, {"detail": "No Tax matches the given query."}),
+            (RuleViolation("Duplicate.", extra={"invoice": 5}),
+             400, {"detail": "Duplicate.", "invoice": 5}),
+            (Conflict("Linked.", code="restricted", extra={"stats": {"quotes": 1}}),
+             409, {"detail": "Linked.", "code": "restricted", "stats": {"quotes": 1}}),
+        )
+        for exc, status, body in cases:
+            with self.subTest(exc=exc):
+                response = exception_handler(exc, {})
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.data, body)
+
+    def test_other_exceptions_use_drf_default(self):
+        self.assertEqual(exception_handler(NotAuthenticated(), {}).status_code, 401)
+        self.assertEqual(exception_handler(Http404("Missing."), {}).status_code, 404)
+        self.assertIsNone(exception_handler(RuntimeError("Unexpected."), {}))
