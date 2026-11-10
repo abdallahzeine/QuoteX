@@ -3,8 +3,10 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
+from django.db import connection, transaction
 from django.http import Http404, QueryDict
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework.exceptions import NotAuthenticated
 
 from backend.api_errors import exception_handler
@@ -112,6 +114,16 @@ class ObjectLookupTests(TestCase):
         for ordering in (None, 5, ["name"]):
             with self.subTest(ordering=ordering):
                 self.assertEqual(customers.list_customers(ordering=ordering).items, (customer,))
+
+
+class DatabaseSettingsTests(TransactionTestCase):
+    def test_sqlite_write_transactions_begin_immediately(self):
+        with CaptureQueriesContext(connection) as queries, transaction.atomic():
+            Tax.objects.create(name="VAT", rate=Decimal("0.15"))
+        self.assertEqual(queries.captured_queries[0]["sql"], "BEGIN IMMEDIATE")
+        with connection.cursor() as cursor:
+            cursor.execute("PRAGMA busy_timeout")
+            self.assertEqual(cursor.fetchone()[0], 20_000)
 
 
 class ExceptionMappingTests(SimpleTestCase):

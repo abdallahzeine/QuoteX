@@ -154,6 +154,13 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
+        # Request threads and the agent's background thread write concurrently. IMMEDIATE
+        # takes the write lock when a transaction starts, so check-then-insert rules (such
+        # as the duplicate-invoice check) cannot interleave; the timeout lets a writer wait.
+        'OPTIONS': {
+            'timeout': 20,
+            'transaction_mode': 'IMMEDIATE',
+        },
     }
 }
 
