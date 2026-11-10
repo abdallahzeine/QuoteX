@@ -268,16 +268,22 @@ class ApiContractTests(TestCase):
     def test_error_shapes(self):
         quotes = reverse("api_quote_list")
         template = reverse("api_print_template")
+        # The last column is the expected value of the first key in the shape.
         cases = (
-            ("post", reverse("api_customer_list"), {}, 400, "name"),
-            ("delete", reverse("api_tax_detail", args=[self.tax.pk]), {}, 400, "detail"),
-            ("post", quotes, {"customer": self.customer.pk, "items": []}, 400, "items"),
-            ("post", quotes, {}, 400, "customer"),
-            ("put", template, {"document_type": "quote", "config": {}}, 400, "detail errors"),
-            ("get", template, {}, 400, "detail"),
-            ("get", reverse("api_company_detail", args=[9999]), {}, 404, "detail"),
+            ("post", reverse("api_customer_list"), {}, 400, "name",
+             ["This field is required."]),
+            ("delete", reverse("api_tax_detail", args=[self.tax.pk]), {}, 400, "detail",
+             'Cannot delete tax profile "VAT" because it is used on quotes.'),
+            ("post", quotes, {"customer": self.customer.pk, "items": []}, 400, "items",
+             ["Please add at least one complete item to the quote."]),
+            ("post", quotes, {}, 400, "customer", ["Please select a customer."]),
+            ("put", template, {"document_type": "quote", "config": {}}, 400, "detail errors",
+             "Invalid print template configuration."),
+            ("get", template, {}, 400, "detail", "document_type query parameter is required."),
+            ("get", reverse("api_company_detail", args=[9999]), {}, 404, "detail",
+             "No Company matches the given query."),
         )
-        for method, url, data, status, fields in cases:
+        for method, url, data, status, fields, detail in cases:
             with self.subTest(method=method, url=url, fields=fields):
                 if method == "get":
                     response = self.client.get(url)
@@ -285,7 +291,7 @@ class ApiContractTests(TestCase):
                     response = getattr(self.client, method)(url, data, format="json")
                 self.assertEqual(response.status_code, status, response.content)
                 self.keys(response.json(), fields)
-        self.assertEqual(response.json()["detail"], "No Company matches the given query.")
+                self.assertEqual(response.json()[fields.split()[0]], detail)
         anonymous = APIClient(enforce_csrf_checks=True)
         self.assertEqual(anonymous.get(quotes).json(), {"detail": "Authentication credentials were not provided."})
         csrf = anonymous.post(reverse("api_login"), {}, format="json")
