@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from backend.payloads.common import page_envelope
 from backend.payloads.invoices import invoice_detail_payload, invoice_list_payload
 from backend.services import invoices
-from backend.services._common import require_mapping
+from backend.views._request import request_object
 
 
 class InvoiceListView(APIView):
@@ -26,7 +26,7 @@ class InvoiceDetailView(APIView):
 
 class SalesOrderCreateInvoiceView(APIView):
     def post(self, request, order_id):
-        body = require_mapping(request.data)
+        body = request_object(request)
         invoice = invoices.create_invoice_from_sales_order(
             order_id, delivery_note_id=body.get("delivery_note")
         )
@@ -53,7 +53,7 @@ class InvoiceRevertView(APIView):
 
 class InvoiceMarkPaidView(APIView):
     def post(self, request, invoice_id):
-        body = require_mapping(request.data)
+        body = request_object(request)
         payment_fields = {
             name: body[name] for name in ("payment_method", "payment_reference") if name in body
         }

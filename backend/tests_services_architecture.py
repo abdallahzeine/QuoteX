@@ -110,6 +110,19 @@ class ServiceLayerTests(SimpleTestCase):
             with self.subTest(service=source.name):
                 self.assertFalse([name for name in imports if _is_from(name, forbidden)])
 
+    def test_adapters_use_only_public_service_modules(self):
+        sources = [BACKEND / "views" / f"api_{adapter}_views.py" for adapter in ADAPTERS]
+        sources.append(BACKEND / "views" / "_request.py")
+        for source in sources:
+            tree = ast.parse(source.read_text(encoding="utf-8"))
+            private = [
+                name for name in _imports(tree, "backend.views")
+                if _is_from(name, ("backend.services",))
+                and any(part.startswith("_") for part in name.split(".")[2:])
+            ]
+            with self.subTest(view=source.name):
+                self.assertEqual(private, [])
+
     def test_adapters_do_not_import_models_or_write_to_the_orm(self):
         forbidden = ("backend.models", "backend.forms", "backend.froms", "django.db")
         for adapter in ADAPTERS:

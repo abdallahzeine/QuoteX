@@ -1,5 +1,8 @@
 """Expected business failures without a dependency on the calling adapter."""
 
+# Raised as a RuleViolation when a write receives something other than a mapping.
+NOT_A_JSON_OBJECT = "Request body must be a JSON object."
+
 
 class ServiceError(Exception):
     def __init__(self, message, *, extra=None):

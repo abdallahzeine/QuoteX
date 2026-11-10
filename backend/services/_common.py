@@ -7,7 +7,7 @@ from typing import Generic, TypeVar
 
 from django.core.paginator import Paginator
 
-from .errors import NotFound, RuleViolation, ValidationFailed
+from .errors import NOT_A_JSON_OBJECT, NotFound, RuleViolation, ValidationFailed
 
 
 T = TypeVar("T")
@@ -44,7 +44,7 @@ def paginate(queryset, page, page_size):
 
 def require_mapping(data):
     if not isinstance(data, Mapping):
-        raise RuleViolation("Request body must be a JSON object.")
+        raise RuleViolation(NOT_A_JSON_OBJECT)
     return data
 
 

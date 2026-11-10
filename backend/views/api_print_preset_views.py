@@ -5,15 +5,11 @@ from rest_framework.views import APIView
 
 from ..payloads.print_templates import print_template_payload
 from ..services import print_templates
-from ..services._common import require_mapping
-from ..services.errors import RuleViolation
+from ._request import request_object, required_query_param
 
 
 def _query_document_type(request):
-    value = request.query_params.get("document_type")
-    if not value:
-        raise RuleViolation("document_type query parameter is required.")
-    return value
+    return required_query_param(request, "document_type")
 
 
 class PrintTemplateView(APIView):
@@ -22,7 +18,7 @@ class PrintTemplateView(APIView):
         return Response(print_template_payload(template))
 
     def put(self, request):
-        body = require_mapping(request.data)
+        body = request_object(request)
         template = print_templates.save_print_template(
             request.user, body.get("document_type"), body.get("config")
         )
