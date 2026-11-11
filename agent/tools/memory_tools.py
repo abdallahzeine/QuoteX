@@ -2,7 +2,8 @@
 Contract stub.
 
 Writes change only the acting user's own items, or ``workspace`` items when the user is
-staff. They follow ``AgentSettings.memory_write_mode`` instead of the mode table (see
+staff. They follow ``AgentSettings.memory_write_mode`` instead of the mode table, except
+that in a tainted run (web or MCP content read) every write asks, whatever the mode (see
 ``runtime.permissions.decide``); with ``off`` the registry does not offer them, and with
 ``use_memory`` off on the conversation no memory tool is offered. Saved and updated items
 get ``source="agent"`` and ``source_conversation`` from the context. A title or content
