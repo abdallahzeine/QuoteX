@@ -2,8 +2,10 @@
 
 import json
 from datetime import timedelta
+from decimal import Decimal
 
 from django.utils import timezone
+from jsonschema import ValidationError
 
 from backend.payloads.quotes import quote_detail_payload, quote_list_payload
 from backend.services import companies, customers, delivery_notes, invoices, products, quotes
@@ -149,30 +151,70 @@ class QuoteCreateTests(DocumentTestCase):
 
 
 class QuoteUpdateTests(DocumentTestCase):
-    def test_replaces_customer_tax_and_all_items(self):
+    def test_replaces_customer_and_all_items_and_keeps_company_and_tax(self):
         quote = self.create_quote()
         other = customers.create_customer({"name": "Zed"})
         spare = products.create_product({"name": "Spare", **PRICES})
-        args = {"quote_id": quote.id, "customer_id": other.id, "items": [
-            {"product_id": spare.id, "quantity": 3, "unit_price": "10.00"},
-            {"product_id": self.product.id, "quantity": 1, "unit_price": "12.50"}]}
+        self.tax.rate = Decimal("0.20")
+        self.tax.save()
+        args = {"quote_id": quote.id, "customer_id": other.id, "company_id": self.company.id,
+                "tax_id": self.tax.id, "items": [
+                    {"product_id": spare.id, "quantity": 3, "unit_price": "10.00",
+                     "cost_price": "7.00"},
+                    {"product_id": self.product.id, "quantity": 1, "unit_price": "12.50",
+                     "cost_price": "8.50"}]}
         result = self.call("quote_update", args)
         saved = quotes.get_quote(quote.id)
         self.assert_record(result, quote_detail_payload(saved), "quote", label(quote.id),
                            summary=("Updated", label(quote.id)))
         self.assertEqual(saved.customer_profile_id, other.id)
-        self.assertIsNone(saved.company_profile_id)  # not sent, so not kept
-        self.assertIsNone(saved.tax_profile_id)
-        self.assertEqual(sorted((i.product_id, i.quantity) for i in saved.items.all()),
-                         sorted([(spare.id, 3), (self.product.id, 1)]))
-        self.assertEqual(result.content["total"], "42.50")
+        self.assertEqual(saved.company_profile_id, self.company.id)
+        self.assertEqual(saved.tax_profile_id, self.tax.id)
+        self.assertEqual(saved.tax_rate, Decimal("0.20"))  # re-copied from the profile
+        self.assertEqual(sorted((i.product_id, i.quantity, i.cost_price)
+                                for i in saved.items.all()),
+                         sorted([(spare.id, 3, Decimal("7.00")),
+                                 (self.product.id, 1, Decimal("8.50"))]))
+        self.assertEqual(result.content["total"], "51.00")  # 42.50 plus 20% tax
         self.assert_uses({"quote_update": ("quotes.update_quote",)})
+
+    def test_null_company_and_tax_clear_them(self):
+        quote = self.create_quote()
+        args = {**self.quote_args(), "quote_id": quote.id, "company_id": None, "tax_id": None}
+        self.assertFalse(self.call("quote_update", args).is_error)
+        saved = quotes.get_quote(quote.id)
+        self.assertIsNone(saved.company_profile_id)
+        self.assertIsNone(saved.tax_profile_id)
+        self.assertEqual(saved.tax_rate, Decimal("0.00"))
+
+    def test_company_tax_and_item_costs_must_be_stated(self):
+        # Leaving them out would silently clear the company and tax, or reset costs.
+        quote = self.create_quote()
+        full = {**self.quote_args(), "quote_id": quote.id}
+        for missing in ("company_id", "tax_id"):
+            with self.subTest(missing=missing):
+                args = {key: value for key, value in full.items() if key != missing}
+                with self.assertRaises(ValidationError):
+                    self.call("quote_update", args)
+        item = {"product_id": self.product.id, "quantity": 2, "unit_price": "12.50"}
+        with self.assertRaises(ValidationError):
+            self.call("quote_update", {**full, "items": [item]})
+        saved = quotes.get_quote(quote.id)
+        self.assertEqual((saved.company_profile_id, saved.tax_profile_id),
+                         (self.company.id, self.tax.id))
+
+    def test_create_still_allows_leaving_out_company_tax_and_cost(self):
+        args = {"customer_id": self.customer.id, "items": [
+            {"product_id": self.product.id, "quantity": 1, "unit_price": "12.50"}]}
+        result = self.call("quote_create", args)
+        self.assertFalse(result.is_error, result.content)
 
     def test_converted_quote_is_locked_and_unchanged(self):
         quote = self.create_quote()
         self.create_order(quote)
         args = {**self.quote_args(), "quote_id": quote.id}
-        args["items"] = [{"product_id": self.product.id, "quantity": 9, "unit_price": "1.00"}]
+        args["items"] = [{"product_id": self.product.id, "quantity": 9, "unit_price": "1.00",
+                          "cost_price": "0.50"}]
         self.assert_error(self.call("quote_update", args), LOCKED)
         self.assertEqual(quotes.get_quote(quote.id).items.get().quantity, 2)
 

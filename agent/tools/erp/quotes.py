@@ -29,11 +29,25 @@ ITEM = {
     "required": ["product_id", "quantity", "unit_price"],
     "additionalProperties": False,
 }
+# On update the cost is stated too: left out, an item would silently go back to the
+# product's current cost.
+UPDATE_ITEM = {**ITEM, "required": ["product_id", "quantity", "unit_price", "cost_price"]}
 CONTENT = {
     "customer_id": id_arg("customer"),
     "company_id": id_arg("company profile that issues the quote (optional)"),
     "tax_id": id_arg("tax profile (optional; its rate is copied onto the quote)"),
     "items": {"type": "array", "minItems": 1, "items": ITEM},
+}
+# Update replaces the whole quote, so company and tax are always stated; null means none.
+UPDATE_CONTENT = {
+    "customer_id": id_arg("customer"),
+    "company_id": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}],
+                   "description": "The id of the company profile that issues the quote, or "
+                                  "null for none. Send the quote's current company to keep it."},
+    "tax_id": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}],
+               "description": "The id of the tax profile, or null for none (tax rate 0). "
+                              "Send the quote's current tax profile to keep it."},
+    "items": {"type": "array", "minItems": 1, "items": UPDATE_ITEM},
 }
 
 
@@ -107,11 +121,16 @@ TOOLS = (
     ),
     erp_tool(
         "quote_update",
-        "Replace a quote's customer, company, tax profile and items. Send the complete "
-        "quote: items not sent are removed. Refused once the quote has been converted.",
+        "Replace everything on a quote: customer, company, tax profile and items. Call "
+        "quote_get first and send back every value you are not changing. Send every line "
+        "with product_id, quantity, unit_price and cost_price; lines you leave out are "
+        "deleted. company_id and tax_id are required; null means none. The tax rate is "
+        "re-copied from the tax profile's current rate, so it can differ from the old rate "
+        "if the profile changed. Refused once the quote has been converted.",
         risk=Risk.WRITE, uses=("quotes.update_quote",), handler=_update,
-        properties={"quote_id": QUOTE_ID, **CONTENT},
-        required=("quote_id", "customer_id", "items"), renames=RENAMES,
+        properties={"quote_id": QUOTE_ID, **UPDATE_CONTENT},
+        required=("quote_id", "customer_id", "company_id", "tax_id", "items"),
+        renames=RENAMES,
     ),
     erp_tool(
         "quote_set_status",

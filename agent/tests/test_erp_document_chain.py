@@ -112,8 +112,10 @@ class ForwardChainTests(ChainTestCase):
 
     def test_converted_documents_lock_their_sources(self):
         ids = self.build_chain()
-        args = {"quote_id": ids["quote"], "customer_id": ids["customer"], "items": [
-            {"product_id": ids["product"], "quantity": 1, "unit_price": "1.00"}]}
+        args = {"quote_id": ids["quote"], "customer_id": ids["customer"],
+                "company_id": ids["company"], "tax_id": ids["tax"], "items": [
+                    {"product_id": ids["product"], "quantity": 1, "unit_price": "1.00",
+                     "cost_price": "0.50"}]}
         self.assertEqual(self.call("quote_update", args).content["error"], LOCKED)
         self.assertTrue(self.call("quote_delete", {"quote_id": ids["quote"]}).is_error)
         self.assertEqual(self.call("sales_order_create", {"quote_id": ids["quote"]})
@@ -153,9 +155,11 @@ class RevertChainTests(ChainTestCase):
         self.assertTrue(self.call("sales_order_get", {"sales_order_id": ids["order"]}).is_error)
 
         edited = self.ok("quote_update", {
-            "quote_id": ids["quote"], "customer_id": ids["customer"], "items": [
-                {"product_id": ids["product"], "quantity": 5, "unit_price": "12.50"}]})
-        self.assertEqual(edited.content["total"], "62.50")
+            "quote_id": ids["quote"], "customer_id": ids["customer"],
+            "company_id": ids["company"], "tax_id": ids["tax"], "items": [
+                {"product_id": ids["product"], "quantity": 5, "unit_price": "12.50",
+                 "cost_price": "8.50"}]})
+        self.assertEqual(edited.content["total"], "71.88")  # 62.50 plus the kept 15% tax
         self.ok("quote_delete", {"quote_id": ids["quote"]})
         self.assertEqual(quotes.list_quotes().count, 0)
         self.assertEqual(invoices.list_invoices().count, 0)

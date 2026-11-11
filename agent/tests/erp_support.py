@@ -113,7 +113,8 @@ class DocumentTestCase(ErpTestCase):
     def quote_args(self, **fields):
         return {"customer_id": self.customer.id, "company_id": self.company.id,
                 "tax_id": self.tax.id,
-                "items": [{"product_id": self.product.id, "unit_price": "12.50", "quantity": 2}],
+                "items": [{"product_id": self.product.id, "unit_price": "12.50", "cost_price": "8.50",
+                   "quantity": 2}],
                 **fields}
 
     def create_quote(self, **fields):
