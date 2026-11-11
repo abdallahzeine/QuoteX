@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import AgentChatPage from './pages/AgentChatPage'
 import AgentSettingsPage from './pages/AgentSettingsPage'
 import ToolCallCard from './components/ToolCallCard'
-import { body, call, chatHandlers, connection, conversation, providers, renderPage,
+import { body, call, chatHandlers, connection, conversation, httpError, providers, renderPage,
   run, server, settings, wire } from './testSupport'
 
 let transport: ReturnType<typeof wire> | undefined
@@ -84,4 +84,17 @@ it('reads saved MCP hints from the serializer env_hint and headers_hint fields',
   await user.click(await screen.findByRole('button', { name: /edit.*warehouse/i }))
   expect(screen.getByText(/Saved environment:.*TOKEN:.*abcd/)).toBeVisible()
   expect(screen.getByText(/Saved headers:.*Authorization:.*abcd/)).toBeVisible()
+})
+it('clears a provider discovery failure after a successful Retry', async () => {
+  let attempts = 0
+  transport = wire({ ...settingsHandlers(), 'GET /api/agent/providers/': config => {
+    if (++attempts === 1) throw httpError(config, { detail: 'Temporary discovery failure' })
+    return { ...providers, can_manage: true }
+  } })
+  renderPage(<AgentSettingsPage />)
+  expect(await screen.findByText(/Temporary discovery failure/)).toBeVisible()
+  await userEvent.setup().click(screen.getByRole('button', { name: /^retry$/i }))
+  expect(await screen.findByRole('button', { name: /edit.*local model/i })).toBeVisible()
+  expect(screen.queryByText(/Temporary discovery failure/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /^retry$/i })).toBeNull()
 })

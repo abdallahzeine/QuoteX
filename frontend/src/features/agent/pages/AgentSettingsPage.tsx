@@ -19,7 +19,10 @@ export default function AgentSettingsPage() {
   useEffect(() => {
     let stale = false;
     agentApi.getProviders().then(p => {
-      if (!stale) setProviders(p);
+      if (!stale) {
+        setProviders(p);
+        setError("");
+      }
     }).catch(e => {
       if (!stale) setError(parseApiError(e).message);
     });
