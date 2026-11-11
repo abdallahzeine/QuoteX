@@ -32,6 +32,10 @@ class MemoryCase(TestCase):
         self.other = make_user()
         self.staff = make_user(staff=True)
         self.conversation = make_conversation(self.user)
+        self.conversations = {self.user.pk: self.conversation}
 
     def call(self, name, args, user=None):
-        return call_tool(name, args, user=user or self.user, conversation=self.conversation)
+        actor = user or self.user
+        if actor.pk not in self.conversations:
+            self.conversations[actor.pk] = make_conversation(actor)
+        return call_tool(name, args, user=actor, conversation=self.conversations[actor.pk])
