@@ -1,4 +1,4 @@
-"""Skill import and export (SPEC 10.3). Contract stub.
+"""Skill import and export (SPEC 10.3).
 
 Import accepts one ``SKILL.md`` or a ``.zip`` of one skill folder (``<folder>/SKILL.md``
 plus text files, or the same files at the zip root). Limits (``agent_conf.SKILLS``): up to
@@ -25,24 +25,84 @@ class SkillBundle:
 
 
 def read_upload(filename: str, data: bytes) -> SkillBundle:
-    """Parse an uploaded ``SKILL.md`` (by name, case-insensitive) or ``.zip`` into a
-    validated bundle. Raises SkillImportError (wrapping SkillFormatError)."""
-    raise NotImplementedError
+    from .parser import parse_skill_md, SkillFormatError
+    from agent.conf import agent_conf
+    from ._zip import read_entries
+    try:
+        if filename.lower() == 'skill.md':
+            if len(data) > agent_conf.SKILLS['max_file_bytes']:
+                raise SkillImportError("SKILL.md exceeds file byte limit")
+            bundle = SkillBundle(parse_skill_md(data.decode('utf-8')))
+        elif filename.lower().endswith('.zip'):
+            entries = read_entries(data)
+            text = entries.pop('SKILL.md')
+            bundle = SkillBundle(parse_skill_md(text), entries)
+        else:
+            raise SkillImportError("Upload must be SKILL.md or a ZIP")
+        validate_bundle(bundle)
+        return bundle
+    except (SkillFormatError, UnicodeError) as error:
+        raise SkillImportError(str(error)) from error
 
 
 def validate_bundle(bundle: SkillBundle) -> None:
-    """Apply the file count, size, text and path rules above. Raises SkillImportError."""
-    raise NotImplementedError
+    from agent.conf import agent_conf
+    from .parser import render_skill_md, SkillFormatError
+    from ._paths import reference_path
+    limits = agent_conf.SKILLS
+    try:
+        rendered = render_skill_md(bundle.skill)
+        if len(bundle.files) > limits['max_files']:
+            raise ValueError("Too many reference files")
+        total = 0
+        for path, content in [('SKILL.md', rendered), *bundle.files.items()]:
+            if path != 'SKILL.md' or path in bundle.files:
+                reference_path(path)
+            if not isinstance(content, str) or '\x00' in content:
+                raise ValueError(f"{path}: expected UTF-8 text without NUL")
+            size = len(content.encode('utf-8'))
+            if size > limits['max_file_bytes']:
+                raise ValueError(f"{path}: file byte limit exceeded")
+            total += size
+        if total > limits['max_total_bytes']:
+            raise ValueError("Total uncompressed byte limit exceeded")
+    except (ValueError, UnicodeError, SkillFormatError) as error:
+        raise SkillImportError(str(error)) from error
 
 
 def save_bundle(bundle: SkillBundle, *, user, replace: bool = False) -> Skill:
-    """Store the bundle as a Skill with SkillFile rows in one transaction. An existing
-    stored skill of the same name is replaced only with ``replace``; otherwise
-    SkillImportError."""
-    raise NotImplementedError
+    from django.db import transaction, IntegrityError
+    from agent.models import SkillFile
+    from ._yaml import dump_mapping
+    validate_bundle(bundle)
+    try:
+        with transaction.atomic():
+            row = Skill.objects.select_for_update().filter(name=bundle.skill.name).first()
+            if row and not replace:
+                raise SkillImportError("A stored skill with this name already exists")
+            if row is None:
+                row = Skill(name=bundle.skill.name, created_by=user, enabled=True)
+            row.description, row.body = bundle.skill.description, bundle.skill.body
+            row.metadata_yaml = dump_mapping(dict(bundle.skill.metadata))
+            row.save()
+            row.files.all().delete()
+            SkillFile.objects.bulk_create([SkillFile(skill=row, path=p, content=c)
+                                           for p, c in bundle.files.items()])
+            return row
+    except IntegrityError as error:
+        raise SkillImportError("A stored skill with this name already exists") from error
 
 
 def export_zip(name: str) -> bytes:
-    """The zip of an enabled or disabled skill, stored or built-in. Raises
-    ``registry.SkillNotFound``."""
-    raise NotImplementedError
+    from io import BytesIO
+    from zipfile import ZipFile, ZIP_DEFLATED
+    from .registry import management_bundle
+    from .parser import render_skill_md
+    bundle = management_bundle(name)
+    validate_bundle(bundle)
+    output = BytesIO()
+    with ZipFile(output, 'w', compression=ZIP_DEFLATED) as archive:
+        archive.writestr(f'{name}/SKILL.md', render_skill_md(bundle.skill).encode('utf-8'))
+        for path, content in sorted(bundle.files.items()):
+            archive.writestr(f'{name}/{path}', content.encode('utf-8'))
+    return output.getvalue()

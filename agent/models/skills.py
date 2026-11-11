@@ -8,6 +8,7 @@ class Skill(models.Model):
     name = models.CharField(max_length=64, unique=True)
     description = models.CharField(max_length=1024)
     body = models.TextField(blank=True)
+    metadata_yaml = models.TextField(blank=True, default="")
     enabled = models.BooleanField(default=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
