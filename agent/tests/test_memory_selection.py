@@ -64,8 +64,8 @@ class SelectionTests(MemoryCase):
         self.assertEqual(PromptMemory().render(), '')
         pins = tuple(note(self.user, title=kind, content=f'{kind} full content', kind=kind)
                      for kind in ('fact', 'preference', 'instruction'))
-        rendered = PromptMemory(pins, ('index title',)).render()
+        rendered = PromptMemory(pins, ('index title', 'second title')).render()
         self.assertTrue(rendered.splitlines()[0].strip())
         for row in pins:
             self.assertIn(f'- [{row.kind}] {row.title}: {row.content}', rendered)
-        self.assertIn('Other notes (use memory_search): index title', rendered)
+        self.assertIn('Other notes (use memory_search): index title; second title', rendered)

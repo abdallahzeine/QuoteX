@@ -50,6 +50,12 @@ class MemoryToolsTests(MemoryCase):
         self.assert_success(result, row)
         self.assertEqual((row.title, row.content, row.kind, row.pinned),
                          (SAVE['title'], SAVE['content'], SAVE['kind'], True))
+        result = self.call('memory_update', {'memory_id': row.pk, 'title': 'Standing instruction',
+                                           'kind': 'instruction'})
+        row.refresh_from_db()
+        self.assert_success(result, row)
+        self.assertEqual((row.title, row.content, row.kind, row.pinned),
+                         ('Standing instruction', SAVE['content'], 'instruction', True))
 
     def test_update_manual_note_sets_agent_provenance_and_delete_persists(self):
         row = note(self.user)
