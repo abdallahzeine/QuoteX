@@ -4,11 +4,13 @@
 list; the catalogue is built from it without connecting.
 """
 
+import dataclasses
 import hashlib
 import re
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
+from agent.conf import agent_conf
 from agent.mcp._schema import usable_schema
 from agent.models import McpServer
 from agent.security.redact import get_logger
@@ -32,16 +34,20 @@ class McpToolInfo:
     name: str
     description: str = ""
     input_schema: Mapping[str, Any] = field(default_factory=lambda: {"type": "object"})
+    # True once ``input_schema`` went through ``usable_schema`` (stored so by ``prepare_tools``).
+    checked: bool = field(default=False, compare=False)
 
     def to_json(self) -> dict:
-        return {"name": self.name, "description": self.description,
+        data = {"name": self.name, "description": self.description,
                 "input_schema": dict(self.input_schema)}
+        return {**data, "checked": True} if self.checked else data
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "McpToolInfo":
         schema = data.get("input_schema")
         return cls(data["name"], data.get("description") or "",
-                   dict(schema) if isinstance(schema, Mapping) else {"type": "object"})
+                   dict(schema) if isinstance(schema, Mapping) else {"type": "object"},
+                   bool(data.get("checked")) and isinstance(schema, Mapping))
 
 
 @dataclass(frozen=True)
@@ -51,6 +57,26 @@ class McpCallResult:
 
     parts: tuple[Mapping[str, Any], ...]
     is_error: bool = False
+
+
+def prepare_tools(tools: list[McpToolInfo]) -> tuple[list[McpToolInfo], str]:
+    """The tools of a listing as they are stored (``tools_cache``): at most
+    ``max_tools_per_server`` of them, descriptions cut to ``max_description_chars``, the
+    input schema replaced by ``usable_schema`` once. Also a note on what was left out or
+    shortened ("" when nothing was)."""
+    limits = agent_conf.MCP
+    kept = tools[:limits["max_tools_per_server"]]
+    cap = limits["max_description_chars"]
+    prepared = [McpToolInfo(tool.name, tool.description[:cap], usable_schema(tool.input_schema),
+                            True) for tool in kept]
+    notes = []
+    if len(kept) < len(tools):
+        notes.append(f"{len(tools) - len(kept)} of {len(tools)} tools were left out "
+                     f"(at most {len(kept)} per server).")
+    cut = sum(len(tool.description) > cap for tool in kept)
+    if cut:
+        notes.append(f"{cut} descriptions were shortened.")
+    return prepared, " ".join(notes)
 
 
 def _hash(text: str) -> str:
@@ -118,8 +144,10 @@ def to_tool(server: McpServer, info: McpToolInfo, *, name: str | None = None) ->
         except hub.McpError as error:
             return ToolResult.error(str(error))
 
-    return Tool(name or tool_name(server.slug, info.name), f"[{server.name}] {info.description}",
-                usable_schema(info.input_schema), Risk.EXTERNAL, mcp_source(server.slug), handler)
+    description = info.description[:agent_conf.MCP["max_description_chars"]]
+    schema = info.input_schema if info.checked else usable_schema(info.input_schema)
+    return Tool(name or tool_name(server.slug, info.name), f"[{server.name}] {description}",
+                schema, Risk.EXTERNAL, mcp_source(server.slug), handler)
 
 
 def _unique_name(slug: str, mcp_name: str, taken: set[str]) -> str:
@@ -133,17 +161,15 @@ def _unique_name(slug: str, mcp_name: str, taken: set[str]) -> str:
     return name
 
 
-def server_tools(server: McpServer, taken: set[str] | None = None) -> tuple[Tool, ...]:
+def server_tools(server: McpServer) -> tuple[Tool, ...]:
     """The server's cached tools minus ``disabled_tools`` (MCP names), as agent tools. A
     damaged cache entry is skipped; names that sanitise alike stay unique (the first keeps
-    the plain name) and each tool still calls its own MCP name. ``taken`` holds the names
-    of tools already offered, by other servers too; it is added to, so that names are
-    unique across the catalogue (a later duplicate gets a suffix and a log line)."""
+    the plain name) and each tool still calls its own MCP name."""
     disabled = set(server.disabled_tools or [])
-    taken = set() if taken is None else taken
+    taken: set[str] = set()
     seen: set[str] = set()
     tools = []
-    for item in server.tools_cache or []:
+    for item in (server.tools_cache or [])[:agent_conf.MCP["max_tools_per_server"]]:
         try:
             info = McpToolInfo.from_json(item)
         except (KeyError, TypeError, AttributeError):
@@ -152,9 +178,26 @@ def server_tools(server: McpServer, taken: set[str] | None = None) -> tuple[Tool
             continue
         seen.add(info.name)
         name = _unique_name(server.slug, info.name, taken)
-        if name != tool_name(server.slug, info.name):
-            logger.warning("MCP tool %r of server %s is named %s, as another tool had the plain name.",
-                           info.name, server.slug, name)
         taken.add(name)
         tools.append(to_tool(server, info, name=name))
     return tuple(tools)
+
+
+def unique_across_servers(tools: Iterable[Tool], taken: set[str]) -> list[Tool]:
+    """``tools`` with names that are not in ``taken`` (the names offered so far, added to).
+    A tool whose name is taken, by another server's tool, gets a suffix made from its source
+    and name, and a log line; its handler still calls its own server."""
+    result = []
+    for tool in tools:
+        name, counter = tool.name, 1
+        while name in taken:
+            suffix = "_" + _hash(f"{tool.source}:{tool.name}#{counter}")
+            name = tool.name[:MAX_NAME_LENGTH - len(suffix)] + suffix
+            counter += 1
+        if name != tool.name:
+            logger.warning("MCP tool %s of %s is offered as %s: another tool has that name.",
+                           tool.name, tool.source, name)
+            tool = dataclasses.replace(tool, name=name)
+        taken.add(name)
+        result.append(tool)
+    return result

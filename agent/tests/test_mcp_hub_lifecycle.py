@@ -7,6 +7,7 @@ outcome with a generous ceiling instead of sleeping a fixed time.
 
 import threading
 import time
+from unittest import mock
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -123,8 +124,8 @@ class RefreshTests(LifecycleCase):
         for row in (self.reloaded(), self.server):
             self.assertEqual(row.status, "ok")
             self.assertEqual(row.last_error, "")
-            self.assertEqual(row.tools_cache,
-                             [tool.to_json() for tool in self.factory.tools])
+            self.assertEqual(row.tools_cache,  # stored with the schema already checked
+                             [{**tool.to_json(), "checked": True} for tool in self.factory.tools])
             self.assertGreaterEqual(row.tools_fetched_at, before)
             self.assertLess((timezone.now() - row.tools_fetched_at).total_seconds(), 60)
 
@@ -202,3 +203,57 @@ class GetHubTests(TestCase):
         first = hub_module.get_hub()
         self.assertIsInstance(first, McpHub)
         self.assertIs(hub_module.get_hub(), first)
+
+
+class RefreshLimitsTests(LifecycleCase):
+    """What the model reads about a tool is bounded and checked once, when it is stored."""
+
+    def refresh(self, tools, **mcp_settings):
+        self.factory.tools[:] = tools
+        with override_settings(AGENT={"MCP": mcp_settings}):
+            return new_hub(self, self.factory).refresh(self.server)
+
+    def test_the_limits_have_settings(self):
+        from agent.conf import agent_conf
+
+        self.assertGreaterEqual(agent_conf.MCP["max_description_chars"], 1000)
+        self.assertLessEqual(agent_conf.MCP["max_description_chars"], 2000)
+        self.assertGreater(agent_conf.MCP["max_tools_per_server"], 0)
+
+    def test_a_description_is_cut_to_the_limit_before_it_is_stored(self):
+        result = self.refresh([tool_info("echo", "Z" * 5000)], max_description_chars=300)
+        self.assertTrue(result.ok)
+        self.assertEqual(len(self.reloaded().tools_cache[0]["description"]), 300)
+
+    def test_tools_beyond_the_limit_are_left_out_and_the_test_says_so(self):
+        result = self.refresh([tool_info(f"t{i}") for i in range(7)], max_tools_per_server=3)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.tool_count, 3)
+        row = self.reloaded()
+        self.assertEqual([item["name"] for item in row.tools_cache], ["t0", "t1", "t2"])
+        self.assertEqual(row.status, "ok")
+        for note in (result.error, row.last_error):
+            self.assertIn("4 of 7", note)
+
+    def test_a_listing_within_the_limits_has_no_note(self):
+        result = self.refresh([tool_info("a"), tool_info("b")], max_tools_per_server=2)
+        self.assertEqual((result.error, self.reloaded().last_error), ("", ""))
+
+    def test_the_usable_schema_is_stored_and_not_checked_again_when_the_catalogue_is_built(self):
+        bad = {"type": "object", "properties": {"a": {"type": "bogus"}}}
+        self.refresh([tool_info("bad", "x", bad), tool_info("good", "y")])
+        cache = {item["name"]: item for item in self.reloaded().tools_cache}
+        self.assertEqual(cache["bad"]["input_schema"], {"type": "object"})
+        self.assertEqual(cache["good"]["input_schema"], tool_info("good").input_schema)
+        with mock.patch("agent.mcp.adapter.usable_schema") as check:
+            tools = server_tools(self.reloaded())
+        check.assert_not_called()
+        self.assertEqual(len(tools), 2)
+
+    def test_the_catalogue_bounds_an_older_unchecked_cache_too(self):
+        self.server.tools_cache = [tool_info(f"t{i}", "Z" * 5000).to_json() for i in range(7)]
+        with override_settings(AGENT={"MCP": {"max_tools_per_server": 3,
+                                              "max_description_chars": 200}}):
+            tools = server_tools(self.server)
+        self.assertEqual(len(tools), 3)
+        self.assertLessEqual(len(tools[0].description), len("[Files] ") + 200)

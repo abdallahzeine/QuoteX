@@ -303,7 +303,14 @@ class TaintTests(McpRunCase):
         self.fake.call(ECHO, {"text": "x"}).calls(self.delete).reply("Done.")
         self.assert_deletion_waits_for_the_user(self.advance())
 
-    def test_without_an_mcp_call_the_same_deletion_runs_in_full_auto(self):
+    def test_offering_mcp_tools_taints_the_run_from_its_start(self):
+        # Tool descriptions are MCP content the model reads before any call (SPEC 8.5).
+        self.fake.calls(self.delete).reply("Done.")
+        self.assert_deletion_waits_for_the_user(self.advance())
+        self.assertEqual(self.factory.calls, [])
+
+    def test_without_mcp_tools_the_same_deletion_runs_in_full_auto(self):
+        McpServer.objects.filter(pk=self.server.pk).update(enabled=False)
         self.fake.calls(self.delete).reply("Done.")
         self.assertEqual(self.advance(), "completed")
         self.assertFalse(self.reload().tainted)

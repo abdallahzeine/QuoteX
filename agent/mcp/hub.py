@@ -27,7 +27,7 @@ from agent.mcp import _messages
 from agent.mcp._loop import LoopThread, LoopTimeout
 from agent.mcp._sessions import (CLOSE_WAIT_S, CallFailed, CallTimeout, ConnectFailed,
                                  SessionPool)
-from agent.mcp.adapter import McpCallResult, McpToolInfo
+from agent.mcp.adapter import McpCallResult, McpToolInfo, prepare_tools
 from agent.mcp.transports import HttpParams, StdioParams, TransportError, server_params
 from agent.models import McpServer
 from agent.security.crypto import DecryptionError
@@ -108,7 +108,8 @@ class McpHub:
 
     def refresh(self, server: McpServer) -> RefreshResult:
         """The "Test" action (SPEC 9.1): connect afresh, initialise, list tools, store
-        ``tools_cache``, ``tools_fetched_at``, ``status`` ok/error and ``last_error``."""
+        ``tools_cache`` (bounded and schema-checked by ``prepare_tools``), ``tools_fetched_at``,
+        ``status`` ok/error and ``last_error`` (a note on tools left out when status is ok)."""
         try:
             self._close_key(server.pk)
             tools = self.list_tools(server)
@@ -117,12 +118,13 @@ class McpHub:
         except Exception:
             logger.exception("Testing MCP server %s failed", server.slug)
             return self._failed(server, "The test failed unexpectedly.")
-        fields = {"status": "ok", "last_error": "", "tools_fetched_at": timezone.now(),
+        tools, note = prepare_tools(tools)  # bounded and checked once, here
+        fields = {"status": "ok", "last_error": note, "tools_fetched_at": timezone.now(),
                   "tools_cache": [tool.to_json() for tool in tools]}
         McpServer.objects.filter(pk=server.pk).update(**fields)
         for name, value in fields.items():
             setattr(server, name, value)
-        return RefreshResult(True, len(tools))
+        return RefreshResult(True, len(tools), note)
 
     # ---------------------------------------------------------------- internals
     def _failed(self, server: McpServer, message: str) -> RefreshResult:

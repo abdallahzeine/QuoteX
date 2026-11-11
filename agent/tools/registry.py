@@ -36,6 +36,11 @@ class Catalogue:
     server_approval: Mapping[str, McpApproval] = field(default_factory=dict)
     memory_write_mode: MemoryWriteMode = MemoryWriteMode.AUTO
 
+    @property
+    def offers_mcp(self) -> bool:
+        """Whether any offered tool comes from an MCP server."""
+        return any(tool.source.startswith('mcp:') for tool in self.tools)
+
     def get(self, name: str) -> Tool | None:
         """The offered tool with this name, or None (unknown, denied or unavailable; see
         ``denied`` for the denied ones)."""
@@ -105,7 +110,7 @@ def _entries(settings):
     taken = set()  # tool names are unique across servers: a name leads to one server only
     for server in McpServer.objects.order_by('pk'):
         approvals[f'mcp:{server.slug}'] = server.approval
-        for tool in adapter.server_tools(server, taken):
+        for tool in adapter.unique_across_servers(adapter.server_tools(server), taken):
             reason = ''
             if not server.enabled or server.status == 'error':
                 reason = 'MCP server is disabled or unavailable.'

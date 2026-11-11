@@ -190,6 +190,10 @@ def _advance(run, events):
     config = registry.connection_config(connection, timeout_s=budget.model_timeout_s)
     provider = registry.provider_factory(config.kind)(config)
     catalogue = build_catalogue(run.conversation)
+    if catalogue.offers_mcp and not run.tainted:
+        # Tool descriptions are MCP content the model reads before any call (SPEC 8.5).
+        run.tainted = True
+        run.save(update_fields=['tainted'])
     while True:
         run.refresh_from_db()
         if run.cancel_requested:

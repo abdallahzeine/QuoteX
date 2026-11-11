@@ -60,6 +60,10 @@ DEFAULTS = {
     "MCP": {
         "default_timeout_s": 60,
         "idle_close_s": 600,
+        # What the model reads about a server's tools is untrusted text; it is bounded
+        # when a test stores it. Longer descriptions are cut, further tools left out.
+        "max_description_chars": 1_500,
+        "max_tools_per_server": 100,
     },
     # SPEC 10.3.
     "SKILLS": {
