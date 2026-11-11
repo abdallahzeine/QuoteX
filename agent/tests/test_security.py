@@ -154,6 +154,24 @@ class UrlPolicyTests(SimpleTestCase):
             with self.subTest(address=address):
                 self.assertFalse(url_policy.is_public_address(address))
 
+    def test_embedded_ipv4_addresses_are_judged_by_the_inner_address(self):
+        # IPv4-compatible (::a.b.c.d), IPv4-mapped (::ffff:a.b.c.d) and NAT64 (64:ff9b::/96).
+        for address in ("::127.0.0.1", "::ffff:127.0.0.1", "64:ff9b::7f00:1",
+                        "::10.0.0.1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe",
+                        "64:ff9b::192.168.1.1"):
+            with self.subTest(address=address):
+                self.assertFalse(url_policy.is_public_address(address))
+        for address in ("::127.0.0.1", "::ffff:127.0.0.1", "64:ff9b::7f00:1",
+                        "::ffff:192.168.1.1"):
+            with self.subTest(local=address):
+                self.assertTrue(url_policy.is_local_address(address))
+        for address in ("::8.8.8.8", "::ffff:8.8.8.8", "64:ff9b::808:808"):
+            with self.subTest(public=address):
+                self.assertTrue(url_policy.is_public_address(address))
+                self.assertFalse(url_policy.is_local_address(address))
+        self.assertTrue(url_policy.is_local_address("::1"))
+        self.assertFalse(url_policy.is_public_address("::"))
+
 
 class RedactTests(SimpleTestCase):
     SECRETS = (

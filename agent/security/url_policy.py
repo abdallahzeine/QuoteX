@@ -4,7 +4,8 @@
 ``https`` anywhere, ``http`` only when every address of the host is loopback or private
 (local models), no credentials in the URL, and a malformed URL or port is a
 ``UrlPolicyError``, never a crash. Name resolution goes through ``resolver`` so tests
-never touch the network.
+never touch the network. An IPv6 address that embeds an IPv4 one (IPv4-mapped,
+IPv4-compatible or NAT64 ``64:ff9b::/96``) is judged by the IPv4 address inside it.
 """
 
 import ipaddress
@@ -25,8 +26,26 @@ def resolve_host(host: str) -> list[str]:
     return sorted({info[4][0] for info in infos})
 
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_IPV4_COMPATIBLE = ipaddress.ip_network("::/96")
+
+
+def _embedded_ipv4(ip):
+    """The IPv4 address inside an IPv4-mapped, IPv4-compatible or NAT64 address, else None.
+    ``::`` and ``::1`` are IPv6's own unspecified and loopback addresses, not embeddings."""
+    if ip.version != 6:
+        return None
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if ip in _NAT64 or (ip in _IPV4_COMPATIBLE and int(ip) > 1):
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return None
+
+
 def _ip(address: str):
-    return ipaddress.ip_address(address.split("%", 1)[0])
+    """The address to judge: an embedded IPv4 address replaces the IPv6 one that holds it."""
+    ip = ipaddress.ip_address(address.split("%", 1)[0])
+    return _embedded_ipv4(ip) or ip
 
 
 def is_local_address(address: str) -> bool:
