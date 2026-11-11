@@ -16,11 +16,14 @@ Payloads, each with ``"v": EVENT_VERSION`` added by the writer:
 """
 
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from agent.models import RunEvent
-from agent.models.choices import EventType
+from django.utils import timezone
+
+from agent.conf import agent_conf
+from agent.models.choices import EventType, FINAL_RUN_STATUSES
 
 EVENT_VERSION = 1
 
@@ -36,33 +39,56 @@ class EventWriter:
                  flush_chars: int | None = None, clock: Callable[[], float] = time.monotonic):
         """``flush_ms`` and ``flush_chars`` default to ``agent_conf.DELTA_FLUSH_MS`` (100)
         and ``DELTA_FLUSH_CHARS`` (200). ``clock`` returns seconds; tests pass a fake."""
-        raise NotImplementedError
+        self.run_id = run_id
+        self.seq = (RunEvent.objects.filter(run_id=run_id).order_by('-seq')
+                    .values_list('seq', flat=True).first() or 0)
+        self.flush_ms = agent_conf.DELTA_FLUSH_MS if flush_ms is None else flush_ms
+        self.flush_chars = agent_conf.DELTA_FLUSH_CHARS if flush_chars is None else flush_chars
+        self.clock = clock
+        self.last_flush = clock()
+        self.buffer = ''
 
     def emit(self, type: EventType | str, **payload: Any) -> RunEvent:
         """Flush buffered text first, then append one event with ``payload | {"v": 1}``."""
-        raise NotImplementedError
+        self.flush()
+        return self._append(type, payload)
 
     def text(self, delta: str) -> None:
         """Buffer a text delta. Written as one ``text.delta`` event when ``flush_ms`` have
         passed since the last text.delta was written or ``flush_chars`` are buffered."""
-        raise NotImplementedError
+        self.buffer += delta
+        if (len(self.buffer) >= self.flush_chars
+                or (self.clock() - self.last_flush) * 1000 >= self.flush_ms):
+            self.flush()
 
     def flush(self) -> None:
         """Write buffered text now, if any. Called by ``emit`` and at the end of a step."""
-        raise NotImplementedError
+        if self.buffer:
+            self._append(EventType.TEXT_DELTA, {'text': self.buffer})
+            self.buffer = ''
+            self.last_flush = self.clock()
 
     def status(self, status: str) -> RunEvent:
         """Shorthand for ``emit(EventType.RUN_STATUS, status=status)``."""
-        raise NotImplementedError
+        return self.emit(EventType.RUN_STATUS, status=status)
+
+    def _append(self, type, payload):
+        self.seq += 1
+        return RunEvent.objects.create(run_id=self.run_id, seq=self.seq, type=type,
+                                       payload=payload | {'v': EVENT_VERSION})
 
 
 def events_after(run_id: int, after: int = 0, limit: int = 500) -> list[RunEvent]:
     """Events of the run with ``seq > after``, in seq order, at most ``limit`` (the
     ``GET runs/<id>/events/?after=`` cursor, SPEC 12)."""
-    raise NotImplementedError
+    return list(RunEvent.objects.filter(run_id=run_id, seq__gt=after).order_by('seq')[:limit])
 
 
 def prune_events(*, older_than_days: int | None = None, now: datetime | None = None) -> int:
     """Delete events older than ``agent_conf.EVENT_RETENTION_DAYS`` (default 7) whose run
     is final. Returns the number deleted (SPEC 5)."""
-    raise NotImplementedError
+    days = agent_conf.EVENT_RETENTION_DAYS if older_than_days is None else older_than_days
+    cutoff = (now or timezone.now()) - timedelta(days=days)
+    count, _ = RunEvent.objects.filter(created_at__lt=cutoff,
+                                       run__status__in=FINAL_RUN_STATUSES).delete()
+    return count
