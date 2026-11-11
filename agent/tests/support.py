@@ -408,3 +408,69 @@ def event_rows(run: Run, *types: str) -> list[tuple[str, dict]]:
     """(type, payload) of the run's events in seq order, only ``types`` when given."""
     return [(event.type, event.payload) for event in run.events.order_by("seq")
             if not types or event.type in types]
+
+
+# --------------------------------------------------------------------------- loop
+
+def cancel_at(run: Run, index: int) -> Callable:
+    """A FakeProvider ``before_event`` hook that sets the run's ``cancel_requested`` just
+    before the scripted event at ``index`` is yielded."""
+    def hook(position, event):
+        if position == index:
+            Run.objects.filter(pk=run.pk).update(cancel_requested=True)
+    return hook
+
+
+def collapsed_event_types(run: Run) -> list[str]:
+    """Event types in seq order, each run of ``text.delta`` counted once (coalescing may
+    split or join deltas)."""
+    collapsed: list[str] = []
+    for event in run.events.order_by("seq"):
+        if not (event.type == "text.delta" and collapsed and collapsed[-1] == "text.delta"):
+            collapsed.append(event.type)
+    return collapsed
+
+
+def run_statuses(run: Run) -> list[str]:
+    return [event.payload["status"] for event in run.events.order_by("seq")
+            if event.type == "run.status"]
+
+
+class LoopTestCase:
+    """Mixin for tests that drive ``loop.advance`` with a scripted FakeProvider.
+
+    ``setUp`` installs the fake, the later-phase stand-ins (``self.compaction`` records
+    where the loop compacts), replaces ``time.sleep`` (``self.sleep``) so retries do not
+    wait, and makes a conversation in ``self.mode`` with one user message and a queued run.
+    """
+
+    mode = "auto"
+
+    def setUp(self):
+        from unittest import mock
+
+        super().setUp()
+        self.fake = install_fake_provider(self)
+        self.compaction = stand_in_for_later_phases(self, fake=self.fake)
+        patcher = mock.patch("time.sleep")
+        self.sleep = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.conversation = make_conversation(permission_mode=self.mode, use_memory=False)
+        add_message(self.conversation, "user", "Do it.")
+        self.run_row = make_run(self.conversation)
+
+    def advance(self, run: Run | None = None) -> str:
+        from agent.runtime import loop
+
+        return loop.advance((run or self.run_row).id)
+
+    def reload(self, run: Run | None = None) -> Run:
+        return Run.objects.get(pk=(run or self.run_row).pk)
+
+    def assert_finished(self, status: str, error: str = "", run: Run | None = None) -> Run:
+        """The run ended (or paused) in ``status`` with exactly ``error``, and the fake
+        used every scripted turn and no more."""
+        run = self.reload(run)
+        self.assertEqual((run.status, run.error), (status, error))
+        self.fake.assert_exhausted()
+        return run
