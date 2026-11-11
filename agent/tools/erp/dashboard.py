@@ -19,8 +19,14 @@ def _get(ctx, args):
 TOOLS = (
     erp_tool(
         "dashboard_get",
-        "Get the dashboard: totals of quotes, products and customers, total revenue, and "
-        "revenue and sales by month.",
+        "Get the dashboard. total_quotes, total_products and total_customers are record "
+        "counts. total_revenue is the sum of every quote line total (quantity times unit "
+        "price) before tax, over all quotes in any status; it is not invoiced or paid income. "
+        "revenue_chart gives the same line-total sum for each of the last 6 calendar months "
+        "(labels are month abbreviations, a quote counts in the month it was created). "
+        "sales_chart gives the same sum for the top 4 product manufacturers across all quotes "
+        "(products without a manufacturer count as Other), or the single label No sales yet "
+        "when there are no quote lines. last_updated is when the figures were computed.",
         risk=Risk.READ, uses=("dashboard.get_dashboard",), handler=_get,
     ),
 )

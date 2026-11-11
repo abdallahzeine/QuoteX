@@ -9,6 +9,7 @@ from backend.payloads.dashboard import dashboard_payload
 from backend.services import customers, dashboard, products
 
 from agent.tests.erp_support import DocumentTestCase, ErpTestCase, PRICES, ref
+from agent.tests.support import find_tool
 
 
 def without_clock(content):
@@ -35,6 +36,14 @@ class DashboardTests(DocumentTestCase):
         for total in (2, 3, 4):
             self.assertRegex(result.summary, rf"\b{total}\b")
         self.assert_uses({"dashboard_get": ("dashboard.get_dashboard",)})
+
+    def test_description_says_what_the_figures_are(self):
+        # Revenue is quote line totals before tax (25.00 for the 28.75 quote), not income,
+        # and sales_chart is by manufacturer, not by month.
+        description = find_tool("dashboard_get").description
+        self.assertIn("before tax", description)
+        self.assertIn("any status", description)
+        self.assertIn("manufacturers", description)
 
     def test_charts_have_six_months_and_the_manufacturer_breakdown(self):
         self.create_quote()
