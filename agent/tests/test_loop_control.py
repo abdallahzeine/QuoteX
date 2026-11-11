@@ -171,7 +171,7 @@ class ResumeAndRepairTests(LoopTestCase, TestCase):
         self.assertEqual((orphan.tool_use_id, orphan.is_error), ("o", True))
         self.assertIn(NOT_EXECUTED, orphan.content)
         self.assertLess(results[0], text)
-        self.assertFalse(ToolCall.objects.filter(tool_use_id="o").exists())
+        self.assertEqual(ToolCall.objects.get(tool_use_id="o").status, 'failed')
 
 
 class FailureTests(LoopTestCase, TestCase):

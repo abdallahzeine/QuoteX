@@ -1,12 +1,14 @@
 """Repair open tool messages and transactionally record approval batches."""
 
 from django.db import transaction
+from django.utils import timezone
 
 from agent.models import Conversation, ToolCall
 from agent.runtime._messages import append
-from agent.runtime._tool_results import stop, wrap
+from agent.runtime._tool_results import emit_end, stop, wrap
 
 
+@transaction.atomic
 def close_gaps(conversation):
     from agent.runtime.dispatcher import (NOT_EXECUTED, OUTCOME_UNKNOWN, pending_tool_uses,
                                            result_block)
@@ -20,10 +22,16 @@ def close_gaps(conversation):
     for block in pending.blocks:
         row = rows.get(block.id)
         if row is None:
-            results.append(wrap(block.id, NOT_EXECUTED, True))
-            continue
+            run = conversation.runs.order_by('-created_at', '-id').first()
+            if run is None:
+                results.append(wrap(block.id, NOT_EXECUTED, True))
+                continue
+            row = ToolCall.objects.create(
+                run=run, message_seq=pending.message_seq, tool_use_id=block.id,
+                name=block.name, arguments=dict(block.input), status='approved')
         if row.status not in ('succeeded', 'failed', 'denied'):
             stop(row, OUTCOME_UNKNOWN if row.status == 'running' else NOT_EXECUTED)
+            emit_end(row)
         results.append(result_block(row))
     append(conversation, 'user', results)
     return len(results)
@@ -42,7 +50,11 @@ def apply_decisions(run, decisions):
         row = pending[decision.tool_call_id]
         row.status = 'approved' if decision.approve else 'denied'
         row.decided_by, row.decision_reason = 'user', decision.reason
-        row.save(update_fields=['status', 'decided_by', 'decision_reason'])
+        if not decision.approve:
+            row.finished_at = timezone.now()
+        row.save(update_fields=['status', 'decided_by', 'decision_reason', 'finished_at'])
+        if not decision.approve:
+            emit_end(row)
         if decision.approve and decision.remember and row.name not in grants:
             grants.append(row.name)
     conversation.grants = grants

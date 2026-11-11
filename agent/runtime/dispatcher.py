@@ -36,6 +36,11 @@ Lifecycle of the ``tool_use`` blocks of one assistant message (``message_seq``):
    assistant message, in order. Result text is ``format_result`` of the ToolResult.
    Denied calls get an error result: ``DECLINED`` with the reason, or ``POLICY_DENIED``.
 
+Every call that finishes emits exactly one ``tool.end`` (SPEC 7.7 fields), including
+policy/user denial, unknown tools and invalid arguments, with no ``tool.start`` for
+calls that never execute. Denials emit immediately when decided, including partial
+approval batches. Terminal row changes and their events commit together.
+
 ``ToolCall.result`` stores the content when its rendered text fits
 ``max_tool_result_chars``, otherwise the truncated text (a string); ``refs`` holds the
 ``ObjectRef.to_json()`` list, ``result_summary`` the summary. ``result_block(row)``
@@ -135,6 +140,7 @@ def apply_decisions(run: Run, decisions: Sequence[ApprovalDecision]) -> bool:
     tool name to ``conversation.grants``. Raises ValueError for an id that is not a pending
     call of this run. Returns True when no call of the run is still pending; the caller
     then submits the run again (``executor.submit``).
+    A denied call gets ``finished_at`` and a ``tool.end`` immediately.
     """
     return _tool_history.apply_decisions(run, decisions)
 
@@ -175,8 +181,9 @@ def close_gaps(conversation: Conversation) -> int:
       becomes ``failed`` with ``NOT_EXECUTED``; the block is that error result.
 
     Appends one ``user`` message with those blocks and returns how many blocks it answered
-    (0 and no message when there is no gap). Emits no events: it may run outside any
-    worker. Called by ``runs.send_message`` before the new user message is stored, by
+    (0 and no message when there is no gap). Emits ``tool.end`` for each newly finished
+    call; missing audit rows are created on the latest run when one exists. Previously
+    terminal rows emit nothing again. Called by ``runs.send_message`` before the new user message is stored, by
     ``runs.resume`` before the run is queued again, and by ``resolve`` when it stops for a
     cancellation.
     """

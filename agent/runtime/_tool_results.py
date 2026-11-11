@@ -6,6 +6,7 @@ from agent.llm.types import ToolResultBlock
 from agent.prompts.system import TOOL_OUTPUT_NOTICE
 from agent.runtime.limits import truncate_result
 from agent.tools.base import render_content
+from agent.runtime.events import EventWriter
 
 
 def wrap(tool_use_id, text, is_error):
@@ -31,3 +32,13 @@ def stop(row, message):
     row.result = message
     row.finished_at = timezone.now()
     row.save(update_fields=['status', 'error', 'result', 'finished_at'])
+
+
+def emit_end(row, events=None):
+    """SPEC 7.7 terminal outcome, including denied/invalid/never-started calls."""
+    summary = row.result_summary
+    if row.status != 'succeeded':
+        summary = summary or row.error or row.decision_reason
+    (events or EventWriter(row.run_id)).emit(
+        'tool.end', tool_call_id=row.id, status=row.status, summary=summary,
+        refs=row.refs, is_error=row.status != 'succeeded')

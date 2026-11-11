@@ -2,17 +2,19 @@
 
 import logging
 
+from django.db import transaction
 from django.utils import timezone
 from jsonschema import ValidationError
 
 from agent.models import ToolCall
 from agent.runtime import permissions
-from agent.runtime._tool_results import store
+from agent.runtime._tool_results import emit_end, store
 from agent.tools.base import ToolContext, ToolResult, validate_arguments
 
 logger = logging.getLogger('agent')
 
 
+@transaction.atomic
 def record(run, message_seq, block, catalogue, events, limit):
     from agent.runtime.dispatcher import INVALID_ARGUMENTS
 
@@ -29,6 +31,7 @@ def record(run, message_seq, block, catalogue, events, limit):
         if error:
             row.decided_by = 'validation'
             store(row, ToolResult(error, is_error=True, summary=error), limit)
+            emit_end(row, events)
             return row
         decision = permissions.decide(
             tool, run.conversation.permission_mode, catalogue.policies.get(tool.name),
@@ -43,6 +46,8 @@ def record(run, message_seq, block, catalogue, events, limit):
     if row.status == 'pending_approval':
         events.emit('tool.approval_required', tool_call_id=row.id, name=row.name,
                     risk=row.risk, arguments=row.arguments, reason=row.decision_reason)
+    elif row.status == 'denied':
+        emit_end(row, events)
     return row
 
 
@@ -76,9 +81,9 @@ def execute(run, row, tool, events, limit, cancelled):
         result = ToolResult.error('internal error')
     if result.tainted:
         _taint(run)
-    store(row, result, limit)
-    events.emit('tool.end', tool_call_id=row.id, status=row.status, summary=row.result_summary,
-                refs=row.refs, is_error=result.is_error)
+    with transaction.atomic():
+        store(row, result, limit)
+        emit_end(row, events)
 
 
 def reauthorize(run, row, tool, catalogue, events):

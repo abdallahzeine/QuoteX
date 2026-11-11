@@ -141,8 +141,8 @@ class CloseGapsTests(TestCase):
                 self.assertIn(NOT_EXECUTED, block.content)
         for key in "ef":
             self.assertEqual(ToolCall.objects.get(pk=rows[key].pk).status, "failed")
-        self.assertFalse(ToolCall.objects.filter(tool_use_id="g").exists())
-        self.assertEqual(RunEvent.objects.count(), 0)
+        self.assertEqual(ToolCall.objects.get(tool_use_id="g").status, 'failed')
+        self.assertEqual(list(RunEvent.objects.values_list('type', flat=True)), ['tool.end'] * 4)
         self.assertEqual(dispatcher.close_gaps(conversation), 0)
 
     def test_a_message_with_text_and_tool_uses_gets_results_only_for_the_uses(self):

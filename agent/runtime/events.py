@@ -13,6 +13,8 @@ Payloads, each with ``"v": EVENT_VERSION`` added by the writer:
     run.error               {"message", "retryable"}
 
 ``tool_call_id`` is the ``ToolCall`` row id, not the provider's tool_use id.
+Every finished call has ``tool.end``, including denials, validation failures and gap
+repair, even when no ``tool.start`` was emitted.
 """
 
 import time
