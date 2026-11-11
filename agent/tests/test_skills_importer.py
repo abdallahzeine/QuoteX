@@ -138,6 +138,37 @@ class SkillUploadTests(SimpleTestCase):
             with self.subTest(length=len(text)), self.assertRaises(SkillImportError):
                 read_upload('SKILL.md', text.encode())
 
+    def test_directory_entries_do_not_count_as_references(self):
+        entries = [('folder/', ''), ('folder/refs/', ''), ('folder/SKILL.md', markdown())]
+        entries += [(f'folder/refs/{i}.md', 'x') for i in range(50)]
+        self.assertEqual(len(read_upload('fixture.zip', archive(entries)).files), 50)
+
+    def test_container_overhead_is_not_uncompressed_budget(self):
+        from agent.skills.parser import render_skill_md
+        text = render_skill_md(parsed())
+        data = archive([('SKILL.md', text), ('ref.md', 'x')])
+        budget = len(text.encode()) + 1
+        self.assertGreater(len(data), budget)
+        with override_settings(AGENT={'SKILLS': {'max_total_bytes': budget}}):
+            self.assertEqual(read_upload('fixture.zip', data).files, {'ref.md': 'x'})
+
+    def test_direct_bundle_counts_canonical_skill_bytes_in_total(self):
+        from agent.skills.parser import render_skill_md
+        budget = len(render_skill_md(parsed()).encode())
+        with override_settings(AGENT={'SKILLS': {'max_total_bytes': budget}}):
+            validate_bundle(SkillBundle(parsed()))
+            with self.assertRaises(SkillImportError):
+                validate_bundle(SkillBundle(parsed(), {'ref.md': 'x'}))
+
+    def test_forged_size_and_matching_prefix_crc_still_rejected(self):
+        import zlib
+        data = bytearray(archive([('SKILL.md', markdown()), ('large.md', 'x' * 4096)]))
+        offset = data.find(b'PK\x01\x02')
+        offset = data.find(b'PK\x01\x02', offset + 4)
+        struct.pack_into('<I', data, offset + 24, 1)
+        struct.pack_into('<I', data, offset + 16, zlib.crc32(b'x'))
+        self.reject(bytes(data))
+
     def reject(self, data):
         with self.assertRaises(SkillImportError) as error:
             read_upload('fixture.zip', data)

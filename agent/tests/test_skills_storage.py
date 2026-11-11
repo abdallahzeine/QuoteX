@@ -1,9 +1,4 @@
-"""Atomic storage and management export. Metadata persistence is not in the model.
-
-ParsedSkill.metadata roundtrips are covered by parser tests; Skill has no metadata
-field. No assertion here silently promises lossless DB persistence of extra YAML.
-Replacement enabled/author policy is unspecified, so only initial provenance is fixed.
-"""
+"""Atomic storage, metadata persistence and management export contracts."""
 from io import BytesIO
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -122,9 +117,40 @@ class SkillStorageTests(SkillsCase):
         bundle = importer.read_upload('export.zip', data)
         self.assertEqual((bundle.skill.name, bundle.skill.body), (name, body))
         if metadata is not None:
-            # Builtins retain YAML without passing through the metadata-less Skill row.
+            # Extra YAML is preserved for both builtin and stored sources.
             self.assertEqual(bundle.skill.metadata, metadata)
         self.assertEqual(bundle.files['reference.md'], 'REFERENCE-AMBER-992')
+
+    def test_replacement_keeps_pk_author_and_disabled_state_and_replaces_metadata(self):
+        row = self.stored(enabled=False)
+        replacement = importer.save_bundle(importer.SkillBundle(
+            parsed(body='changed', metadata={'revision': 2}), {'new.md': 'new'}),
+            user=self.user, replace=True)
+        self.assertEqual(replacement.pk, row.pk)
+        self.assertEqual(replacement.created_by, self.staff)
+        self.assertFalse(replacement.enabled)
+        exported = importer.read_upload('out.zip', importer.export_zip(row.name))
+        self.assertEqual(exported.skill.metadata, {'revision': 2})
+        self.assertEqual(exported.files, {'new.md': 'new'})
+
+    def test_safe_yaml_types_survive_stored_export(self):
+        import datetime
+        metadata = {'date': datetime.date(2026, 11, 11), 'binary': b'abc',
+                    'set': {'a', 'b'}, 'nested': {1: [True, None, 2.5]}}
+        row = importer.save_bundle(importer.SkillBundle(parsed(metadata=metadata)), user=self.staff)
+        result = importer.read_upload('out.zip', importer.export_zip(row.name))
+        self.assertEqual(result.skill.metadata, metadata)
+
+    def test_safe_ordered_pairs_survive_storage_without_type_loss(self):
+        from agent.skills.parser import parse_skill_md
+        text = ('---\nname: fixture-skill\ndescription: Fixture instructions\n'
+                'ordered: !!omap [{first: 1}, {second: 2}]\n'
+                'pairs: !!pairs [{a: 1}, {a: 2}, {? [x, y]: z}]\n---\nBody')
+        skill = parse_skill_md(text)
+        row = importer.save_bundle(importer.SkillBundle(skill), user=self.staff)
+        result = importer.read_upload('out.zip', importer.export_zip(row.name))
+        self.assertEqual(result.skill.metadata, skill.metadata)
+        self.assertIsInstance(result.skill.metadata['ordered'][0], tuple)
 
     def snapshot(self):
         return (list(Skill.objects.order_by('pk').values()),

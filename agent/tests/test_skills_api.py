@@ -120,5 +120,29 @@ class SkillHttpTests(SkillsCase):
         self.assertEqual(self.req('delete', f'{row.pk}/').status_code, 204)
         self.assertIn('fixture-skill:', registry.skill_index())
 
+    def test_import_safe_yaml_metadata_exports_after_editor_patch(self):
+        from agent.skills.importer import read_upload
+        text = markdown().replace('---\nBODY',
+            'date: 2026-11-11\nvalues: !!set {a: null, b: null}\n---\nBODY')
+        response = self.upload(text)
+        self.assertEqual(response.status_code, 201)
+        pk = response.json()['id']
+        self.assertEqual(self.req('patch', f'{pk}/', {'body': 'edited'}).status_code, 200)
+        exported = self.req('get', f'{pk}/export/')
+        bundle = read_upload('out.zip', exported.content)
+        import datetime
+        self.assertEqual(bundle.skill.metadata,
+                         {'date': datetime.date(2026, 11, 11), 'values': {'a', 'b'}})
+        self.assertEqual(bundle.skill.body, 'edited')
+
+    def test_editor_validates_canonical_skill_bytes_and_reference_paths(self):
+        from django.test import override_settings
+        row = self.create()
+        with override_settings(AGENT={'SKILLS': {'max_file_bytes': 80}}):
+            self.assertEqual(self.req('patch', f'{row.pk}/', {'body': 'a' * 81}).status_code, 400)
+        for path in ('ref\x00.md', './ref.md', 'refs/SKILL.md', 'ref//x.md'):
+            self.assertEqual(self.req('patch', f'{row.pk}/',
+                {'files': [{'path': path, 'content': 'text'}]}).status_code, 400)
+
     def test_unknown_builtin_404(self):
         self.assertEqual(self.req('patch', 'builtin/unknown/', {'enabled': False}).status_code, 404)

@@ -3,7 +3,7 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from django.test import TestCase
 from agent.models import Skill, SkillFile
@@ -28,6 +28,12 @@ def archive(entries, compression=ZIP_DEFLATED):
     stream = BytesIO()
     with ZipFile(stream, 'w', compression=compression) as output:
         for path, text in entries:
+            if isinstance(path, str) and chr(92) in path:
+                # Windows ZipInfo normalizes backslashes; retain the attack bytes.
+                entry = ZipInfo(path)
+                entry.filename = entry.orig_filename = path
+                entry.compress_type = compression
+                path = entry
             output.writestr(path, text.encode('utf-8') if isinstance(text, str) else text)
     return stream.getvalue()
 

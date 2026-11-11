@@ -99,11 +99,16 @@ class AgentActionsTests(TestCase):
         builtins.return_value=[SkillInfo('builtin','sample','builtin',True)]
         self.assertEqual(self.req('patch','skills/builtin/builtin/',{'enabled':False}).status_code,200)
 
-    def test_later_facility_actions_report_unavailable(self):
+    def test_mcp_unavailable_and_phase6_skills_available(self):
         self.client.force_authenticate(self.other)
         row=McpServer.objects.create(name='test',slug='test',command='fake')
         self.assertEqual(self.req('post',f'mcp-servers/{row.pk}/test/',{}).status_code,501)
-        self.assertEqual(self.req('get','skills/').status_code,501)
+        response=self.req('get','skills/')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual({s['name'] for s in response.json()},
+                         {'quote-to-cash','catalogue-maintenance'})
+        self.assertTrue(all(s['source']=='builtin' for s in response.json()))
+        self.assertTrue(all('body' not in s for s in response.json()))
 
     def test_skill_file_validation_and_preservation(self):
         self.client.force_authenticate(self.other)
