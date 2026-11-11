@@ -6,6 +6,7 @@ import AgentChatPage from './pages/AgentChatPage'
 import AgentSettingsPage from './pages/AgentSettingsPage'
 import ConversationList from './components/ConversationList'
 import { chatHandlers, conversation, httpError, renderPage, run, wire } from './testSupport'
+import { RuntimeHarness } from './chatHarness'
 
 let transport: ReturnType<typeof wire> | undefined
 afterEach(() => { cleanup(); transport?.restore(); transport = undefined; vi.restoreAllMocks() })
@@ -25,7 +26,9 @@ const discovery = (): Parameters<typeof ConversationList>[0]['discovery'] => ({
   setArchived: vi.fn(), page: 1, setPage: vi.fn(), more: false,
 })
 const rail = (selected: number | null) => render(<MemoryRouter>
-  <ConversationList discovery={discovery()} selected={selected} busy={false} loading={false} onCreate={vi.fn()} />
+  <RuntimeHarness rail={{ conversations: [conversation], selected }}>
+    <ConversationList discovery={discovery()} selected={selected} busy={false} loading={false} />
+  </RuntimeHarness>
 </MemoryRouter>)
 
 it('collapses the conversation list on a selected conversation and lets the user reopen it', async () => {

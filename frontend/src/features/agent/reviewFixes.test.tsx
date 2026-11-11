@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import AgentChatPage from './pages/AgentChatPage'
 import AgentSettingsPage from './pages/AgentSettingsPage'
-import ToolCallCard from './components/ToolCallCard'
+import { ToolCallDetails } from './components/AgentToolDetails'
 import { body, call, chatHandlers, connection, conversation, httpError, providers, renderPage,
   run, server, settings, wire } from './testSupport'
 
@@ -52,15 +52,16 @@ it('identifies a removed connection and prevents sending until an enabled one is
   transport = wire({ ...chatHandlers(),
     'GET /api/agent/conversations/7/': () => ({ ...conversation, connection: null, latest_run: null }) })
   renderPage(<AgentChatPage />)
-  await userEvent.setup().type(await screen.findByRole('textbox', { name: /^message$/i }), 'Review quote')
-  expect(screen.getByRole('button', { name: /^send$/i })).toBeDisabled()
+  await userEvent.setup().type(await screen.findByRole('textbox', { name: /^message input$/i }), 'Review quote')
+  expect(screen.getByRole('button', { name: /^send message$/i })).toBeDisabled()
   expect(screen.getByText(/connection was removed/i)).toBeVisible()
 })
 it('retains pending audit history after cancellation without offering approval actions', async () => {
   transport = wire({ ...chatHandlers({ ...run, status: 'cancelled' }),
     'GET /api/agent/runs/12/events/': () => ({ events: [], status: 'cancelled', next_seq: 0, has_more: false }) })
   renderPage(<AgentChatPage />)
-  expect(await screen.findByRole('button', { name: /quote_delete/i })).toBeVisible()
+  await userEvent.setup().click(await screen.findByRole('button', { name: /1 tool call/i }))
+  expect(await screen.findByRole('button', { name: /cancelled tool: quote_delete/i })).toBeVisible()
   expect(screen.queryByRole('button', { name: /^approve$/i })).toBeNull()
   expect(screen.queryByRole('button', { name: /^deny$/i })).toBeNull()
 })
@@ -71,7 +72,7 @@ it('discloses provider transmission when editing a connection', async () => {
   expect(screen.getByText(/conversation content and tool results are sent to this provider/i)).toBeVisible()
 })
 it.each(['web', 'mcp:warehouse'])('marks live %s tools EXTERNAL with their source and risk', source => {
-  renderPage(<ToolCallCard call={{ ...call, source }} />)
+  renderPage(<ToolCallDetails call={{ ...call, source }} />)
   expect(screen.getByText('EXTERNAL')).toBeVisible()
   expect(screen.getByText(new RegExp(source))).toBeVisible()
   expect(screen.getByText(/destructive/i)).toBeVisible()

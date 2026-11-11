@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { Conversation } from "../api";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
-import { inputClass } from "../../../components/ui/classes";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 export default function ConversationManagement({
   conversation,
   busy,
@@ -20,24 +21,25 @@ export default function ConversationManagement({
   const [remove, setRemove] = useState(false),
     [rename, setRename] = useState(false),
     [title, setTitle] = useState("");
-  return <>          {conversation && <div className="agent-actions">
-              <button className="btn btn-sm" disabled={busy} onClick={() => {
+  return <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => {
         setTitle(conversation.title);
         setRename(true);
       }}>
-                Rename conversation
-              </button>
-              <button className="btn btn-sm" disabled={busy} onClick={() => void onPatch({
+          Rename conversation
+        </Button>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void onPatch({
         archived: !conversation.archived
       })}>
-                {conversation.archived ? "Unarchive" : "Archive"} conversation
-              </button>
-              <button className="btn btn-sm" disabled={busy || active} onClick={() => setRemove(true)}>
-                Delete conversation
-              </button>
-            </div>}
+          {conversation.archived ? "Unarchive" : "Archive"} conversation
+        </Button>
+        <Button variant="outline" size="sm" disabled={busy || active} onClick={() => setRemove(true)}>
+          Delete conversation
+        </Button>
+      </div>
 
-        {rename && <form className="agent-inline" onSubmit={e => {
+      {rename && <form className="flex basis-full flex-wrap items-end gap-2" onSubmit={e => {
       e.preventDefault();
       void onPatch({
         title: title.trim()
@@ -45,17 +47,17 @@ export default function ConversationManagement({
         if (saved) setRename(false);
       });
     }}>
-            <label>
-              Conversation title
-              <input autoFocus className={inputClass} value={title} onChange={e => setTitle(e.target.value)} />
-            </label>
-            <button className="btn" disabled={busy || !title.trim()}>
-              Save
-            </button>
-            <button type="button" className="btn" onClick={() => setRename(false)}>
-              Cancel
-            </button>
-          </form>}
+          <label className="flex min-w-48 flex-1 flex-col gap-1.5 text-sm">
+            Conversation title
+            <Input autoFocus value={title} onChange={e => setTitle(e.target.value)} />
+          </label>
+          <Button disabled={busy || !title.trim()}>
+            Save
+          </Button>
+          <Button type="button" variant="outline" onClick={() => setRename(false)}>
+            Cancel
+          </Button>
+        </form>}
       <ConfirmDialog open={remove} error={remove ? error : null} title="Delete conversation?" busy={busy} onCancel={() => setRemove(false)} onConfirm={() => void onDelete().then(saved => {
       if (saved) setRemove(false);
     })}>

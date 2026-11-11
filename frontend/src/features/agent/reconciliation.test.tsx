@@ -45,7 +45,7 @@ it('keeps Stop response after an older canonical read resolves', async () => {
   renderPage(<AgentChatPage />);
   await waitFor(() => expect(fetched).toBe(true));
   const stop = screen.getByRole('button', {
-    name: /^stop$/i
+    name: /^stop generating$/i
   });
   await userEvent.setup().click(stop);
   await waitFor(() => expect(stop).toBeDisabled());

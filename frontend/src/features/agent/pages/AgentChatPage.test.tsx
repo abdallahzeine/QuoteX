@@ -51,8 +51,8 @@ describe('chat HTTP and accessible interactions', () => {
   it.each(['queued', 'running', 'awaiting_approval'])('shows Stop and prevents sending while %s', async status => {
     const cancel = vi.fn(() => ({ ...run, status, cancel_requested: true }))
     mount({ ...chatHandlers({ ...run, status }), 'POST /api/agent/runs/12/cancel/': cancel })
-    const stop = await screen.findByRole('button', { name: /^stop$/i })
-    expect(screen.getByRole('button', { name: /^send$/i })).toBeDisabled()
+    const stop = await screen.findByRole('button', { name: /^stop generating$/i })
+    expect(screen.queryByRole('button', { name: /^send message$/i })).toBeNull()
     await userEvent.setup().click(stop)
     await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1))
   })
@@ -68,11 +68,11 @@ describe('chat HTTP and accessible interactions', () => {
     const send = vi.fn(c => { expect(body(c)).toEqual({ text: 'Review this' }); return pending.promise })
     mount({ ...chatHandlers(), 'POST /api/agent/conversations/7/messages/': send })
     const user = userEvent.setup()
-    const draft = await screen.findByRole('textbox', { name: /message/i })
+    const draft = await screen.findByRole('textbox', { name: /^message input$/i })
     await user.type(draft, '   ')
-    expect(screen.getByRole('button', { name: /^send$/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^send message$/i })).toBeDisabled()
     await user.clear(draft); await user.type(draft, 'Review this')
-    await user.dblClick(screen.getByRole('button', { name: /^send$/i }))
+    await user.dblClick(screen.getByRole('button', { name: /^send message$/i }))
     expect(send).toHaveBeenCalledTimes(1)
     const config = transport.requests.mock.calls.find(([c]) => c.method === 'post')![0]
     pending.reject(httpError(config, { detail: 'Provider unavailable' }))
@@ -97,7 +97,7 @@ describe('chat HTTP and accessible interactions', () => {
     const list = vi.fn<Parameters<typeof wire>[0][string]>(() => page([conversation]))
     mount({ ...chatHandlers(), 'GET /api/agent/conversations/': list, 'POST /api/agent/conversations/': create })
     const user = userEvent.setup()
-    await user.type(await screen.findByRole('textbox', { name: /search.*conversation/i }), 'Acme')
+    await user.type(await screen.findByRole('searchbox', { name: /search.*conversation/i }), 'Acme')
     await waitFor(() => expect(list.mock.calls.some(([c]) => urlOf(c).query.get('search') === 'Acme')).toBe(true))
     await user.click(screen.getByRole('button', { name: /new.*conversation|new chat/i }))
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
@@ -113,6 +113,21 @@ describe('chat HTTP and accessible interactions', () => {
     await user.click(screen.getByRole('button', { name: /delete.*conversation|delete.*Quote review/i }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^delete$/i }))
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+  })
+  it('keeps a draft per conversation when switching and restores it on the way back', async () => {
+    const other = { ...conversation, id: 8, title: 'Second chat' }
+    mount({ ...chatHandlers(), 'GET /api/agent/conversations/': () => page([conversation, other]),
+      'GET /api/agent/conversations/8/': () => ({ ...other, latest_run: null }),
+      'GET /api/agent/conversations/8/messages/': () => ({ results: [], has_more: false, next_seq: 0 }) })
+    const user = userEvent.setup()
+    const input = await screen.findByRole('textbox', { name: /^message input$/i })
+    await waitFor(() => expect(input).toBeEnabled())
+    await user.type(input, 'Draft for 7')
+    await user.click(screen.getByRole('button', { name: 'Second chat' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Second chat' })).toBeVisible())
+    expect(screen.getByRole('textbox', { name: /^message input$/i })).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: 'Quote review' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /^message input$/i })).toHaveValue('Draft for 7'))
   })
   it('loads the selected conversation even when it is not newest', async () => {
     mount({ ...chatHandlers(), 'GET /api/agent/conversations/': () => page([
@@ -150,6 +165,7 @@ describe('chat HTTP and accessible interactions', () => {
     expect(await screen.findAllByText('Finished once')).toHaveLength(1)
     expect(screen.queryByText('{"deleted":true}')).toBeNull()
     const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /1 tool call/i }))
     await user.click(screen.getByRole('button', { name: /quote_delete/i }))
     expect(screen.getByText(/quote_id/)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Q-9' })).toHaveAttribute('href', '/quotes/9/')
