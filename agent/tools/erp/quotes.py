@@ -108,7 +108,10 @@ TOOLS = (
     ),
     erp_tool(
         "quote_get",
-        "Get one quote with its items, totals and the documents created from it.",
+        "Get one quote with its items, totals and profit. It lists the quote's sales order, "
+        "if any, plus the delivery notes and invoices made directly from the quote. "
+        "Delivery notes and the invoice made from the sales order are not listed here; use "
+        "sales_order_get for those.",
         risk=Risk.READ, uses=("quotes.get_quote",), handler=_get,
         properties={"quote_id": QUOTE_ID}, required=("quote_id",),
     ),

@@ -43,3 +43,18 @@ class CustomerActionSchemaTests(SimpleTestCase):
         with self.assertRaises(ValidationError):
             validate_arguments(tool.input_schema,
                                {"customer_id": 1, "action_id": 2, "due_date": "31/12/2026"})
+
+
+class DocumentDescriptionTests(SimpleTestCase):
+    """What the descriptions promise matches what the services return."""
+
+    def text(self, name):
+        return " ".join(find_tool(name).description.lower().split())
+
+    def test_quote_get_lists_only_what_is_made_directly_from_the_quote(self):
+        # quote_detail_payload: the sales order, and the delivery notes and invoices whose
+        # quote is this quote. Documents made from the order show up on the order.
+        description = self.text("quote_get")
+        self.assertIn("sales order", description)
+        self.assertIn("directly from the quote", description)
+        self.assertIn("sales_order_get", description)
