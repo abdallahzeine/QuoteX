@@ -1,47 +1,71 @@
-"""Invoice tools (SPEC 8.3). Contract stub: the declarations are final, the handlers are
-not written yet. Follow ``taxes.py``.
+"""Invoice tools (SPEC 8.3).
 
-Refs: ``record_ref("invoice", id, invoice_number)``. Payloads:
-``payloads.invoices.invoice_list_payload``, ``invoice_detail_payload``.
+Refs: ``record_ref("invoice", id, invoice_number)``.
 """
 
-from agent.tools.base import Risk
+from backend.payloads.invoices import invoice_detail_payload, invoice_list_payload
+from backend.services import invoices
 
-from ._adapter import DATE_ARG, PAGE_ARG, erp_tool, id_arg, text_arg
+from agent.tools.base import Risk, ToolResult
+
+from ._adapter import (DATE_ARG, PAGE_ARG, deleted_result, erp_tool, id_arg, page_result,
+                       record_ref, record_result, text_arg)
 
 INVOICE_ID = id_arg("invoice")
+PAYMENT_FIELDS = ("payment_method", "payment_reference")
+
+
+def _ref(invoice):
+    return record_ref("invoice", invoice.id, invoice.invoice_number)
+
+
+def _detail(invoice, summary):
+    return record_result(invoice_detail_payload(invoice), ref=_ref(invoice), summary=summary)
 
 
 def _list(ctx, args):
-    """``invoices.list_invoices(customer=customer_name, status, date_from, date_to,
-    page)``; ``page_result(..., kind="invoice", noun="invoice",
-    label=lambda row: row["invoice_number"])``."""
-    raise NotImplementedError
+    page = invoices.list_invoices(
+        customer=args.get("customer_name", "").strip(), status=args.get("status", ""),
+        date_from=args.get("date_from"), date_to=args.get("date_to"), page=args.get("page", 1))
+    return page_result(page, invoice_list_payload, kind="invoice", noun="invoice",
+                       label=lambda row: row["invoice_number"])
 
 
 def _get(ctx, args):
-    """``invoices.get_invoice(invoice_id)``."""
-    raise NotImplementedError
+    invoice = invoices.get_invoice(args["invoice_id"])
+    return _detail(invoice, f"Invoice {invoice.invoice_number} ({invoice.status}).")
 
 
 def _create(ctx, args):
-    """``source`` "sales_order": ``create_invoice_from_sales_order(source_id,
-    delivery_note_id)``; "delivery_note": ``create_invoice_from_delivery_note(source_id)``;
-    "quote": ``create_invoice_from_quote(source_id)``. ``delivery_note_id`` with another
-    source is an error result. A duplicate is a RuleViolation with details ``invoice``."""
-    raise NotImplementedError
+    source, source_id = args["source"], args["source_id"]
+    if source == "sales_order":
+        invoice = invoices.create_invoice_from_sales_order(source_id,
+                                                           args.get("delivery_note_id"))
+    elif "delivery_note_id" in args:
+        return ToolResult.error(
+            "delivery_note_id is only allowed with the sales_order source; to invoice a "
+            "delivery note use source delivery_note and its id as source_id.")
+    elif source == "delivery_note":
+        invoice = invoices.create_invoice_from_delivery_note(source_id)
+    else:
+        invoice = invoices.create_invoice_from_quote(source_id)
+    return _detail(invoice, f"Created invoice {invoice.invoice_number} from "
+                            f"{source.replace('_', ' ')} {source_id}.")
 
 
 def _set_payment(ctx, args):
-    """``paid`` true: ``mark_invoice_paid(invoice_id, **given)`` passing only the payment
-    fields present in ``args`` (an absent field keeps the stored value; "" clears it). ``paid`` false: ``mark_invoice_unpaid(invoice_id)``."""
-    raise NotImplementedError
+    if args["paid"]:
+        given = {field: args[field] for field in PAYMENT_FIELDS if field in args}
+        invoice = invoices.mark_invoice_paid(args["invoice_id"], **given)
+    else:
+        invoice = invoices.mark_invoice_unpaid(args["invoice_id"])
+    return _detail(invoice, f"Invoice {invoice.invoice_number} is now {invoice.status}.")
 
 
 def _revert(ctx, args):
-    """``get_invoice`` for the label, then ``revert_invoice``; ``deleted_result``."""
-    raise NotImplementedError
-
+    ref = _ref(invoices.get_invoice(args["invoice_id"]))
+    invoices.revert_invoice(args["invoice_id"])
+    return deleted_result(ref, f"Reverted invoice {ref.label}.")
 
 TOOLS = (
     erp_tool(
