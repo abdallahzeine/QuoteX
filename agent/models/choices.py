@@ -50,7 +50,9 @@ class RunStatus(models.TextChoices):
 
 
 # At most one run per conversation may be in one of these (SPEC 5). An interrupted run is
-# not active: the user may send a new message, and resuming it is then refused.
+# not active: the user may send a new message, and resuming it is then refused, because
+# only a conversation's latest run can be resumed. A failed or interrupted run can be
+# resumed (runtime.runs.resume, runtime.loop.RESUMABLE_STATUSES).
 ACTIVE_RUN_STATUSES = (RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.AWAITING_APPROVAL)
 FINAL_RUN_STATUSES = (RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.CANCELLED)
 
