@@ -1,17 +1,16 @@
-"""Company (the user's own business profiles) tools (SPEC 8.3). Contract stub: the
-declarations are final, the handlers are not written yet. Follow ``taxes.py``.
+"""Company (the user's own business profiles) tools (SPEC 8.3).
 
-No logo: the agent has no file channel (SPEC 1.2); ``files`` is never passed.
-Wire names: ``additional_number`` is ``add_no`` (RENAMES), in both directions: arguments go
-through ``to_wire(args, RENAMES)`` and every result through ``record_result(...,
-renames=RENAMES)`` or ``page_result(..., renames=RENAMES)``, so output never says
-``add_no``. Refs: ``record_ref("company",
-id, name)``. Payloads: ``payloads.companies.company_payload``, ``company_stats_payload``.
+No logo: the agent has no file channel (SPEC 1.2); ``files`` is never passed. The tool
+name ``additional_number`` is the wire name ``add_no`` (RENAMES), in both directions.
 """
+
+from backend.payloads.companies import company_payload, company_stats_payload
+from backend.services import companies
 
 from agent.tools.base import Risk
 
-from ._adapter import PAGE_ARG, erp_tool, id_arg, text_arg
+from ._adapter import (PAGE_ARG, deleted_result, erp_tool, id_arg, page_result, record_ref,
+                       record_result, text_arg, to_wire)
 
 RENAMES = {"additional_number": "add_no"}
 COMPANY_ID = id_arg("company")
@@ -35,36 +34,44 @@ FIELDS = {
 }
 
 
+def _ref(company):
+    return record_ref("company", company.id, company.name)
+
+
 def _list(ctx, args):
-    """``companies.list_companies(search, status, page)``; ``page_result(page,
-    company_payload, kind="company", noun="company", plural="companies",
-    renames=RENAMES)``."""
-    raise NotImplementedError
+    page = companies.list_companies(search=args.get("search", "").strip(),
+                                    status=args.get("status", ""), page=args.get("page", 1))
+    return page_result(page, company_payload, kind="company", noun="company",
+                       plural="companies", renames=RENAMES)
 
 
 def _get(ctx, args):
-    """``companies.get_company`` and ``companies.get_company_stats``; content is
-    ``company_payload`` plus ``"stats": company_stats_payload(...)``."""
-    raise NotImplementedError
+    company = companies.get_company(args["company_id"])
+    stats = companies.get_company_stats(company.id)
+    payload = {**company_payload(company), "stats": company_stats_payload(stats)}
+    return record_result(payload, ref=_ref(company), renames=RENAMES,
+                         summary=f'Company "{company.name}" with document statistics.')
 
 
 def _create(ctx, args):
-    """``companies.create_company(to_wire(args, RENAMES))``; ``company_payload``."""
-    raise NotImplementedError
+    company = companies.create_company(to_wire(args, RENAMES))
+    return record_result(company_payload(company), ref=_ref(company), renames=RENAMES,
+                         summary=f'Created company "{company.name}".')
 
 
 def _update(ctx, args):
-    """``companies.get_company`` merged with the given fields (as ``taxes._update``), then
-    ``companies.update_company``; ``company_payload``."""
-    raise NotImplementedError
+    current = company_payload(companies.get_company(args["company_id"]))
+    data = {key: value for key, value in current.items() if key not in ("id", "logo")}
+    data |= to_wire(args, RENAMES, exclude=("company_id",))
+    company = companies.update_company(args["company_id"], data)
+    return record_result(company_payload(company), ref=_ref(company), renames=RENAMES,
+                         summary=f'Updated company "{company.name}".')
 
 
 def _delete(ctx, args):
-    """``companies.get_company`` for the label, then ``companies.delete_company(id,
-    force)``. Without force a linked company raises Conflict: the error result's details
-    carry ``code`` "restricted" and the ``stats``."""
-    raise NotImplementedError
-
+    ref = _ref(companies.get_company(args["company_id"]))
+    companies.delete_company(args["company_id"], force=args.get("force", False))
+    return deleted_result(ref, f'Deleted company "{ref.label}".')
 
 TOOLS = (
     erp_tool(
