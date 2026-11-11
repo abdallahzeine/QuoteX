@@ -7,7 +7,9 @@ missing or empty. Modules are named ``test_live_*.py``.
 
 Use ``live_provider()`` for a ready adapter and ``live_connection()`` for a ready
 ``LLMConnection`` row (the key encrypted with the test key). Hosted free models are often
-rate-limited, so wrap model calls in ``with_retry``. Assert behaviour, never wording.
+rate-limited, so wrap model calls in ``with_retry`` (``check_with_retry`` for ``check()``,
+which reports failures instead of raising). Assert behaviour, never wording, and never a
+choice the model is free to make: a small local model must pass when the adapter is right.
 """
 
 import os
@@ -63,6 +65,16 @@ def live_connection(**fields) -> LLMConnection:
                        "context_window": LIVE_CONTEXT_WINDOW})
     row.update(fields)
     return LLMConnection.objects.create(**row)
+
+
+def check_with_retry(provider, waits=RETRY_WAITS_S):
+    """``provider.check()``, run again after a wait while it reports a rate limit (429).
+    ``check`` never raises ProviderError, so ``with_retry`` cannot help it."""
+    for wait in (*waits, None):
+        result = provider.check()
+        if result.ok or "429" not in result.message or wait is None:
+            return result
+        time.sleep(wait)
 
 
 def with_retry(call, waits=RETRY_WAITS_S):
