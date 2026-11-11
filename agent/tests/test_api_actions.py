@@ -1,5 +1,4 @@
 """Action endpoints call their public contracts; later-phase facilities are mocked."""
-from dataclasses import dataclass
 from unittest.mock import patch
 from cryptography.fernet import Fernet
 from django.test import TestCase, override_settings
@@ -114,3 +113,13 @@ class AgentActionsTests(TestCase):
         for bad in ['../x','/x','C:/x','a\\b','SKILL.md']:
             self.assertEqual(self.req('patch',path,{'files':[{'path':bad,'content':'x'}]}).status_code,400)
         self.assertEqual(self.req('patch',path,{'description':'changed'}).json()['files'][0]['content'],'text')
+
+    def test_usage_counts_survive_redaction(self):
+        from agent.models import RunEvent
+        run=Run.objects.create(conversation=self.conversation,usage={'input_tokens':12,'output_tokens':3},error='api_key=secret-example')
+        RunEvent.objects.create(run=run,seq=1,type='message.end',payload={'v':1,'usage':{'input_tokens':12,'output_tokens':3}})
+        response=self.req('get',f'runs/{run.pk}/').json()
+        self.assertEqual(response['usage'],{'input_tokens':12,'output_tokens':3})
+        self.assertNotIn('secret-example',response['error'])
+        event=self.req('get',f'runs/{run.pk}/events/').json()['events'][0]
+        self.assertEqual(event['payload']['usage']['input_tokens'],12)
