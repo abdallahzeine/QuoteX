@@ -1,5 +1,4 @@
 """Connection and workspace input validation and secret storage."""
-import math
 from django.db import transaction
 from rest_framework import serializers
 from agent.conf import agent_conf
@@ -8,6 +7,16 @@ from agent.security import crypto
 from agent.security.url_policy import check_connection_url, UrlPolicyError
 from agent.security.redact import redact_mapping
 from .common import StrictSerializer
+
+
+# Bound JSON numeric options to a portable signed 32-bit range before downstream use.
+MAX_OPTION_NUMBER = 2**31 - 1
+
+
+def supported_number(value):
+    # Comparing integers directly avoids OverflowError from conversion to float.
+    # The same bounds reject NaN and infinities without calling math.isfinite().
+    return type(value) in (int, float) and -MAX_OPTION_NUMBER <= value <= MAX_OPTION_NUMBER
 
 
 def validate_url(value):
@@ -21,8 +30,8 @@ def positive_options(value, allowed):
     if not isinstance(value, dict) or set(value)-set(allowed):
         raise serializers.ValidationError('Expected an object with supported options.')
     for key, number in value.items():
-        if isinstance(number, bool) or not isinstance(number, (float,int)) or not math.isfinite(number) or number<=0:
-            raise serializers.ValidationError(f'{key} must be a positive number.')
+        if not supported_number(number) or number<=0:
+            raise serializers.ValidationError(f'{key} must be positive and no greater than {MAX_OPTION_NUMBER}.')
         if key in ('max_steps','max_concurrent_runs','max_tool_result_chars','max_output_tokens','context_window') and not isinstance(number,int):
             raise serializers.ValidationError(f'{key} must be an integer.')
     return value
@@ -67,8 +76,8 @@ class ConnectionSerializer(SecretSerializer):
         if not isinstance(value,dict) or set(value)-{'max_output_tokens','context_window','temperature','extra'}:
             raise serializers.ValidationError('Invalid provider parameters.')
         positive_options({k:v for k,v in value.items() if k in ('max_output_tokens','context_window')}, ['max_output_tokens','context_window'])
-        if 'temperature' in value and (isinstance(value['temperature'],bool) or not isinstance(value['temperature'],(float,int)) or not math.isfinite(value['temperature'])):
-            raise serializers.ValidationError('temperature must be a finite number.')
+        if 'temperature' in value and not supported_number(value['temperature']):
+            raise serializers.ValidationError(f'temperature must be a number between {-MAX_OPTION_NUMBER} and {MAX_OPTION_NUMBER}.')
         if not isinstance(value.get('extra',{}),dict):
             raise serializers.ValidationError('extra must be an object.')
         return value
