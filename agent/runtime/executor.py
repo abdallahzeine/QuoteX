@@ -17,12 +17,47 @@ transaction sees everything the run wrote. Tests of the loop itself may call
 ``loop.advance`` directly.
 """
 
+import atexit
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+from django.db import connections
+
+from agent.conf import agent_conf
+from agent.models import Run
+from agent.runtime import loop
+from agent.runtime.events import EventWriter
+from agent.runtime.limits import effective_limits
+
+_lock = threading.Lock()
+_recovery_lock = threading.Lock()
+_pool = None
+_jobs = {}  # run id -> marked for another pass
+_recovered = False
+
 
 def submit(run_id: int) -> None:
     """Queue ``loop.advance(run_id)`` on the pool (or run it inline, see above), unless a
     job for ``run_id`` is already queued or running: then mark it for one more pass (see
     above). Each job closes the thread's database connections before and after it runs."""
-    raise NotImplementedError
+    global _pool
+    inline = agent_conf.RUN_INLINE
+    with _lock:
+        if run_id in _jobs:
+            _jobs[run_id] = True
+            return
+        _jobs[run_id] = False
+        if not inline:
+            try:
+                if _pool is None:
+                    _pool = ThreadPoolExecutor(max_workers=effective_limits().max_concurrent_runs,
+                                               thread_name_prefix='agent')
+                _pool.submit(_job, run_id)
+            except BaseException:
+                _jobs.pop(run_id, None)
+                raise
+    if inline:
+        _job(run_id, inline=True)
 
 
 def recover_interrupted_runs() -> int:
@@ -30,15 +65,56 @@ def recover_interrupted_runs() -> int:
     ``interrupted``, with a ``run.status`` event each. ``active_since`` is cleared without
     adding to ``active_seconds``: when the process stopped is unknown, and downtime does
     not count. Returns how many were marked."""
-    raise NotImplementedError
+    count = 0
+    for run_id in Run.objects.filter(status__in=['queued', 'running']).values_list('pk', flat=True):
+        changed = Run.objects.filter(pk=run_id, status__in=['queued', 'running']).update(
+            status='interrupted', active_since=None)
+        if changed:
+            EventWriter(run_id).status('interrupted')
+            count += 1
+    return count
 
 
 def ensure_recovered() -> None:
     """Call ``recover_interrupted_runs`` once per process; the agent API calls this on its
     first request after start, before any other run control. Thread-safe and idempotent."""
-    raise NotImplementedError
+    global _recovered
+    with _recovery_lock:
+        if not _recovered:
+            recover_interrupted_runs()
+            _recovered = True
 
 
 def shutdown(wait: bool = False) -> None:
     """Stop the pool (tests and process exit)."""
-    raise NotImplementedError
+    global _pool
+    with _lock:
+        pool, _pool = _pool, None
+    if pool is not None:
+        pool.shutdown(wait=wait)
+
+
+def _job(run_id, *, inline=False):
+    # Inline execution must keep the caller's test transaction and connection alive.
+    if not inline:
+        connections.close_all()
+    registered = True
+    try:
+        while True:
+            loop.advance(run_id)
+            with _lock:
+                if _jobs[run_id]:
+                    _jobs[run_id] = False
+                else:
+                    del _jobs[run_id]
+                    registered = False
+                    break
+    finally:
+        if registered:
+            with _lock:
+                _jobs.pop(run_id, None)
+        if not inline:
+            connections.close_all()
+
+
+atexit.register(shutdown)
