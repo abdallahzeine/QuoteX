@@ -99,8 +99,9 @@ def page_result(page, row: Callable, *, kind: str, noun: str, plural: str | None
     return ToolResult(content=envelope, summary=summary, refs=refs)
 
 
-def deleted_result(ref: ObjectRef, summary: str) -> ToolResult:
-    content = {"deleted": True, "kind": ref.kind, "id": ref.id, "label": ref.label}
+def deleted_result(ref: ObjectRef, summary: str, *, kind: str | None = None) -> ToolResult:
+    """A deletion; ``kind`` overrides the content's kind when the ref points at a parent."""
+    content = {"deleted": True, "kind": kind or ref.kind, "id": ref.id, "label": ref.label}
     return ToolResult(content=content, summary=summary, refs=(ref,))
 
 

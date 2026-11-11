@@ -1,15 +1,16 @@
-"""Customer and customer action tools (SPEC 8.3). Contract stub: the declarations are
-final, the handlers are not written yet. Follow ``taxes.py``.
+"""Customer and customer action tools (SPEC 8.3).
 
-Refs: ``record_ref("customer", id, name)``; an action's ref is the customer's ref with the
-action title as label (``ObjectRef("customer", customer_id, title, "/customers/<id>/")``).
-Payloads: ``payloads.common.customer_brief`` (list rows, create, update),
-``payloads.customers.customer_profile_payload`` (get), ``customer_action_payload``.
+A customer action's ref points at its customer, labelled with the action title.
 """
 
-from agent.tools.base import Risk
+from backend.payloads.common import customer_brief
+from backend.payloads.customers import customer_action_payload, customer_profile_payload
+from backend.services import customers
 
-from ._adapter import PAGE_ARG, erp_tool, id_arg, text_arg
+from agent.tools.base import ObjectRef, Risk
+
+from ._adapter import (PAGE_ARG, deleted_result, erp_tool, id_arg, page_result, record_ref,
+                       record_result, text_arg, to_wire)
 
 CUSTOMER_ID = id_arg("customer")
 ACTION_ID = id_arg("customer action")
@@ -25,50 +26,74 @@ ACTION_FIELDS = {
 }
 
 
+def _ref(customer):
+    return record_ref("customer", customer.id, customer.name)
+
+
+def _action_result(customer_id, action, verb):
+    ref = ObjectRef("customer", customer_id, action.title, f"/customers/{customer_id}/")
+    return record_result(customer_action_payload(action), ref=ref,
+                         summary=f'{verb} action "{action.title}" for customer {customer_id}.')
+
+
+def _plural(count, noun):
+    return f"{count} {noun}" + ("" if count == 1 else "s")
+
+
 def _search(ctx, args):
-    """``customers.list_customers(search, ordering, page)``; ``page_result(page,
-    customer_brief, kind="customer", noun="customer")``."""
-    raise NotImplementedError
+    page = customers.list_customers(search=args.get("search", "").strip(),
+                                    ordering=args.get("ordering", "name"),
+                                    page=args.get("page", 1))
+    return page_result(page, customer_brief, kind="customer", noun="customer")
 
 
 def _get(ctx, args):
-    """``customers.get_customer_profile(customer_id)``; ``customer_profile_payload``;
-    summary names the customer and counts documents and open actions."""
-    raise NotImplementedError
+    profile = customers.get_customer_profile(args["customer_id"])
+    payload = customer_profile_payload(profile)
+    summary = (f'Customer "{profile.customer.name}": '
+               f'{_plural(profile.stats["total_documents"], "document")}, '
+               f'{_plural(profile.stats["open_actions"], "open action")}.')
+    return record_result(payload, ref=_ref(profile.customer), summary=summary)
 
 
 def _create(ctx, args):
-    """``customers.create_customer(to_wire(args))``; ``customer_brief``."""
-    raise NotImplementedError
+    customer = customers.create_customer(to_wire(args))
+    return record_result(customer_brief(customer), ref=_ref(customer),
+                         summary=f'Created customer "{customer.name}".')
 
 
 def _update(ctx, args):
-    """``customers.update_customer(customer_id, data, partial=True)`` (the service merges
-    omitted fields); ``customer_brief``."""
-    raise NotImplementedError
+    customer = customers.update_customer(
+        args["customer_id"], to_wire(args, exclude=("customer_id",)), partial=True)
+    return record_result(customer_brief(customer), ref=_ref(customer),
+                         summary=f'Updated customer "{customer.name}".')
 
 
 def _delete(ctx, args):
-    """``customers.get_customer`` for the label, then ``customers.delete_customer``;
-    ``deleted_result``. Refused while quotes, sales orders or invoices use the customer."""
-    raise NotImplementedError
+    ref = _ref(customers.get_customer(args["customer_id"]))
+    customers.delete_customer(args["customer_id"])
+    return deleted_result(ref, f'Deleted customer "{ref.label}".')
 
 
 def _action_create(ctx, args):
-    """``customers.create_customer_action(customer_id, data)``; ``customer_action_payload``."""
-    raise NotImplementedError
+    action = customers.create_customer_action(
+        args["customer_id"], to_wire(args, exclude=("customer_id",)))
+    return _action_result(args["customer_id"], action, "Created")
 
 
 def _action_update(ctx, args):
-    """``customers.update_customer_action(customer_id, action_id, data)`` (partial merge
-    in the service); ``customer_action_payload``."""
-    raise NotImplementedError
+    action = customers.update_customer_action(
+        args["customer_id"], args["action_id"],
+        to_wire(args, exclude=("customer_id", "action_id")))
+    return _action_result(args["customer_id"], action, "Updated")
 
 
 def _action_delete(ctx, args):
-    """``customers.delete_customer_action(customer_id, action_id)``; ``deleted_result``
-    with kind "customer_action" (label: the action id)."""
-    raise NotImplementedError
+    customers.delete_customer_action(args["customer_id"], args["action_id"])
+    ref = ObjectRef("customer", args["customer_id"], str(args["action_id"]),
+                    f"/customers/{args['customer_id']}/")
+    return deleted_result(ref, f"Deleted action {args['action_id']} of customer "
+                               f"{args['customer_id']}.", kind="customer_action")
 
 
 TOOLS = (
