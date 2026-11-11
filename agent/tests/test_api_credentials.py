@@ -20,6 +20,7 @@ class ConfigurationCredentialTests(TestCase):
             {'params': {'extra': {'auth': {'value': SECRET}}}},
             {'params': {'extra': {'headers': {'X-Custom': SECRET}}}},
             {'params': {'extra': {'items': [{'name': 'Authorization', 'value': SECRET}]}}},
+            {'params': {'extra': {'pairs': [['Authorization', SECRET]]}}},
             {'params': {'extra': {'endpoint': 'https://example.test/?token='+SECRET}}},
         ]
         for values in cases:
@@ -39,6 +40,9 @@ class ConfigurationCredentialTests(TestCase):
         row = McpServer.objects.create(name='safe', slug='safe', command='server')
         for values in [ {'args':['--api-key',SECRET]}, {'args':['--token='+SECRET]},
                         {'args':['--header','X-Custom: '+SECRET]},
+                        {'args':['-H','X-Custom: '+SECRET]},
+                        {'args':['-u','user:'+SECRET]},
+                        {'args':['--accessToken',SECRET]},
                         {'args':['https://example.test/?password='+SECRET]},
                         {'command':'server --password='+SECRET},
                         {'url':'https://example.test/?api_key='+SECRET}]:
