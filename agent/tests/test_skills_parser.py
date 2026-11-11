@@ -1,9 +1,14 @@
 """SKILL.md contracts, Unicode limits and untrusted YAML boundaries."""
+import datetime
 from unittest.mock import patch
 from django.test import SimpleTestCase
 from agent.skills.parser import (parse_skill_md, render_skill_md, validate_skill,
                                  SkillFormatError)
 from agent.tests.skills_support import markdown, parsed
+
+
+def front(extra):
+    return '---\nname: safe\ndescription: safe\n' + extra + '\n---\nBody'
 
 
 class SkillParserTests(SimpleTestCase):
@@ -37,19 +42,43 @@ class SkillParserTests(SimpleTestCase):
                 parse_skill_md(text)
             execute.assert_not_called()
 
-    def test_deep_or_recursive_metadata_fails_controllably_if_rejected(self):
-        # No undocumented depth threshold: bounded metadata may be supported or rejected,
-        # but raw RecursionError/YAMLError and unsafe rendering are not public contracts.
+    def test_deep_or_recursive_metadata_is_rejected(self):
         for extra in ('extra: &self [*self]', 'extra: ' + '[' * 160 + '0' + ']' * 160):
-            with self.subTest(extra=extra[:30]):
-                try:
-                    skill = parse_skill_md('---\nname: safe\ndescription: safe\n' + extra + '\n---\nBody')
-                    rendered = render_skill_md(skill)
-                    self.assertIsInstance(rendered, str)
-                    self.assertLess(len(rendered), 100000)
-                except SkillFormatError:
-                    pass
+            with self.subTest(extra=extra[:30]), self.assertRaises(SkillFormatError):
+                parse_skill_md(front(extra))
 
+    def test_alias_and_event_budgets_are_enforced_before_construction(self):
+        # Only the event loop catches these: the constructed value would be small and shallow.
+        too_many_aliases = 'a: &a x\n' + ''.join(f'k{i}: *a\n' for i in range(51))
+        too_many_events = 'items: [' + ', '.join(['1'] * 10100) + ']'
+        for extra in (too_many_aliases, too_many_events):
+            with self.subTest(extra=extra[:20]), patch('yaml.safe_load',
+                    side_effect=AssertionError('constructed before the guards ran')):
+                with self.assertRaises(SkillFormatError):
+                    parse_skill_md(front(extra))
+
+    def test_merge_key_chain_is_rejected_before_any_expansion(self):
+        lines = ['m0: &m0 {a: 1}'] + [f'm{i}: &m{i} {{<<: [*m{i - 1}, *m{i - 1}]}}'
+                                      for i in range(1, 21)]
+        with patch('yaml.constructor.SafeConstructor.flatten_mapping',
+                   side_effect=AssertionError('merge keys were expanded')):
+            with self.assertRaises(SkillFormatError) as error:
+                parse_skill_md(front('\n'.join(lines)))
+        self.assertIn('merge', str(error.exception).lower())
+
+    def test_every_spelling_of_a_merge_key_is_rejected(self):
+        for extra in ('base: &b {a: 1}\nx:\n  <<: *b', 'x:\n  !!merge "<<": {a: 1}',
+                      'base: &b {a: 1}\n<<: *b'):
+            with self.subTest(extra=extra), self.assertRaises(SkillFormatError):
+                parse_skill_md(front(extra))
+
+    def test_plain_yaml_features_still_round_trip(self):
+        # A quoted "<<" is an ordinary string key; anchors and aliases of values stay valid.
+        skill = parsed(metadata={'<<': 'quoted', 'tags': ['a', 'b'], 'when': datetime.date(2026, 1, 2),
+                                 'nested': {'ok': True, 'n': 1.5}})
+        self.assertEqual(parse_skill_md(render_skill_md(skill)), skill)
+        self.assertEqual(parse_skill_md(front('base: &b [1, 2]\ncopy: *b')).metadata,
+                         {'base': [1, 2], 'copy': [1, 2]})
 
 def invalid_text(text):
     def test(self):

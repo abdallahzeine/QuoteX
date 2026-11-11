@@ -1,9 +1,10 @@
 """Bounded safe YAML; metadata stays inert and retains YAML scalar/container types."""
 import yaml
-from yaml.events import AliasEvent, CollectionStartEvent, CollectionEndEvent
+from yaml.events import AliasEvent, CollectionStartEvent, CollectionEndEvent, ScalarEvent
 from .parser import SkillFormatError
 
 MAX_YAML_CHARS = 200 * 1024
+MERGE_TAG = 'tag:yaml.org,2002:merge'
 
 
 class MetadataDumper(yaml.SafeDumper):
@@ -37,6 +38,10 @@ def load_mapping(text):
     try:
         depth = aliases = count = 0
         for event in yaml.parse(text, Loader=yaml.SafeLoader):
+            if isinstance(event, ScalarEvent) and (
+                    event.tag == MERGE_TAG or (event.value == '<<' and event.implicit[0])):
+                # Merge expansion runs inside safe_load and can double work per level.
+                raise SkillFormatError("Merge keys (<<) are not supported in front matter")
             count += 1
             aliases += isinstance(event, AliasEvent)
             depth += isinstance(event, CollectionStartEvent)
