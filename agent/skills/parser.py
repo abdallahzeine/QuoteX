@@ -33,6 +33,12 @@ class ParsedSkill:
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
 
+def normalize_body(text: str) -> str:
+    """The one body form: LF line ends, no leading or trailing whitespace. Import and the
+    editor both store this, so export then import returns the same body."""
+    return text.replace("\r\n", "\n").strip()
+
+
 def parse_skill_md(text: str) -> ParsedSkill:
     """Parse bounded, safe front matter and a stripped Markdown body."""
     from ._yaml import load_mapping
@@ -49,7 +55,7 @@ def parse_skill_md(text: str) -> ParsedSkill:
     data = load_mapping("\n".join(lines[1:end]))
     name, description = data.pop("name", None), data.pop("description", None)
     skill = ParsedSkill(name, description.strip() if isinstance(description, str) else description,
-                        "\n".join(lines[end + 1:]).strip(), data)
+                        normalize_body("\n".join(lines[end + 1:])), data)
     validate_skill(skill)
     return skill
 

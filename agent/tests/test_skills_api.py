@@ -183,3 +183,30 @@ class SkillHttpTests(SkillsCase):
             response = post(oversized)
             self.assertEqual(response.status_code, 400)
             self.assertIn('file', response.json())
+
+    def test_editor_normalises_the_body_like_import_so_export_reimports_identically(self):
+        from agent.skills.importer import read_upload
+        payload = {'name': 'fixture-skill', 'description': 'Fixture instructions',
+                   'body': '\r\n\r\n  First line\r\n    indented\r\n\r\n  \n'}
+        response = self.req('post', data=payload)
+        self.assertEqual(response.status_code, 201)
+        row = Skill.objects.get()
+        self.assertEqual(response.json()['body'], row.body)
+        exported = read_upload('out.zip', self.req('get', f'{row.pk}/export/').content)
+        self.assertEqual(exported.skill.body, row.body)
+        self.assertEqual(row.body, 'First line\n    indented')
+        self.assertEqual(self.req('patch', f'{row.pk}/', {'body': '\n edited \n'}).json()['body'], 'edited')
+
+    def test_body_and_description_caps_come_from_agent_conf(self):
+        from django.test import override_settings
+        base = {'name': 'fixture-skill', 'description': 'Fixture instructions', 'body': 'b' * 10}
+        with override_settings(AGENT={'SKILLS': {'max_body_chars': 10, 'max_description_chars': 20}}):
+            self.assertEqual(self.req('post', data=base).status_code, 201)
+            for key in ('body', 'description'):
+                response = self.req('post', data=base | {'name': 'other-' + key, key: 'x' * 21})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(key, response.json())
+        with override_settings(AGENT={'SKILLS': {'max_body_chars': 60_000, 'max_description_chars': 2_000,
+                                                 'max_file_bytes': 300_000}}):
+            big = base | {'name': 'big-one', 'body': 'b' * 55_000, 'description': 'd' * 1_500}
+            self.assertEqual(self.req('post', data=big).status_code, 201)

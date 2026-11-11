@@ -85,7 +85,8 @@ class SkillFileInput(serializers.Serializer):
 
 class SkillSerializer(StrictSerializer):
     files=SkillFileInput(many=True,required=False)
-    body=serializers.CharField(max_length=50000,allow_blank=True,required=False,trim_whitespace=False)
+    description=serializers.CharField()  # the cap is agent_conf.SKILLS, checked below
+    body=serializers.CharField(allow_blank=True,required=False,trim_whitespace=False)
 
     class Meta:
         model=Skill
@@ -95,6 +96,21 @@ class SkillSerializer(StrictSerializer):
     def validate_name(self,value):
         if not re.fullmatch(r'[a-z0-9-]{1,64}',value):
             raise serializers.ValidationError('Use 1 to 64 lowercase letters, digits or hyphens.')
+        return value
+
+    def validate_description(self,value):
+        return self.capped(value,'max_description_chars','Description')
+
+    def validate_body(self,value):
+        from agent.skills.parser import normalize_body
+        return self.capped(normalize_body(value),'max_body_chars','Body')
+
+    @staticmethod
+    def capped(value,key,label):
+        from agent.conf import agent_conf
+        limit=agent_conf.SKILLS[key]
+        if len(value)>limit:
+            raise serializers.ValidationError(f'{label} exceeds {limit} characters.')
         return value
 
     def validate_files(self,value):
