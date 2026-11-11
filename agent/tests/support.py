@@ -359,3 +359,52 @@ def stand_in_for_later_phases(testcase, *, fake: FakeProvider | None = None,
     replace_function(testcase, "agent.runtime.compaction", "compact", spy)
     spy.memory_store = store
     return spy
+
+
+# --------------------------------------------------------------------------- dispatcher
+
+def make_tool(name: str, handler: Callable, *, risk=None, source: str = "erp"):
+    """A small tool defined by a test. Accepts any object as arguments."""
+    from agent.tools.base import Risk, Tool
+
+    return Tool(name, f"Test tool {name}.", {"type": "object"}, risk or Risk.READ, source,
+                handler)
+
+
+def tax_catalogue(*extra, denied: Iterable[str] = (), policies: dict | None = None):
+    """A Catalogue of the taxes tools plus ``extra`` tools, sorted like the registry's.
+    ``denied`` names taxes tools held back by a deny policy; ``policies`` maps names to
+    rules. Matching ToolPolicy rows are created too, so the catalogue agrees with the
+    database whichever one the code reads."""
+    from agent.models import ToolPolicy
+    from agent.tools.erp import taxes
+    from agent.tools.registry import Catalogue
+
+    denied = tuple(denied)
+    policies = dict(policies or {}) | {name: "deny" for name in denied}
+    for name, rule in policies.items():
+        ToolPolicy.objects.update_or_create(tool_name=name, defaults={"rule": rule})
+    offered = [tool for tool in taxes.TOOLS if tool.name not in denied] + list(extra)
+    return Catalogue(tools=tuple(sorted(offered, key=lambda tool: (tool.source, tool.name))),
+                     denied={tool.name: tool for tool in taxes.TOOLS if tool.name in denied},
+                     policies=policies)
+
+
+def assistant_calls(conversation: Conversation, *blocks: ToolUseBlock, text: str = ""):
+    """Append an assistant message holding ``blocks`` (after an optional text block)."""
+    return add_message(conversation, "assistant",
+                       ([TextBlock(text)] if text else []) + list(blocks),
+                       usage=DEFAULT_USAGE)
+
+
+def last_message(conversation: Conversation):
+    from agent.llm.types import content_from_json
+
+    row = conversation.messages.order_by("-seq").first()
+    return row, content_from_json(row.content)
+
+
+def event_rows(run: Run, *types: str) -> list[tuple[str, dict]]:
+    """(type, payload) of the run's events in seq order, only ``types`` when given."""
+    return [(event.type, event.payload) for event in run.events.order_by("seq")
+            if not types or event.type in types]
