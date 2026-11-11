@@ -10,6 +10,24 @@ from agent.tests.skills_support import archive, markdown, parsed
 
 
 class SkillUploadTests(SimpleTestCase):
+    def setUp(self):
+        super().setUp()
+        # Upload parsing is in-memory. A future accidental extraction must fail before
+        # any attack path can write outside a temporary test directory.
+        import builtins
+        original_open = builtins.open
+        def read_only_open(file, mode='r', *args, **kwargs):
+            if any(flag in mode for flag in 'wax+'):
+                raise AssertionError('Upload parsing attempted a filesystem write')
+            return original_open(file, mode, *args, **kwargs)
+        guards = [patch('builtins.open', new=read_only_open)]
+        guards += [patch(target, side_effect=AssertionError('Upload must not extract/write'))
+                   for target in ('pathlib.Path.write_text', 'pathlib.Path.write_bytes',
+                                  'os.open', 'zipfile.ZipFile.extract', 'zipfile.ZipFile.extractall')]
+        for guard in guards:
+            guard.start()
+            self.addCleanup(guard.stop)
+
     def test_single_case_insensitive_utf8_skill(self):
         bundle = read_upload('sKiLl.MD', markdown(body='العربية 😀').encode())
         self.assertEqual(bundle.skill.body, 'العربية 😀')

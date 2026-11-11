@@ -21,6 +21,13 @@ class SkillRegistryTests(SkillsCase):
         self.assertEqual(infos[0].files, ('reference.md',))
         self.assertFalse(any(i.overrides_builtin for i in infos))
 
+    def test_reference_listing_sorted_and_skill_md_excluded(self):
+        folder = self.builtin()
+        (folder / 'a.md').write_text('first', encoding='utf-8')
+        (folder / 'z.md').write_text('last', encoding='utf-8')
+        info = registry.builtin_skills()[0]
+        self.assertEqual(info.files, ('a.md', 'reference.md', 'z.md'))
+
     def test_builtin_scan_sorted_valid_only_and_settings_not_applied(self):
         self.builtin('z-valid')
         self.builtin('a-valid')
@@ -109,6 +116,18 @@ class SkillRegistryTests(SkillsCase):
              patch('subprocess.Popen', side_effect=AssertionError('spawned')):
             self.assertEqual(registry.read_file('fixture-skill', 'skill_probe_never_import.py'), script)
         self.assertNotIn('skill_probe_never_import', sys.modules)
+
+    def test_builtin_reference_symlink_directory_cannot_escape(self):
+        folder = self.builtin()
+        outside = self.root / 'outside'
+        outside.mkdir()
+        (outside / 'secret.md').write_text('OUTSIDE-SECRET', encoding='utf-8')
+        try:
+            (folder / 'refs').symlink_to(outside, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f'Symlink creation unavailable: {error.__class__.__name__}')
+        with self.assertRaises(registry.SkillNotFound):
+            registry.read_file('fixture-skill', 'refs/secret.md')
 
 
 def unsafe_read(path):

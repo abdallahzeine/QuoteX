@@ -8,7 +8,7 @@ from io import BytesIO
 from unittest.mock import patch
 from zipfile import ZipFile
 from django.db import DatabaseError
-from agent.models import Skill, SkillFile
+from agent.models import AgentSettings, Skill, SkillFile
 from agent.skills import importer, registry
 from agent.tests.skills_support import SkillsCase, parsed
 
@@ -50,6 +50,24 @@ class SkillStorageTests(SkillsCase):
         self.assertEqual(self.snapshot(), before)
         self.assertFalse((self.root / 'outside').exists())
 
+    def test_invalid_new_bundle_leaves_no_rows(self):
+        with self.assertRaises(importer.SkillImportError):
+            importer.save_bundle(importer.SkillBundle(parsed(), {'../outside': 'bad'}), user=self.staff)
+        self.assertFalse(Skill.objects.exists())
+        self.assertFalse(SkillFile.objects.exists())
+
+    def test_uploaded_script_survives_storage_and_read_as_inert_text(self):
+        from agent.tests.skills_support import archive, markdown
+        import sys
+        script = 'raise RuntimeError("uploaded script executed")'
+        with patch('os.system', side_effect=AssertionError('executed')), \
+             patch('subprocess.Popen', side_effect=AssertionError('spawned')):
+            bundle = importer.read_upload('fixture.zip', archive([
+                ('SKILL.md', markdown()), ('skill_inert_upload.py', script)]))
+            row = importer.save_bundle(bundle, user=self.staff)
+            self.assertEqual(registry.read_file(row.name, 'skill_inert_upload.py'), script)
+        self.assertNotIn('skill_inert_upload', sys.modules)
+
     def test_failed_file_save_rolls_back_new_and_replaced_skill(self):
         # A SQL execution hook covers bulk_create AND individual inserts.
         from django.db import connection
@@ -75,6 +93,9 @@ class SkillStorageTests(SkillsCase):
 
     def test_export_builtin_and_stored_override(self):
         self.builtin()
+        settings = AgentSettings.load()
+        settings.disabled_builtin_skills = ['fixture-skill']
+        settings.save()
         self.check_export('fixture-skill', 'BODY-ORCHID-731')
         row = self.stored(body='stored override', enabled=False)
         self.check_export(row.name, row.body)
