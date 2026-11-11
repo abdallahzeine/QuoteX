@@ -274,3 +274,41 @@ class SkillLimitBoundaryTests(SimpleTestCase):
             with self.subTest(name=name), self.assertRaises(SkillImportError) as error:
                 read_upload('fixture.zip', archive(entries))
             self.assertIn(name, str(error.exception))
+
+
+BAD_NAMES = {'newline': 'refs/a\nb.md', 'carriage_return': 'refs/a\rb.md', 'tab': 'refs/a\tb.md',
+             'bidi_override': 'refs/‮evil.md', 'zero_width': 'refs/a​b.md',
+             'line_separator': 'refs/a b.md', 'delete': 'refs/a\x7fb.md',
+             'reserved_con': 'CON', 'reserved_lower_nul': 'refs/nul', 'reserved_with_ext': 'refs/NUL.txt',
+             'reserved_com1': 'COM1.md', 'reserved_lpt9': 'lpt9', 'reserved_dir': 'aux/readme.md',
+             'trailing_dot': 'refs/notes.', 'trailing_space': 'refs/notes ',
+             'dir_trailing_dot': 'refs./a.md', 'dir_trailing_space': 'refs /a.md'}
+GOOD_NAMES = ['refs/console.md', 'communicate.md', 'conf.txt', 'a.b.c', '.hidden', 'my file.md',
+              'refs/عربي.md', 'com10.md', 'refs/lpt.md', 'notes-1_final.v2.md']
+
+
+class SkillPathNameTests(SimpleTestCase):
+    def test_every_creating_path_rejects_control_reserved_and_trailing_names(self):
+        for label, path in BAD_NAMES.items():
+            with self.subTest(label=label):
+                with self.assertRaises(SkillImportError) as error:
+                    validate_bundle(SkillBundle(parsed(), {path: 'text'}))
+                self.assertTrue(str(error.exception))
+                with self.assertRaises(SkillImportError):
+                    read_upload('fixture.zip', archive([('SKILL.md', markdown()), (path, 'text')]))
+
+    def test_ordinary_names_stay_valid(self):
+        validate_bundle(SkillBundle(parsed(), {path: 'text' for path in GOOD_NAMES}))
+        bundle = read_upload('fixture.zip', archive(
+            [('SKILL.md', markdown())] + [(path, 'text') for path in GOOD_NAMES]))
+        self.assertEqual(set(bundle.files), set(GOOD_NAMES))
+
+    def test_paths_that_differ_only_by_case_or_unicode_form_are_duplicates(self):
+        for pair in (('refs/A.md', 'refs/a.md'), ('Readme', 'README'), ('café.md', 'café.md')):
+            with self.subTest(pair=pair):
+                with self.assertRaises(SkillImportError) as error:
+                    validate_bundle(SkillBundle(parsed(), {pair[0]: '1', pair[1]: '2'}))
+                self.assertIn('duplicate', str(error.exception).lower())
+                with self.assertRaises(SkillImportError):
+                    read_upload('fixture.zip', archive(
+                        [('SKILL.md', markdown()), (pair[0], '1'), (pair[1], '2')]))

@@ -64,12 +64,18 @@ def validate_bundle(bundle: SkillBundle, *, check_sizes: bool = True) -> None:
     byte limits (an export of stored content must not depend on how it re-renders)."""
     from agent.conf import agent_conf
     from .parser import render_skill_md, SkillFormatError
-    from ._paths import reference_path
+    from ._paths import reference_path, path_key
     limits = agent_conf.SKILLS
     try:
         rendered = render_skill_md(bundle.skill)
         if len(bundle.files) > limits['max_files']:
             raise ValueError("Too many reference files")
+        seen = {}
+        for path in bundle.files:
+            key = path_key(path) if isinstance(path, str) else path
+            if seen.setdefault(key, path) != path:
+                raise ValueError(f"Duplicate reference path: {seen[key]!r} and {path!r} differ "
+                                 "only by case or Unicode form")
         total = 0
         skill_md = bundle.skill_md_bytes
         if skill_md is None:

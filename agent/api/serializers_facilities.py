@@ -71,7 +71,7 @@ class MemorySerializer(StrictSerializer):
 
 
 class SkillFileInput(serializers.Serializer):
-    path=serializers.CharField(max_length=255)
+    path=serializers.CharField(max_length=255,trim_whitespace=False)
     content=serializers.CharField(allow_blank=True,trim_whitespace=False)
 
     def validate_path(self,value):
@@ -116,10 +116,11 @@ class SkillSerializer(StrictSerializer):
     def validate_files(self,value):
         from agent.conf import agent_conf
         limits=agent_conf.SKILLS
-        paths=[f['path'] for f in value]
+        from agent.skills._paths import path_key
+        paths=[path_key(f['path']) for f in value]
         sizes=[len(f['content'].encode('utf-8')) for f in value]
         if len(value)>limits['max_files'] or len(set(paths))!=len(paths) or any(n>limits['max_file_bytes'] for n in sizes) or sum(sizes)>limits['max_total_bytes']:
-            raise serializers.ValidationError('Duplicate paths or file size/count limit exceeded.')
+            raise serializers.ValidationError('Duplicate paths (even by case) or file size/count limit exceeded.')
         if any('\x00' in f['content'] for f in value):
             raise serializers.ValidationError('Files must be text.')
         return value

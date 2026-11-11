@@ -210,3 +210,17 @@ class SkillHttpTests(SkillsCase):
                                                  'max_file_bytes': 300_000}}):
             big = base | {'name': 'big-one', 'body': 'b' * 55_000, 'description': 'd' * 1_500}
             self.assertEqual(self.req('post', data=big).status_code, 201)
+
+    def test_editor_rejects_unsafe_names_and_case_duplicates(self):
+        from agent.tests.test_skills_importer import BAD_NAMES, GOOD_NAMES
+        row = self.create()
+        for label, path in BAD_NAMES.items():
+            with self.subTest(label=label):
+                response = self.req('patch', f'{row.pk}/', {'files': [{'path': path, 'content': 'x'}]})
+                self.assertEqual(response.status_code, 400)
+        dup = [{'path': 'Refs/A.md', 'content': '1'}, {'path': 'refs/a.md', 'content': '2'}]
+        self.assertEqual(self.req('patch', f'{row.pk}/', {'files': dup}).status_code, 400)
+        ok = [{'path': path, 'content': 'x'} for path in GOOD_NAMES]
+        self.assertEqual(self.req('patch', f'{row.pk}/', {'files': ok}).status_code, 200)
+        row.refresh_from_db()
+        self.assertEqual(row.files.count(), len(GOOD_NAMES))
