@@ -1,11 +1,14 @@
 """Real tool declarations, validated input and real registry handlers."""
 import inspect
+import re
 from unittest.mock import patch
+from django.test import override_settings
 from jsonschema import ValidationError
 from agent.tools.base import Risk, validate_arguments
 from agent.skills import registry
 from agent.tools import skill_tools
 from agent.tools.skill_tools import TOOLS
+from agent.models import SkillFile
 from agent.tests.skills_support import SkillsCase
 
 
@@ -25,8 +28,11 @@ class SkillToolTests(SkillsCase):
         self.stored()
         result = self.call('skill_load', {'name': 'fixture-skill'})
         self.assertFalse(result.is_error)
-        self.assertEqual(result.content, {'name': 'fixture-skill', 'body': 'BODY-ORCHID-731',
-                                          'files': ['reference.md']})
+        self.assertIsInstance(result.content, str)
+        self.assertIn('BODY-ORCHID-731', result.content)
+        self.assertIn('reference.md', result.content)
+        # The file list comes before the body, so a cut body never hides it.
+        self.assertLess(result.content.index('reference.md'), result.content.index('BODY-ORCHID-731'))
         self.assertEqual(result.summary, 'Loaded skill "fixture-skill"')
         self.assertEqual(result.refs, ())
         self.assertFalse(result.tainted)
@@ -36,8 +42,9 @@ class SkillToolTests(SkillsCase):
         self.builtin()
         result = self.call('skill_read_file', {'name': 'fixture-skill', 'path': 'reference.md'})
         self.assertFalse(result.is_error)
-        self.assertEqual(result.content, {'name': 'fixture-skill', 'path': 'reference.md',
-                                          'content': 'REFERENCE-AMBER-992'})
+        self.assertIsInstance(result.content, str)
+        self.assertIn('REFERENCE-AMBER-992', result.content)
+        self.assertIn('reference.md', result.content)
         self.assertEqual(result.refs, ())
 
     def test_unknown_disabled_missing_unsafe_errors_are_results(self):
@@ -87,3 +94,78 @@ class SkillRuntimeReadCostTests(SkillsCase):
     def test_tool_module_uses_only_public_registry_names(self):
         source = inspect.getsource(skill_tools)
         self.assertNotRegex(source, r'registry\._\w')
+
+
+class SkillLegalSizeDeliveryTests(SkillsCase):
+    """A legal-size skill (50,000-character body, 200 KB file) is reachable within the
+    per-result budget by following the continuation notes (SPEC 10.3, 10.4)."""
+
+    def pages(self, tool, args):
+        from agent.tools.base import render_content
+        from agent.runtime.limits import effective_limits
+        limit = effective_limits().max_tool_result_chars
+        texts, offset = [], None
+        while True:
+            call = args if offset is None else args | {'offset': offset}
+            result = self.call(tool, call)
+            self.assertFalse(result.is_error, result.content)
+            text = render_content(result.content)
+            self.assertLessEqual(len(text), limit)  # the dispatcher would not cut it
+            texts.append(text)
+            match = re.search(r'offset=(\d+)\.\]\s*$', text)
+            if not match:
+                return texts
+            offset = int(match.group(1))
+            self.assertLess(len(texts), 200)
+
+    @staticmethod
+    def payload(text, marker):
+        """The slice between the header line starting with marker and the trailing note."""
+        text = text.split('\n', 1)[1] if not text.startswith(marker) else text
+        lines = text.split('\n')
+        start = next(i for i, line in enumerate(lines) if line.startswith(marker))
+        body = '\n'.join(lines[start + 1:])
+        return re.sub(r'\n\n\[[^\[\]]*offset=\d+\.\]\s*$', '', body)
+
+    def test_a_50000_character_body_is_fully_reachable_and_lists_files_first(self):
+        body = ''.join(f'{i:05d} line of instructions\n' for i in range(2000))[:50_000]
+        row = self.stored(body=body)
+        SkillFile.objects.create(skill=row, path='refs/late.md', content='x')
+        texts = self.pages('skill_load', {'name': 'fixture-skill'})
+        self.assertGreater(len(texts), 1)
+        self.assertIn('reference.md', texts[0])
+        self.assertIn('refs/late.md', texts[0])
+        self.assertLess(texts[0].index('refs/late.md'), texts[0].index('00000 line'))
+        self.assertEqual(''.join(self.payload(t, 'Instructions') for t in texts), body)
+
+    def test_a_200_kb_file_is_fully_reachable(self):
+        content = ''.join(f'{i:07d}|' for i in range(200 * 1024 // 8))
+        self.stored().files.update(content=content)
+        texts = self.pages('skill_read_file', {'name': 'fixture-skill', 'path': 'reference.md'})
+        self.assertGreater(len(texts), 5)
+        self.assertEqual(''.join(self.payload(t, 'File') for t in texts), content)
+
+    def test_notes_say_how_much_is_left_and_how_to_continue(self):
+        self.stored(body='b' * 45_000)
+        first = self.pages('skill_load', {'name': 'fixture-skill'})[0]
+        self.assertRegex(first, r'\d+ characters remain')
+        self.assertIn('skill_load', first.rsplit('[', 1)[1])
+        self.assertIn('offset=', first.rsplit('[', 1)[1])
+
+    @override_settings(AGENT={'LIMITS': {'max_tool_result_chars': 1500}})
+    def test_pages_follow_a_smaller_configured_budget(self):
+        body = ''.join(f'{i:05d}\n' for i in range(3000))
+        self.stored(body=body)
+        texts = self.pages('skill_load', {'name': 'fixture-skill'})
+        self.assertGreater(len(texts), 10)
+        self.assertEqual(''.join(self.payload(t, 'Instructions') for t in texts), body)
+
+    def test_limit_argument_and_offset_past_the_end(self):
+        self.stored(body='0123456789')
+        result = self.call('skill_load', {'name': 'fixture-skill', 'limit': 4})
+        self.assertIn('0123', result.content)
+        self.assertNotIn('4567', result.content)
+        self.assertIn('offset=4', result.content)
+        past = self.call('skill_load', {'name': 'fixture-skill', 'offset': 99})
+        self.assertTrue(past.is_error)
+        self.assertIn('10', str(past.content))
