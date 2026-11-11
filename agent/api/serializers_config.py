@@ -7,6 +7,7 @@ from agent.security import crypto
 from agent.security.url_policy import check_connection_url, UrlPolicyError
 from agent.security.configuration import unsafe, shield
 from .common import StrictSerializer
+from .provider_metadata import read_metadata
 
 
 # Bound JSON numeric options to a portable signed 32-bit range before downstream use.
@@ -105,6 +106,7 @@ class ConnectionSerializer(SecretSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        data.update(read_metadata(instance))
         data['base_url'] = shield(data['base_url'])
         data['params'] = shield(data['params'])
         return data
