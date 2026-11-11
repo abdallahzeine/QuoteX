@@ -42,12 +42,30 @@ class ErrorTests(SimpleTestCase):
 
     def test_not_found_and_rule_violation_carry_the_message(self):
         self.assertEqual(adapter.error_result(NotFound("Tax")).content,
-                         {"error": "No Tax matches the given query."})
+                         {"error": "No tax profile matches that id.",
+                          "details": {"kind": "tax"}})
         result = adapter.error_result(RuleViolation("Already converted.", extra={"sales_order": 5}))
         self.assertEqual(result.content, {"error": "Already converted.",
                                           "details": {"sales_order": 5}})
         conflict = adapter.error_result(Conflict("Linked.", code="restricted", extra={"stats": {}}))
         self.assertEqual(conflict.content["details"], {"code": "restricted", "stats": {}})
+
+    def test_not_found_names_the_record_in_plain_words_not_the_model_class(self):
+        # The service raises NotFound with Django model names, some of them misspelled.
+        names = {"Coustomer": ("customer", "customer"),
+                 "CustomerAction": ("customer_action", "customer action"),
+                 "SalesOrder": ("sales_order", "sales order"),
+                 "DeliveryNote": ("delivery_note", "delivery note")}
+        for model, (kind, noun) in names.items():
+            with self.subTest(model=model):
+                self.assertEqual(
+                    adapter.error_result(NotFound(model)).content,
+                    {"error": f"No {noun} matches that id.", "details": {"kind": kind}})
+
+    def test_an_unlisted_model_still_gets_a_readable_message(self):
+        self.assertEqual(adapter.error_result(NotFound("PrintPreset")).content,
+                         {"error": "No print preset matches that id.",
+                          "details": {"kind": "print_preset"}})
 
     def test_handlers_never_leak_service_errors(self):
         def handler(ctx, args):
@@ -58,7 +76,8 @@ class ErrorTests(SimpleTestCase):
                                 properties={"quote_id": adapter.id_arg("quote")},
                                 required=("quote_id",))
         result = tool.handler(tool_context(), {"quote_id": 1})
-        self.assertEqual(result, ToolResult.error("No Quote matches the given query."))
+        self.assertEqual(result, ToolResult.error("No quote matches that id.",
+                                                  details={"kind": "quote"}))
 
     def test_other_exceptions_propagate_to_the_dispatcher(self):
         def handler(ctx, args):

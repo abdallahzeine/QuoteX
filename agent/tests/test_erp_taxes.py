@@ -81,7 +81,8 @@ class TaxUpdateTests(TestCase):
     def test_unknown_tax_is_an_error_result(self):
         result = call_tool("tax_update", {"tax_id": 999, "name": "Ghost"})
         self.assertTrue(result.is_error)
-        self.assertEqual(result.content, {"error": "No Tax matches the given query."})
+        self.assertEqual(result.content, {"error": "No tax profile matches that id.",
+                                          "details": {"kind": "tax"}})
 
     def test_needs_a_field_to_change(self):
         with self.assertRaises(ValidationError):

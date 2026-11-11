@@ -139,7 +139,7 @@ class RevertChainTests(ChainTestCase):
 
         self.ok("invoice_revert", {"invoice_id": ids["invoice"]})
         self.assertEqual(self.call("invoice_get", {"invoice_id": ids["invoice"]})
-                         .content["error"], "No Invoice matches the given query.")
+                         .content["error"], "No invoice matches that id.")
         note = self.ok("delivery_note_get", {"delivery_note_id": ids["note"]}).content
         self.assertEqual(note["invoices"], [])
 

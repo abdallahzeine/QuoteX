@@ -22,6 +22,16 @@ PATHS = {"customer": "/customers/{id}/", "company": "/companies/{id}/",
          "dashboard": "/"}
 
 
+# Model class name a service raises NotFound with -> the kind and noun the tool reports.
+MISSING = {"Coustomer": ("customer", "customer"),
+           "CustomerAction": ("customer_action", "customer action"),
+           "Company": ("company", "company"), "Tax": ("tax", "tax profile"),
+           "Product": ("product", "product"), "Quote": ("quote", "quote"),
+           "SalesOrder": ("sales_order", "sales order"),
+           "DeliveryNote": ("delivery_note", "delivery note"),
+           "Invoice": ("invoice", "invoice")}
+
+
 def tool_names(value, names=None):
     names = {"manfacturer": "manufacturer", **(names or {})}
     if isinstance(value, dict):
@@ -66,7 +76,9 @@ class ErpTestCase(TestCase):
             self.assertEqual(result.content["details"], fields)
 
     def assert_missing(self, result, model):
-        self.assert_error(result, f"No {model} matches the given query.")
+        """``model`` is the class the service names; the tool reports a plain noun."""
+        kind, noun = MISSING[model]
+        self.assert_error(result, f"No {noun} matches that id.", fields={"kind": kind})
 
     def assert_deleted(self, result, kind, record_id, label, *, verb="Deleted"):
         self.assert_success(result, *([verb] if verb else []), label)

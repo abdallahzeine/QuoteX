@@ -101,10 +101,11 @@ class FailureTests(ExecutionCase):
         self.assertEqual(outcome, Outcome.DONE)
         failed, peeked = self.rows()
         self.assertEqual((failed.status, peeked.status), ("failed", "succeeded"))
-        self.assertEqual(failed.result, {"error": "No Tax matches the given query."})
+        self.assertEqual(failed.result, {"error": "No tax profile matches that id.",
+                                         "details": {"kind": "tax"}})
         first, second = self.results()
         self.assertTrue(first.is_error)
-        self.assertIn("No Tax matches the given query.", first.content)
+        self.assertIn("No tax profile matches that id.", first.content)
         self.assertFalse(second.is_error)
         end = event_rows(self.run_row, "tool.end")[0][1]
         self.assertEqual((end["tool_call_id"], end["status"], end["is_error"]),

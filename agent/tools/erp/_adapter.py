@@ -6,10 +6,12 @@ toolset declares its tools with ``erp_tool``; handlers call services directly an
 """
 
 import functools
+import re
 from typing import Any, Callable, Mapping
 
 from backend.payloads.common import page_envelope
-from backend.services.errors import Conflict, RuleViolation, ServiceError, ValidationFailed
+from backend.services.errors import (Conflict, NotFound, RuleViolation, ServiceError,
+                                     ValidationFailed)
 
 from agent.tools.base import ObjectRef, Risk, Tool, ToolContext, ToolResult
 
@@ -113,7 +115,25 @@ def deleted_result(ref: ObjectRef, summary: str, *, kind: str | None = None) -> 
     return ToolResult(content=content, summary=summary, refs=(ref,))
 
 
+# Django model class name a service raises NotFound with -> the record kind (the same names
+# refs use). The model names are the database's, some misspelled, and never shown.
+MODEL_KINDS = {"Coustomer": "customer", "CustomerAction": "customer_action",
+               "Tax": "tax", "Company": "company", "Product": "product", "Quote": "quote",
+               "SalesOrder": "sales_order", "DeliveryNote": "delivery_note",
+               "Invoice": "invoice"}
+NOUNS = {"tax": "tax profile"}
+
+
+def _missing_result(error: NotFound) -> ToolResult:
+    kind = MODEL_KINDS.get(error.model_name) or re.sub(
+        r"(?<!^)(?=[A-Z])", "_", error.model_name).lower()
+    noun = NOUNS.get(kind, kind.replace("_", " "))
+    return ToolResult.error(f"No {noun} matches that id.", details={"kind": kind})
+
+
 def error_result(error: ServiceError, renames: Mapping[str, str] | None = None) -> ToolResult:
+    if isinstance(error, NotFound):
+        return _missing_result(error)
     if isinstance(error, ValidationFailed):
         message = error.message if error.include_message else INVALID_DATA
         return ToolResult.error(message, details=to_tool_names(error.errors, renames))
