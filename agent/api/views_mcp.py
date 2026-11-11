@@ -30,20 +30,13 @@ class ServerDetail(Servers):
         row=get_object_or_404(McpServer,pk=pk)
         serializer=McpSerializer(row,data=request.data,partial=True)
         serializer.is_valid(raise_exception=True)
-        # The lifecycle hook becomes active when the hub is implemented.
-        try:
-            hub.get_hub().close(row)
-        except NotImplementedError:
-            pass
         serializer.save(status='unknown',last_error='',tools_cache=[],tools_fetched_at=None)
+        hub.get_hub().close(row)  # a session opened with the old settings must not outlive them
         return Response(serializer.data)
 
     def delete(self,request,pk):
         row=get_object_or_404(McpServer,pk=pk)
-        try:
-            hub.get_hub().close(row)
-        except NotImplementedError:
-            pass
+        hub.get_hub().close(row)
         row.delete()
         return Response(status=204)
 

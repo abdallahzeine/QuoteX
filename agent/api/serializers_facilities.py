@@ -2,6 +2,7 @@
 import re
 from urllib.parse import urlsplit
 from rest_framework import serializers
+from agent.mcp.transports import has_shell_syntax
 from agent.models import McpServer, MemoryItem, Skill, SkillFile
 from agent.security.redact import contains_secret
 from .common import StrictSerializer
@@ -30,6 +31,8 @@ class McpSerializer(SecretSerializer):
                     validate_ordinary(attrs[field])
                 except serializers.ValidationError as error:
                     raise serializers.ValidationError({field: error.detail}) from error
+        if has_shell_syntax(attrs.get('command','')):
+            raise serializers.ValidationError({'command':['Give a program name or path, not a shell line; put arguments in the argument list.']})
         transport=attrs.get('transport',getattr(self.instance,'transport','stdio'))
         if transport=='stdio' and not attrs.get('command',getattr(self.instance,'command','')):
             raise serializers.ValidationError({'command':['A command is required.']})
