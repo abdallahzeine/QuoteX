@@ -236,6 +236,14 @@ class InvoicePaymentTests(DocumentTestCase):
         self.assertEqual((result.content["paid_at"], result.content["payment_method"]),
                          (None, ""))
 
+    def test_payment_fields_sent_with_paid_false_are_ignored(self):
+        invoice = self.create_invoice()
+        invoices.mark_invoice_paid(invoice.id, "cash", "R-1")
+        result = self.pay(invoice, paid=False, payment_method="card", payment_reference="X")
+        self.assertFalse(result.is_error, result.content)
+        saved = invoices.get_invoice(invoice.id)
+        self.assertEqual((saved.payment_method, saved.payment_reference), ("", ""))
+
     def test_paid_unpaid_paid_again_takes_the_new_details(self):
         invoice = self.create_invoice()
         self.pay(invoice, payment_method="cash")

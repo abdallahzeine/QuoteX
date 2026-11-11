@@ -104,8 +104,11 @@ TOOLS = (
     ),
     erp_tool(
         "invoice_set_payment",
-        "Mark an invoice paid (with optional payment method and reference) or unpaid. An "
-        "omitted payment field keeps its value; an empty string clears it.",
+        "Mark an invoice paid or unpaid. With paid=true the paid date is set to now, and "
+        "payment_method and payment_reference are optional: an omitted one keeps its stored "
+        "value (normally empty) and an empty string clears it. With paid=false the paid "
+        "date, payment method and payment reference are all cleared, and any payment fields "
+        "sent are ignored. Refused if the invoice is already in the requested state.",
         risk=Risk.WRITE, uses=("invoices.mark_invoice_paid", "invoices.mark_invoice_unpaid"),
         handler=_set_payment,
         properties={"invoice_id": INVOICE_ID, "paid": {"type": "boolean"},

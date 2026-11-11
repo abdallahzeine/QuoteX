@@ -79,3 +79,12 @@ class DocumentDescriptionTests(SimpleTestCase):
         for part in ("quote", "sales order", "delivery notes", "one invoice"):
             self.assertIn(part, description)
         self.assertNotIn("each source is invoiced once", description)
+
+    def test_invoice_set_payment_describes_each_direction(self):
+        # paid=true keeps an omitted field and clears an empty one; paid=false clears the
+        # date, method and reference and ignores any field sent.
+        description = self.text("invoice_set_payment")
+        self.assertIn("paid=true", description)
+        self.assertIn("paid=false", description)
+        self.assertIn("ignored", description)
+        self.assertIn("paid date", description)
