@@ -18,6 +18,7 @@ from .frontend_views import serve_frontend
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/agent/', include('agent.api.urls')),
     path('', include('backend.urls')),  # all /api/... routes
     # User-uploaded media is always served (desktop app needs uploads visible).
     path('media/<path:path>', static_serve,
