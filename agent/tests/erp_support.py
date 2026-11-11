@@ -9,7 +9,8 @@ from django.test import TestCase
 from agent.tests.support import call_tool, find_tool, make_user
 from agent.tools.base import ObjectRef
 from backend.payloads.common import page_envelope
-from backend.services import companies, customers, products, quotes, taxes
+from backend.services import (companies, customers, delivery_notes, invoices, products, quotes,
+                              sales_orders, taxes)
 from backend.services.errors import NotFound
 
 
@@ -117,3 +118,14 @@ class DocumentTestCase(ErpTestCase):
 
     def create_quote(self, **fields):
         return quotes.create_quote(self.quote_data(**fields))
+
+    def create_order(self, quote=None):
+        return sales_orders.create_sales_order_from_quote((quote or self.create_quote()).id)
+
+    def create_note(self, order=None):
+        return delivery_notes.create_delivery_note_from_sales_order(
+            (order or self.create_order()).id)
+
+    def create_invoice(self, order=None, note=None):
+        order = order or self.create_order()
+        return invoices.create_invoice_from_sales_order(order.id, note.id if note else None)
