@@ -312,3 +312,54 @@ class SkillPathNameTests(SimpleTestCase):
                 with self.assertRaises(SkillImportError):
                     read_upload('fixture.zip', archive(
                         [('SKILL.md', markdown()), (pair[0], '1'), (pair[1], '2')]))
+
+
+class SkillZipRealWorldTests(SimpleTestCase):
+    APPLE_DOUBLE = b'\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        \x00\x02\x00\x00\x00\x00'
+
+    def test_macos_finder_zip_imports_without_its_metadata_entries(self):
+        for prefix in ('skill/', ''):
+            with self.subTest(prefix=prefix):
+                entries = [(prefix + 'SKILL.md', markdown()), (prefix + 'refs/a.md', 'text'),
+                           (prefix + '.DS_Store', b'\x00\x00\x00\x01Bud1'),
+                           (prefix + 'refs/.DS_Store', b'\x00\x00\x00\x01Bud1'),
+                           *[('__MACOSX/' + p, '') for p in {'', prefix}],
+                           ('__MACOSX/' + prefix + '._SKILL.md', self.APPLE_DOUBLE),
+                           ('__MACOSX/' + prefix + 'refs/._a.md', self.APPLE_DOUBLE),
+                           ('.DS_Store', b'\x00\x00\x00\x01Bud1')]
+                bundle = read_upload('fixture.zip', archive(entries))
+                self.assertEqual(dict(bundle.files), {'refs/a.md': 'text'})
+                self.assertEqual(bundle.skill.body, 'BODY-ORCHID-731')
+
+    def test_metadata_entries_do_not_count_against_the_file_limit_or_skill_md_rule(self):
+        entries = [('SKILL.md', markdown())] + [(f'{i}.md', 'x') for i in range(50)]
+        entries += [(f'__MACOSX/._{i}.md', self.APPLE_DOUBLE) for i in range(10)]
+        entries += [('__MACOSX/._SKILL.md', self.APPLE_DOUBLE)]
+        self.assertEqual(len(read_upload('fixture.zip', archive(entries)).files), 50)
+
+    def test_only_the_exact_metadata_names_are_skipped(self):
+        entries = [('SKILL.md', markdown()), ('refs/.DS_Store.md', 'kept'),
+                   ('__MACOSX.md', 'kept too'), ('notes/__MACOSX/x.md', 'kept as well')]
+        self.assertEqual(set(read_upload('fixture.zip', archive(entries)).files),
+                         {'refs/.DS_Store.md', '__MACOSX.md', 'notes/__MACOSX/x.md'})
+
+    def test_a_metadata_entry_cannot_smuggle_a_bad_path_into_the_skill(self):
+        entries = [('SKILL.md', markdown()), ('__MACOSX/../escape.md', 'x')]
+        self.assertEqual(dict(read_upload('fixture.zip', archive(entries)).files), {})
+
+    def test_errors_name_the_offending_entry(self):
+        link = ZipInfo('escape.md')
+        link.create_system = 3
+        link.external_attr = (0o120777 << 16)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            duplicate = archive([('SKILL.md', markdown()), ('twice.md', '1'), ('twice.md', '2')])
+        cases = {'escape.md': archive([('SKILL.md', markdown()), (link, '../outside')]),
+                 'twice.md': duplicate,
+                 'outside.md': archive([('folder/SKILL.md', markdown()), ('outside.md', 'x')]),
+                 'x.md': archive([('SKILL.md', markdown()), ('refs\\x.md', 'x')]),
+                 'big.md': archive([('SKILL.md', markdown()), ('big.md', 'x' * 300_000)])}
+        for name, data in cases.items():
+            with self.subTest(name=name), self.assertRaises(SkillImportError) as error:
+                read_upload('fixture.zip', data)
+            self.assertIn(name, str(error.exception))

@@ -18,38 +18,61 @@ def read_entries(data):
         raise SkillImportError(f"Invalid ZIP: {error}") from error
 
 
+def _ignorable(name):
+    """Archive-tool litter (macOS Finder): never part of a skill, never inspected."""
+    parts = name.rstrip('/').split('/')
+    return parts[0] == '__MACOSX' or parts[-1] == '.DS_Store'
+
+
+def _named(name, error):
+    """The message of ``error`` led by the entry it is about (once)."""
+    message = str(error) or type(error).__name__
+    if isinstance(error, UnicodeDecodeError):
+        message = "not valid UTF-8 text"
+    shown = name if name.isprintable() else repr(name)
+    return message if shown in message else f"{shown}: {message}"
+
+
+def _check_entry(info, seen):
+    name = info.orig_filename
+    clean = name[:-1] if info.is_dir() else name
+    # Validate SKILL.md separately because reference paths reserve that basename.
+    reference_path(clean + '/entry' if clean.split('/')[-1].lower() == 'skill.md' else clean)
+    if stat.S_ISLNK(info.external_attr >> 16) or info.flag_bits & 1:
+        raise ValueError("symlinks and encrypted members are forbidden")
+    if info.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
+        raise ValueError("unsupported ZIP compression")
+    if name in seen:
+        raise ValueError("duplicate ZIP member")
+    seen.add(name)
+
+
 def _read(archive):
     limits = agent_conf.SKILLS
-    members = []
-    seen = set()
-    for info in archive.infolist():
-        name = info.orig_filename
-        clean = name[:-1] if info.is_dir() else name
-        # Validate SKILL.md separately because reference paths reserve that basename.
-        reference_path(clean + '/entry' if clean.split('/')[-1].lower() == 'skill.md' else clean)
-        if stat.S_ISLNK(info.external_attr >> 16) or info.flag_bits & 1:
-            raise ValueError("Symlinks and encrypted members are forbidden")
-        if info.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
-            raise ValueError("Unsupported ZIP compression")
-        if name in seen:
-            raise ValueError("Duplicate ZIP member")
-        seen.add(name)
+    infos = [i for i in archive.infolist() if not _ignorable(i.orig_filename)]
+    members, seen = [], set()
+    for info in infos:
+        try:
+            _check_entry(info, seen)
+        except ValueError as error:
+            raise ValueError(_named(info.orig_filename, error)) from error
         if not info.is_dir():
             members.append(info)
     if len(members) > limits['max_files'] + 1:
         raise ValueError("Too many reference files")
     skills = [i for i in members if i.filename.split('/')[-1].lower() == 'skill.md']
     if len(skills) != 1 or len(skills[0].filename.split('/')) > 2:
-        raise ValueError("ZIP must contain exactly one root or single-folder SKILL.md")
+        found = ', '.join(i.orig_filename for i in skills) or 'none'
+        raise ValueError(f"ZIP must contain exactly one root or single-folder SKILL.md "
+                         f"(found: {found})")
     skill = skills[0]
     prefix = skill.filename[:-len(skill.filename.split('/')[-1])]
-    if prefix and any(not i.filename.startswith(prefix) and i.filename != prefix
-                      for i in archive.infolist()):
-        raise ValueError('ZIP contains entries outside the skill folder')
+    outside = [i.orig_filename for i in infos
+               if prefix and not i.filename.startswith(prefix) and i.filename != prefix]
+    if outside:
+        raise ValueError(f"{outside[0]}: entry is outside the skill folder {prefix!r}")
     result, total = {}, 0
     for info in members:
-        if not info.filename.startswith(prefix):
-            raise ValueError("ZIP contains multiple roots")
         path = 'SKILL.md' if info is skill else reference_path(info.filename[len(prefix):])
         budget = min(limits['max_file_bytes'], limits['max_total_bytes'] - total)
         if info.file_size > budget:
@@ -67,14 +90,6 @@ def _read(archive):
             raise ValueError(_named(path, error)) from error
         result[path] = text
     return result
-
-
-def _named(path, error):
-    """The message of ``error`` led by the file it is about (once)."""
-    message = str(error) or type(error).__name__
-    if isinstance(error, UnicodeDecodeError):
-        message = "not valid UTF-8 text"
-    return message if message.startswith(f"{path}:") else f"{path}: {message}"
 
 
 def _member_bytes(archive, info, budget):
