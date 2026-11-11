@@ -66,14 +66,14 @@ export default function ConversationList({
         {!conversations.length && !loading && <p className="agent-muted">
             Start a conversation to ask about your workspace.
           </p>}
-        <div className="agent-actions">
+        {(page > 1 || more) && <div className="agent-actions">
           <button className="btn btn-sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>
             Previous
           </button>
           <button className="btn btn-sm" disabled={!more} onClick={() => setPage(p => p + 1)}>
             Next
           </button>
-        </div>
+        </div>}
         </div>
       </aside>;
 }

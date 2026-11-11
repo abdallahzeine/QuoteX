@@ -71,3 +71,8 @@ it('does not show the locked-settings hint when no run is active', async () => {
   await screen.findByRole('combobox', { name: /connection/i })
   expect(screen.queryByText(/settings are locked/i)).toBeNull()
 })
+
+it('hides the conversation pager when there is only one page', () => {
+  rail(7)
+  expect(screen.queryByRole('button', { name: /^(previous|next)$/i })).toBeNull()
+})

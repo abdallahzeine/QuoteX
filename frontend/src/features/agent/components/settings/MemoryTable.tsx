@@ -156,14 +156,14 @@ export default function MemoryTable({
                           </button>
                         </div>}
                     </section>)}
-                  <div className="agent-actions">
-                    <button className="btn" disabled={page === 1} onClick={() => setPage(p => p - 1)}>
+                  {(page > 1 || hasNext) && <div className="agent-actions">
+                    <button className="btn btn-sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>
                       Previous
                     </button>
-                    <span>Page {page}</span>
-                    <button className="btn" disabled={!hasNext} onClick={() => setPage(p => p + 1)}>
+                    <span className="agent-muted">Page {page}</span>
+                    <button className="btn btn-sm" disabled={!hasNext} onClick={() => setPage(p => p + 1)}>
                       Next
                     </button>
-                  </div>
+                  </div>}
                 </>}</>;
 }
