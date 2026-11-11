@@ -14,7 +14,6 @@ from django.test import SimpleTestCase
 
 from agent.tools.web.backends.brave import BraveBackend, ENDPOINT
 from agent.tools.web.backends.searxng import SearxngBackend
-from agent.tools.web.backends.duckduckgo import DuckDuckGoBackend
 from agent.tools.web.search import SearchError, SearchHit
 
 
@@ -131,13 +130,20 @@ class DuckDuckGoTests(SimpleTestCase):
         patcher = patch.dict(sys.modules, {"ddgs": SimpleNamespace(DDGS=factory)})
         patcher.start()
         self.addCleanup(patcher.stop)
+        from agent.tools.web.backends import duckduckgo
+        self.backend_class = duckduckgo.DuckDuckGoBackend
+        # Also replace an already-imported binding to the same external package API.
+        if hasattr(duckduckgo, "DDGS"):
+            binding = patch.object(duckduckgo, "DDGS", factory)
+            binding.start()
+            self.addCleanup(binding.stop)
         return factory
 
     def test_mapping_request_and_cap_at_external_boundary(self):
         factory = self.dependency()
         factory.return_value.text.return_value = [
             {"title": str(i), "href": f"https://example.org/{i}", "body": "snippet"} for i in range(4)]
-        backend = DuckDuckGoBackend(timeout_s=3)
+        backend = self.backend_class(timeout_s=3)
         self.assertEqual(backend.search("query", 2), [SearchHit(str(i), f"https://example.org/{i}", "snippet")
                                                     for i in range(2)])
         call = factory.return_value.text.call_args
@@ -148,5 +154,5 @@ class DuckDuckGoTests(SimpleTestCase):
         factory = self.dependency()
         factory.return_value.text.side_effect = RuntimeError("upstream unavailable")
         with self.assertRaises(SearchError) as caught:
-            DuckDuckGoBackend().search("query", 2)
+            self.backend_class().search("query", 2)
         self.assertTrue(str(caught.exception))

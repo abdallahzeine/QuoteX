@@ -97,11 +97,12 @@ class FetchContentTests(FetchFixture, SimpleTestCase):
 
     def test_binary_refused_and_response_closed(self):
         for kind in ("image/png", "application/pdf", "application/octet-stream"):
-            stream = ByteStream([b"binary"])
-            with self.subTest(kind=kind), self.assertRaises(FetchRefused):
-                self.fetch(handler=lambda request: httpx.Response(200, stream=stream,
-                                     headers={"content-type": kind}))
-            self.assertTrue(stream.closed)
+            with self.subTest(kind=kind):
+                stream = ByteStream([b"binary"])
+                with self.assertRaises(FetchRefused):
+                    self.fetch(handler=lambda request: httpx.Response(200, stream=stream,
+                                         headers={"content-type": kind}))
+                self.assertTrue(stream.closed)
 
     def test_transport_error_propagates(self):
         def broken(request):

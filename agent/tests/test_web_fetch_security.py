@@ -31,6 +31,13 @@ class FetchSecurityTests(FetchFixture, SimpleTestCase):
         self.assertEqual(self.requests[0].url.host, "2606:4700:4700::1111")
         self.assertEqual(self.requests[0].headers["host"], "[2606:4700:4700::1111]:8080")
 
+    def test_public_embedded_ipv4_is_allowed(self):
+        for address in ("::ffff:8.8.8.8", "64:ff9b::808:808"):
+            with self.subTest(address=address):
+                self.addresses["example.org"] = [address]
+                self.fetch()
+                self.assert_pinned(self.requests[-1], address, "example.org")
+
     def test_dns_rebinding_never_connects_using_hostname(self):
         calls = []
 
@@ -84,6 +91,15 @@ class FetchSecurityTests(FetchFixture, SimpleTestCase):
 
 
 class RedirectTests(FetchFixture, SimpleTestCase):
+    def test_default_allows_five_redirects_then_success(self):
+        def respond(request):
+            if len(self.requests) <= 5:
+                return httpx.Response(302, headers={"location": f"/hop{len(self.requests)}"})
+            return httpx.Response(200, text="done")
+
+        self.assertEqual(self.fetch(handler=respond).text, "done")
+        self.assertEqual(len(self.requests), 6)
+
     def test_relative_then_cross_host_redirects_rechecked_and_pinned(self):
         streams = [ByteStream([]), ByteStream([])]
 

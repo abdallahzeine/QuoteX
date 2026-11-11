@@ -6,6 +6,14 @@ from unittest.mock import patch
 import httpx
 
 
+def isolate_future_phases(testcase):
+    """Keep the real phase-4 selector; replace only memory, skills and compaction."""
+    from agent.tests.support import CompactionSpy, StaticMemoryStore, replace_function
+    replace_function(testcase, "agent.skills.registry", "skill_index", lambda *a, **kw: "")
+    replace_function(testcase, "agent.memory.store", "get_store", lambda: StaticMemoryStore())
+    replace_function(testcase, "agent.runtime.compaction", "compact", CompactionSpy())
+
+
 class ByteStream(httpx.SyncByteStream):
     def __init__(self, chunks, *, before_chunk=None, error=None):
         self.chunks = chunks
