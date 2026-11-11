@@ -5,7 +5,7 @@ from agent.conf import agent_conf
 from agent.models import AgentSettings, LLMConnection
 from agent.security import crypto
 from agent.security.url_policy import check_connection_url, UrlPolicyError
-from agent.security.redact import redact_mapping
+from agent.security.configuration import unsafe, shield
 from .common import StrictSerializer
 
 
@@ -19,7 +19,14 @@ def supported_number(value):
     return type(value) in (int, float) and -MAX_OPTION_NUMBER <= value <= MAX_OPTION_NUMBER
 
 
+def validate_ordinary(value):
+    if unsafe(value):
+        raise serializers.ValidationError('Credentials must use encrypted api_key, search_key, headers or env fields; remove them from ordinary configuration.')
+    return value
+
+
 def validate_url(value):
+    validate_ordinary(value)
     try:
         return check_connection_url(value)
     except UrlPolicyError as error:
@@ -80,7 +87,7 @@ class ConnectionSerializer(SecretSerializer):
             raise serializers.ValidationError(f'temperature must be a number between {-MAX_OPTION_NUMBER} and {MAX_OPTION_NUMBER}.')
         if not isinstance(value.get('extra',{}),dict):
             raise serializers.ValidationError('extra must be an object.')
-        return value
+        return validate_ordinary(value)
 
     def validate(self, attrs):
         if not attrs.get('base_url', getattr(self.instance,'base_url','')):
@@ -98,7 +105,8 @@ class ConnectionSerializer(SecretSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data['params'] = {**data['params'], 'extra':redact_mapping(data['params'].get('extra',{}))}
+        data['base_url'] = shield(data['base_url'])
+        data['params'] = shield(data['params'])
         return data
 
 
@@ -121,3 +129,8 @@ class SettingsSerializer(SecretSerializer):
 
     def validate_search_base_url(self, value):
         return validate_url(value) if value else ''
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['search_base_url'] = shield(data['search_base_url'])
+        return data

@@ -12,6 +12,7 @@ import ipaddress
 import socket
 from typing import Callable, Iterable
 from urllib.parse import urlsplit
+from agent.security.configuration import credential_url
 
 Resolver = Callable[[str], Iterable[str]]
 
@@ -91,6 +92,8 @@ def check_connection_url(url: str, *, resolver: Resolver = resolve_host) -> str:
     url = (url or "").strip()
     if not url:
         raise UrlPolicyError("Enter a base URL.")
+    if credential_url(url):
+        raise UrlPolicyError("Credentials must use the encrypted API key field, not the URL.")
     parts = _parse(url)
     scheme = parts.scheme.lower()
     if scheme not in ("http", "https"):

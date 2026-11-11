@@ -5,7 +5,8 @@ from rest_framework import serializers
 from agent.models import McpServer, MemoryItem, Skill, SkillFile
 from agent.security.redact import contains_secret
 from .common import StrictSerializer
-from .serializers_config import SecretSerializer
+from .serializers_config import SecretSerializer, validate_ordinary
+from agent.security.configuration import shield
 
 
 class McpSerializer(SecretSerializer):
@@ -23,6 +24,12 @@ class McpSerializer(SecretSerializer):
         read_only_fields = ['id','status','last_error','tools_cache','tools_fetched_at']
 
     def validate(self, attrs):
+        for field in ('command', 'args', 'url'):
+            if field in attrs:
+                try:
+                    validate_ordinary(attrs[field])
+                except serializers.ValidationError as error:
+                    raise serializers.ValidationError({field: error.detail}) from error
         transport=attrs.get('transport',getattr(self.instance,'transport','stdio'))
         if transport=='stdio' and not attrs.get('command',getattr(self.instance,'command','')):
             raise serializers.ValidationError({'command':['A command is required.']})
@@ -37,6 +44,12 @@ class McpSerializer(SecretSerializer):
                 raise serializers.ValidationError({'url':['Expected an HTTP URL without credentials.']})
             attrs['url'] = url
         return attrs
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        for field in ('command', 'args', 'url'):
+            data[field] = shield(data[field])
+        return data
 
 
 class MemorySerializer(StrictSerializer):
