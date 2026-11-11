@@ -26,7 +26,7 @@ import math
 from django.utils import timezone
 
 from agent.llm.types import (Message, ModelRequest, SystemPart, TextBlock,
-                             content_from_json)
+                             block_to_json, content_from_json)
 from agent.models import AgentSettings, Conversation, Run
 from agent.tools.registry import Catalogue
 from agent.prompts.system import BASE_INSTRUCTIONS, ERP_PRIMER
@@ -110,6 +110,5 @@ def _content_chars(content):
         if isinstance(block, TextBlock):
             total += len(block.text)
         else:
-            from agent.llm.types import block_to_json
             total += len(render_content(block_to_json(block)))
     return total

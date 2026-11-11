@@ -77,7 +77,7 @@ def _attempt(run, request, provider, events, seq):
     try:
         for event in stream:
             if Run.objects.filter(pk=run.pk, cancel_requested=True).exists():
-                if text:
+                if any(text):
                     _persist(run, Message('assistant', [TextBlock(''.join(text))]),
                              {}, events, seq)
                 raise RunCancelled
