@@ -1,5 +1,7 @@
 """Owner-scoped chat and persisted run controls."""
 from django.shortcuts import get_object_or_404
+from django.db import transaction
+from agent.models.choices import ACTIVE_RUN_STATUSES
 from rest_framework.response import Response
 from agent.models import Conversation, Run, ToolCall
 from agent.runtime import runs
@@ -40,7 +42,12 @@ class ConversationDetail(AgentView):
         return Response(serializer.data)
 
     def delete(self, request, pk):
-        get_object_or_404(conversations(request.user), pk=pk).delete()
+        # Serialize against send/resume using the same conversation row lock.
+        with transaction.atomic():
+            row = get_object_or_404(Conversation.objects.select_for_update(), pk=pk, owner=request.user)
+            if row.runs.filter(status__in=ACTIVE_RUN_STATUSES).exists():
+                raise runs.RunActive('Cancel the active run and wait for it to stop before deleting this conversation.')
+            row.delete()
         return Response(status=204)
 
 
