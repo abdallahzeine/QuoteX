@@ -47,3 +47,8 @@ class LiveWebTests(TestCase):
         self.assertTrue(ToolCall.objects.filter(run=run, name="web_fetch", status="succeeded").exists())
         self.assertTrue(fetch.called)
         self.assertEqual(fetch.call_args.args[0], page.url)
+        final_message = conversation.messages.filter(role="assistant").order_by("-seq").first()
+        self.assertIsNotNone(final_message)
+        answer = " ".join(block.get("text", "") for block in final_message.content
+                          if block.get("type") == "text")
+        self.assertRegex(answer, r"\b37\b", "The final answer must report the fetched minimum order.")
