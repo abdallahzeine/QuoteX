@@ -7,7 +7,7 @@ from agent.tests import test_api
 from agent.tests.support import add_message, make_conversation
 from agent.llm.types import ToolUseBlock
 from agent.llm.base import ConnectionCheck, ModelInfo, ProviderError
-from agent.models import MemoryItem, McpServer, Run, Skill, ToolCall
+from agent.models import MemoryItem, Run, Skill, ToolCall
 from agent.mcp.hub import RefreshResult
 from agent.skills.registry import SkillInfo
 
@@ -99,10 +99,10 @@ class AgentActionsTests(TestCase):
         builtins.return_value=[SkillInfo('builtin','sample','builtin',True)]
         self.assertEqual(self.req('patch','skills/builtin/builtin/',{'enabled':False}).status_code,200)
 
-    def test_mcp_unavailable_and_phase6_skills_available(self):
+    def test_phase6_skills_available(self):
+        # The mcp-servers/<id>/test/ route answered 501 until phase 7; it is tested for real
+        # in test_mcp_api_actions.
         self.client.force_authenticate(self.other)
-        row=McpServer.objects.create(name='test',slug='test',command='fake')
-        self.assertEqual(self.req('post',f'mcp-servers/{row.pk}/test/',{}).status_code,501)
         response=self.req('get','skills/')
         self.assertEqual(response.status_code,200)
         self.assertTrue({'quote-to-cash','catalogue-maintenance'}
