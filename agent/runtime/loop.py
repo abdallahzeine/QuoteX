@@ -49,6 +49,8 @@ Active time: every move out of ``running`` (pausing as ``awaiting_approval``, or
 ``active_since``, in the same update as the status.
 Every status transition commits with its event. Leaving ``running`` re-reads the run
 under a transaction lock; a stale worker never overwrites a newer terminal status.
+Pausing checks cancellation under that same lock: a requested Stop finishes cancelled
+instead, so an approval pause cannot strand a cancelled run without a worker.
 
 Failures: a connection that is missing or disabled, a DecryptionError, a UrlPolicyError or
 an UnknownProviderKind finishes the run as failed with a message the user can act on.
@@ -181,6 +183,9 @@ def _leave_running(run, status, *, events, retryable=False, **fields):
         run.refresh_from_db(from_queryset=Run.objects.select_for_update())
         if run.status != RunStatus.RUNNING:
             return
+        if status == RunStatus.AWAITING_APPROVAL and run.cancel_requested:
+            status = RunStatus.CANCELLED
+            fields.update(finished_at=timezone.now(), error='')
         run.active_seconds = limits.active_seconds(run)
         run.active_since, run.status = None, status
         for key, value in fields.items():
