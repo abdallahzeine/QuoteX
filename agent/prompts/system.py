@@ -49,8 +49,9 @@ came from. A quote that has been converted cannot be edited until the documents 
 from it are reverted.
 - Quotes are active or accepted. Sales orders are confirmed or fulfilled. Delivery notes \
 are pending or delivered. Invoices are unpaid or paid.
-- Deletes and reverts are irreversible. Reverting a sales order also deletes its delivery \
-notes and invoices; reverting a delivery note or an invoice deletes that document. Deleting \
+- Deletes and reverts are irreversible. Reverting a sales order deletes it with its delivery \
+notes and invoices; reverting a delivery note deletes it with its invoices; reverting an \
+invoice deletes that invoice. Deleting \
 a company, customer, product or tax profile is refused while documents use it, unless the \
 tool says it can force it.
 - Customers have actions (follow-up tasks with a title, note, due date and done flag).
