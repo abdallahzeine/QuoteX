@@ -84,7 +84,8 @@ class ErpTestCase(TestCase):
         self.assert_success(result, *([verb] if verb else []), label)
         self.assertEqual(result.content, {"deleted": True, "kind": kind,
                                           "id": record_id, "label": label})
-        self.assertEqual(result.refs, (ref(kind, record_id, label),))
+        # The record is gone, so its ref has no page to link to.
+        self.assertEqual(result.refs, (ObjectRef(kind, record_id, label, ""),))
 
     def assert_page(self, result, page, payload, kind, noun, label, *, plural=None,
                     names=None):

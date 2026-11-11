@@ -113,6 +113,7 @@ class TaxDeleteTests(TestCase):
         self.assertEqual(result.content, {"deleted": True, "kind": "tax", "id": tax["id"],
                                           "label": "VAT"})
         self.assertEqual(result.summary, 'Deleted tax profile "VAT".')
+        self.assertEqual(result.refs[0].url, "")  # the deleted record has no page
         self.assertEqual(call_tool("tax_list", {}).content["count"], 0)
 
     def test_a_tax_used_on_quotes_is_refused_with_the_rule(self):

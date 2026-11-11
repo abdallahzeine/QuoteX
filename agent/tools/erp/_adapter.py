@@ -5,6 +5,7 @@ toolset declares its tools with ``erp_tool``; handlers call services directly an
 ``ServiceError`` propagate, and ``erp_tool`` turns it into an error result.
 """
 
+import dataclasses
 import functools
 import re
 from typing import Any, Callable, Mapping
@@ -110,8 +111,14 @@ def page_result(page, row: Callable, *, kind: str, noun: str, plural: str | None
 
 
 def deleted_result(ref: ObjectRef, summary: str, *, kind: str | None = None) -> ToolResult:
-    """A deletion; ``kind`` overrides the content's kind when the ref points at a parent."""
+    """A deletion. The ref has no url: the record is gone, so there is no page to open.
+
+    ``kind`` overrides the content's kind when the ref points at a parent that still
+    exists (a customer action's ref is its customer); that ref keeps its url.
+    """
     content = {"deleted": True, "kind": kind or ref.kind, "id": ref.id, "label": ref.label}
+    if kind is None:
+        ref = dataclasses.replace(ref, url="")
     return ToolResult(content=content, summary=summary, refs=(ref,))
 
 

@@ -67,6 +67,18 @@ class ErrorTests(SimpleTestCase):
                          {"error": "No print preset matches that id.",
                           "details": {"kind": "print_preset"}})
 
+    def test_deleted_result_has_no_url_for_the_deleted_record(self):
+        result = adapter.deleted_result(adapter.record_ref("customer", 5, "Acme"), "Gone.")
+        self.assertEqual(result.refs, (ObjectRef("customer", 5, "Acme", ""),))
+        self.assertEqual(result.content, {"deleted": True, "kind": "customer", "id": 5,
+                                          "label": "Acme"})
+
+    def test_deleted_result_keeps_the_url_of_a_parent_that_still_exists(self):
+        parent = adapter.record_ref("customer", 5, "7")
+        result = adapter.deleted_result(parent, "Gone.", kind="customer_action")
+        self.assertEqual(result.refs, (parent,))
+        self.assertEqual(result.refs[0].url, "/customers/5/")
+
     def test_handlers_never_leak_service_errors(self):
         def handler(ctx, args):
             raise NotFound("Quote")

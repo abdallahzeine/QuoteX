@@ -266,7 +266,7 @@ class QuoteDeleteTests(DocumentTestCase):
         result = self.call("quote_delete", {"quote_id": quote.id})
         self.assert_deleted(result, "quote", quote.id, label(quote.id))
         self.assert_gone(quotes.get_quote, quote.id)
-        self.assertEqual(result.refs[0].url, f"/quotes/{quote.id}/")
+        self.assertEqual(result.refs[0].url, "")  # no page for a deleted quote
         self.assert_uses({"quote_delete": ("quotes.delete_quote",)})
 
     def test_refuses_a_quote_converted_to_a_sales_order(self):
