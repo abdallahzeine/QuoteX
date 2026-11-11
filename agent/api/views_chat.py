@@ -32,7 +32,11 @@ class Conversations(AgentView):
 
 class ConversationDetail(AgentView):
     def get(self, request, pk):
-        return Response(ConversationSerializer(get_object_or_404(conversations(request.user), pk=pk)).data)
+        row = get_object_or_404(conversations(request.user), pk=pk)
+        data = dict(ConversationSerializer(row).data)
+        latest = row.runs.order_by('-created_at', '-id').first()
+        data['latest_run'] = payloads.run(latest) if latest else None
+        return Response(data)
 
     def patch(self, request, pk):
         row = get_object_or_404(conversations(request.user), pk=pk)

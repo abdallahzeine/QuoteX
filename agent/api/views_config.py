@@ -19,7 +19,8 @@ from . import connection_actions
 class Providers(AgentView):
     def get(self, request):
         return Response({'kinds':list(registry.provider_kinds()), 'presets':[asdict(p) for p in registry.PRESETS],
-                         'fields':['name','provider','base_url','api_key','default_model','params']})
+                         'fields':['name','provider','base_url','api_key','default_model','params'],
+                         'can_manage': bool(request.user.is_staff)})
 
 
 class Connections(AgentView):
