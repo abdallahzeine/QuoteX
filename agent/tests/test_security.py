@@ -78,11 +78,20 @@ class KeyGenerationTests(SimpleTestCase):
         self.env_file.write_text("SECRET_KEY=abc", encoding="utf-8")
         with _environ_without_key(), override_settings(AGENT={"ENV_FILE": str(self.env_file)}):
             token = crypto.encrypt("x")
-            generated = os.environ[crypto.KEY_ENV]
             self.assertEqual(crypto.decrypt(token), "x")
             crypto.encrypt("y")
         lines = self.env_file.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(lines, ["SECRET_KEY=abc", f"{crypto.KEY_ENV}={generated}"])
+        self.assertEqual(lines[0], "SECRET_KEY=abc")
+        self.assertEqual(len(lines), 2)
+        generated = lines[1].removeprefix(f"{crypto.KEY_ENV}=")
+        self.assertEqual(Fernet(generated.encode()).decrypt(token.encode()), b"x")
+
+    def test_a_generated_key_is_not_put_in_the_process_environment(self):
+        # Child processes (stdio MCP servers) must never inherit the key.
+        with _environ_without_key(), override_settings(AGENT={"ENV_FILE": str(self.env_file)}):
+            crypto.encrypt("x")
+            self.assertFalse(crypto.KEY_ENV in os.environ, "the key leaked into os.environ")
+            self.assertEqual(crypto.decrypt(crypto.encrypt("y")), "y")
 
     def test_creates_the_env_file_when_missing(self):
         with _environ_without_key(), override_settings(AGENT={"ENV_FILE": str(self.env_file)}):

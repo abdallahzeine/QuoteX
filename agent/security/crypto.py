@@ -2,8 +2,10 @@
 
 The key comes from ``AGENT["ENCRYPTION_KEY"]``, else the ``AGENT_ENCRYPTION_KEY``
 environment variable, else the env file (``BASE_DIR/.env`` unless ``AGENT["ENV_FILE"]``),
-else it is generated on first use, appended to that env file and put in the environment.
-There is no fallback to ``AI_ENCRYPTION_KEY`` or ``SECRET_KEY``.
+else it is generated on first use and appended to that env file. A key read from or
+generated into the env file is kept in this module, never written to ``os.environ``, so
+child processes (stdio MCP servers) cannot inherit it from this module. There is no
+fallback to ``AI_ENCRYPTION_KEY`` or ``SECRET_KEY``.
 
 An empty string means "no secret" and is stored as an empty string.
 """
@@ -22,6 +24,7 @@ from agent.conf import agent_conf
 
 KEY_ENV = "AGENT_ENCRYPTION_KEY"
 _generate_lock = threading.Lock()
+_file_keys: dict[Path, str] = {}  # env file -> the key read from it or generated into it
 
 
 class EncryptionKeyError(ImproperlyConfigured):
@@ -54,16 +57,13 @@ def _append_key(path: Path, key: str) -> None:
 
 
 def _generated_key() -> str:
+    path = env_file_path()
     with _generate_lock:
-        key = os.environ.get(KEY_ENV, "").strip()
-        if key:
-            return key
-        path = env_file_path()
-        key = _key_from_env_file(path)
+        key = _file_keys.get(path) or _key_from_env_file(path)
         if not key:
             key = Fernet.generate_key().decode()
             _append_key(path, key)
-        os.environ[KEY_ENV] = key
+        _file_keys[path] = key
         return key
 
 

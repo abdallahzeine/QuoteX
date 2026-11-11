@@ -23,7 +23,10 @@ class TransportError(Exception):
 class StdioParams:
     command: str  # absolute path, resolved with shutil.which
     args: tuple[str, ...] = ()
-    env: Mapping[str, str] = field(default_factory=dict)  # decrypted; merged over os.environ
+    # The child's whole environment: the server's decrypted variables merged over
+    # ``mcp.client.stdio.get_default_environment()`` (PATH, SYSTEMROOT and the like). Never
+    # over ``os.environ``, which holds AGENT_ENCRYPTION_KEY and everything in ``.env``.
+    env: Mapping[str, str] = field(default_factory=dict)
     creationflags: int = CREATE_NO_WINDOW
 
 
@@ -42,8 +45,9 @@ def resolve_command(command: str, *, which: Callable[[str], str | None] = shutil
 
 
 def server_params(server: McpServer) -> StdioParams | HttpParams:
-    """Parameters for the row: stdio with the resolved command, ``args`` and the decrypted
-    ``encrypted_env``; streamable_http with ``url`` (``http`` allowed for any host, since
-    staff configure it and local servers are common), the decrypted ``encrypted_headers``
-    and ``timeout_s``. Raises TransportError, or crypto.DecryptionError."""
+    """Parameters for the row: stdio with the resolved command, ``args`` and
+    ``env = {**get_default_environment(), **decrypted encrypted_env}`` (nothing else of the
+    process environment is passed on); streamable_http with ``url`` (``http`` allowed for
+    any host, since staff configure it and local servers are common), the decrypted
+    ``encrypted_headers`` and ``timeout_s``. Raises TransportError, or crypto.DecryptionError."""
     raise NotImplementedError
