@@ -2,6 +2,7 @@ import type { EventPage, ToolCall, Usage } from "../api";
 export const initialRunState = (runId: number | null) => ({
   runId,
   cursor: 0,
+  boundary: 0,
   received: false,
   status: "queued",
   messages: [] as { seq: number; text: string; usage?: Usage }[],
@@ -30,6 +31,7 @@ export function runReducer(
     if (e.seq <= s.cursor) continue;
     s.cursor = e.seq;
     const p = e.payload;
+    if (p?.v === 1 && (e.type === "message.end" || e.type.startsWith("tool.") || e.type === "context.compacted")) s.boundary = e.seq;
     if (p?.v !== 1) continue;
     if (
       e.type === "message.start" &&

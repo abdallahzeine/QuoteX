@@ -9,6 +9,7 @@ import {
   type Run,
   type ToolCall,
 } from "../api";
+import { useCanonicalRun } from "../state/useCanonicalRun";
 import { useRunStream } from "../state/useRunStream";
 import MarkdownView from "../components/MarkdownView";
 import ToolCallCard from "../components/ToolCallCard";
@@ -138,41 +139,8 @@ export default function AgentChatPage() {
       controller.abort();
     };
   }, [selected, reload, history]);
-  const runId = run?.id;
-  // Canonical audit rows contain full results, unlike tool.end events. Refresh serially.
-  useEffect(() => {
-    if (!selected || !runId || !stream.state.received) return;
-    let stale = false;
-    const current = epoch.current;
-    const controller = new AbortController();
-    Promise.all([
-      history(selected, controller.signal),
-      agentApi.getRun(runId, { signal: controller.signal }),
-    ])
-      .then(([m, r]) => {
-        if (!stale && current === epoch.current) {
-          setMessages(m);
-          setRun(r);
-        }
-      })
-      .catch((e) => {
-        if (!stale)
-          setError(
-            parseApiError(e, "Could not refresh recorded results").message,
-          );
-      });
-    return () => {
-      stale = true;
-      controller.abort();
-    };
-  }, [
-    selected,
-    runId,
-    stream.state.cursor,
-    stream.state.status,
-    stream.state.received,
-    history,
-  ]);
+  const mutateRun = useCanonicalRun({ selected, run, stream: stream.state, messages,
+    epoch, setMessages, setRun, setError });
   async function act(work: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
@@ -450,16 +418,14 @@ export default function AgentChatPage() {
                     onDecide={(decision, remember, reason) =>
                       void act(async () => {
                         if (run)
-                          setRun(
-                            await agentApi.decideApprovals(run.id, [
+                          await mutateRun(() => agentApi.decideApprovals(run.id, [
                               {
                                 tool_call_id: call.id,
                                 decision,
                                 remember,
                                 reason,
                               },
-                            ]),
-                          );
+                            ]));
                       })
                     }
                   />
@@ -477,7 +443,7 @@ export default function AgentChatPage() {
               onClick={() =>
                 void act(async () => {
                   if (run) {
-                    setRun(await agentApi.resumeRun(run.id));
+                    await mutateRun(() => agentApi.resumeRun(run.id));
                     stream.retry();
                   }
                 })
@@ -496,11 +462,10 @@ export default function AgentChatPage() {
               text = draft.trim(),
               current = epoch.current;
             void act(async () => {
-              const r = await agentApi.sendMessage(cid, text);
+              const r = await mutateRun(() => agentApi.sendMessage(cid, text));
               setDrafts((d) => ({ ...d, [cid]: "" }));
               if (current === epoch.current) {
-                setRun(r);
-                setMessages(await history(cid));
+                if (r) setRun(r);
               }
             });
           }}
@@ -606,7 +571,7 @@ export default function AgentChatPage() {
                   disabled={busy || run?.cancel_requested}
                   onClick={() =>
                     void act(async () => {
-                      if (run) setRun(await agentApi.cancelRun(run.id));
+                      if (run) await mutateRun(() => agentApi.cancelRun(run.id));
                     })
                   }
                 >
