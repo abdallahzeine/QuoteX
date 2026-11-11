@@ -8,8 +8,8 @@ from agent.tools.erp import erp_tools
 from agent.tools.registry import static_tools
 
 PREFIXES = r'(?:quote|product|customer|company|tax|sales_order|delivery_note|invoice)'
-# Fields the bodies name that are only in tool OUTPUT (quote_get / invoice_get payloads).
-OUTPUT_FIELDS = {'tax_profile'}
+# Names the bodies use that are only in tool OUTPUT (quote_get payload, page envelope).
+OUTPUT_FIELDS = {'tax_profile', 'has_next'}
 
 
 def identifiers(body):
@@ -89,3 +89,66 @@ class BuiltinSkillAcceptanceTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertTrue(identifiers(text) - known)
         self.assertFalse(identifiers('Call `quote_get` then quote_update (customer_id, tax_id).') - known)
+
+
+class BuiltinSpecificityTests(SimpleTestCase):
+    """The bodies are read by a small model: short numbered steps, exact field mappings."""
+
+    def body(self, name):
+        return BuiltinSkillAcceptanceTests.read(self, name)
+
+    def lines(self, name):
+        return self.body(name).splitlines()
+
+    def test_both_bodies_are_numbered_steps_with_short_lines(self):
+        for name, steps in (('quote-to-cash', 25), ('catalogue-maintenance', 15)):
+            with self.subTest(name=name):
+                lines = self.lines(name)
+                numbered = [line for line in lines if re.match(r'\s*\d+\. ', line)]
+                self.assertGreaterEqual(len(numbered), steps)
+                self.assertLess(max(map(len, lines)), 260, 'a line is a paragraph, not a step')
+                prose = [line for line in lines if line and not line.startswith(('#', ' ', '-'))
+                         and not re.match(r'\d+\. ', line)]
+                self.assertLessEqual(len(prose), 3, prose)
+
+    def test_quote_to_cash_says_where_unit_price_comes_from(self):
+        line = next(line for line in self.lines('quote-to-cash') if 'selling_price' in line)
+        self.assertIn('unit_price', line)
+        self.assertRegex(line, r'(?i)unless the user')
+
+    def test_quote_to_cash_maps_quote_get_output_to_quote_update_input(self):
+        lines = self.lines('quote-to-cash')
+        for output, field in (('customer.id', 'customer_id'), ('company.id', 'company_id'),
+                              ('tax_profile.id', 'tax_id'), ('product.id', 'product_id')):
+            with self.subTest(field=field):
+                self.assertTrue(any(output in line and field in line for line in lines),
+                                f'no line maps {output} to {field}')
+        for absent in ('company', 'tax_profile'):
+            self.assertTrue(any(absent in line and 'null' in line for line in lines), absent)
+        item = next(line for line in lines if 'product.id' in line)
+        for field in ('quantity', 'unit_price', 'cost_price'):
+            self.assertIn(field, item)
+
+    def test_quote_to_cash_keeps_company_and_tax_unless_asked_to_change(self):
+        line = next(line for line in self.lines('quote-to-cash')
+                    if 'company_id' in line and 'tax_id' in line and 'unless' in line)
+        self.assertRegex(line, r'(?i)current')
+        self.assertRegex(line, r'(?i)unless the user asks')
+
+    def test_quote_to_cash_says_payment_sets_the_paid_date_to_now(self):
+        line = next(line for line in self.lines('quote-to-cash')
+                    if 'invoice_set_payment' in line and 'paid' in line)
+        self.assertRegex(line, r'(?i)paid date to now')
+
+    def test_quote_to_cash_create_sets_company_and_tax_only_when_the_user_names_them(self):
+        line = next(line for line in self.lines('quote-to-cash')
+                    if line.lstrip().startswith(tuple('0123456789')) and 'tax_id' in line
+                    and 'quote_update' not in line and 'Keep' not in line)
+        self.assertIn('company_id', line)
+        self.assertRegex(line, r'(?i)only when')
+
+    def test_catalogue_maintenance_keeps_its_bulk_and_delete_rules(self):
+        text = self.body('catalogue-maintenance').lower()
+        for needle in ('all or nothing', '0-based', 'at most 100', 'selling_price` must be at least',
+                       'explicitly selected', 'three counts', 'blocked'):
+            self.assertIn(needle, text)
