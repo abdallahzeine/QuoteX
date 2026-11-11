@@ -4,12 +4,13 @@ from cryptography.fernet import Fernet
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from agent.models import Conversation, LLMConnection, MemoryItem, Run, RunEvent, ToolCall
-from agent.tests.support import make_user, make_connection, make_conversation, add_message
+from agent.tests.support import make_user, make_connection, make_conversation, add_message, stand_in_for_later_phases
 
 
 @override_settings(AGENT={'ENCRYPTION_KEY': Fernet.generate_key().decode()})
 class AgentHttpTests(TestCase):
     def setUp(self):
+        stand_in_for_later_phases(self)
         self.user = make_user()
         self.other = make_user(staff=True)
         self.client = APIClient()
@@ -163,9 +164,9 @@ class AgentHttpTests(TestCase):
 
     def test_policy_atomic_validation(self):
         self.client.force_authenticate(self.other)
-        self.assertEqual(self.req('put','tools/policy/',[{'tool_name':'tax_get','rule':'deny'}]).status_code,200)
+        self.assertEqual(self.req('put','tools/policy/',[{'tool_name':'tax_list','rule':'deny'}]).status_code,200)
         tools=self.req('get','tools/').json()
-        entry=next(t for t in tools if t['name']=='tax_get')
+        entry=next(t for t in tools if t['name']=='tax_list')
         self.assertFalse(entry['available'])
         self.assertEqual(entry['policy'],'deny')
-        self.assertEqual(self.req('put','tools/policy/',[{'tool_name':'tax_get','rule':'bad'}]).status_code,400)
+        self.assertEqual(self.req('put','tools/policy/',[{'tool_name':'tax_list','rule':'bad'}]).status_code,400)
