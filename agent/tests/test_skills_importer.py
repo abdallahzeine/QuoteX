@@ -217,3 +217,60 @@ def corrupt(data):
 
 for label, data in {'garbage': b'not a zip', 'truncated': archive([('SKILL.md', markdown())])[:-15]}.items():
     setattr(SkillUploadTests, 'test_corrupt_' + label, corrupt(data))
+
+
+class SkillLimitBoundaryTests(SimpleTestCase):
+    """Each limit is exact both ways, measured on what the user uploaded."""
+
+    @staticmethod
+    def limits(**changes):
+        return override_settings(AGENT={'SKILLS': changes})
+
+    def test_single_skill_md_of_exactly_the_file_limit_without_newline(self):
+        text = markdown().rstrip('\n').encode()
+        with self.limits(max_file_bytes=len(text)):
+            self.assertEqual(read_upload('SKILL.md', text).skill.body, 'BODY-ORCHID-731')
+        with self.limits(max_file_bytes=len(text) - 1), self.assertRaises(SkillImportError):
+            read_upload('SKILL.md', text)
+
+    def test_zip_member_skill_md_of_exactly_the_limits_without_newline(self):
+        text = markdown().rstrip('\n').encode()
+        data = archive([('SKILL.md', text)])
+        with self.limits(max_file_bytes=len(text), max_total_bytes=len(text)):
+            self.assertEqual(read_upload('fixture.zip', data).skill.body, 'BODY-ORCHID-731')
+        for changes in ({'max_file_bytes': len(text) - 1}, {'max_total_bytes': len(text) - 1}):
+            with self.subTest(changes=changes), self.limits(**changes), \
+                    self.assertRaises(SkillImportError):
+                read_upload('fixture.zip', data)
+
+    def test_total_limit_is_exact_for_skill_md_plus_files(self):
+        text = markdown().rstrip('\n').encode()
+        data = archive([('SKILL.md', text), ('ref.md', 'x' * 50)])
+        with self.limits(max_total_bytes=len(text) + 50):
+            self.assertEqual(len(read_upload('fixture.zip', data).files), 1)
+        with self.limits(max_total_bytes=len(text) + 49), self.assertRaises(SkillImportError):
+            read_upload('fixture.zip', data)
+
+    def test_stored_zip_at_the_content_limit_is_not_refused_for_container_overhead(self):
+        from zipfile import ZIP_STORED
+        text = markdown().rstrip('\n').encode()
+        data = archive([('SKILL.md', text), ('refs/a.md', 'a' * 900)], compression=ZIP_STORED)
+        total = len(text) + 900
+        self.assertGreater(len(data), total)
+        with self.limits(max_total_bytes=total):
+            self.assertEqual(read_upload('fixture.zip', data).files, {'refs/a.md': 'a' * 900})
+
+    def test_a_zip_far_above_the_transport_cap_is_refused_before_inspection(self):
+        data = archive([('SKILL.md', markdown())]) + b'\0' * (400 * 1024)
+        with self.limits(max_total_bytes=1000), patch('agent.skills._zip.read_entries') as read:
+            with self.assertRaises(SkillImportError):
+                read_upload('fixture.zip', data)
+            read.assert_not_called()
+
+    def test_zip_errors_name_the_offending_file(self):
+        for entries, name in [([('SKILL.md', markdown()), ('refs/bad.md', b'\xff\xfe')], 'refs/bad.md'),
+                              ([('SKILL.md', b'\xff\xfe')], 'SKILL.md'),
+                              ([('SKILL.md', markdown()), ('refs/nul.md', 'a\x00b')], 'refs/nul.md')]:
+            with self.subTest(name=name), self.assertRaises(SkillImportError) as error:
+                read_upload('fixture.zip', archive(entries))
+            self.assertIn(name, str(error.exception))

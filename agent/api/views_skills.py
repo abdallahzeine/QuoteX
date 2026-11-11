@@ -52,11 +52,11 @@ class SkillImport(AgentView):
         upload=request.FILES.get('file')
         if upload is None:
             raise serializers.ValidationError({'file':['An upload is required.']})
-        from agent.conf import agent_conf
-        if upload.size>agent_conf.SKILLS['max_total_bytes']:
+        cap=importer.upload_limit()
+        if upload.size>cap:
             raise serializers.ValidationError({'file':['Upload is too large.']})
-        data=upload.read(agent_conf.SKILLS['max_total_bytes'] + 1)
-        if len(data)>agent_conf.SKILLS['max_total_bytes']:
+        data=upload.read(cap+1)
+        if len(data)>cap:
             raise serializers.ValidationError({'file':['Upload is too large.']})
         try:
             bundle=importer.read_upload(upload.name,data)

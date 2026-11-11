@@ -164,3 +164,22 @@ class SkillHttpTests(SkillsCase):
         self.assertEqual(response.status_code, 405)
         self.assertNotIn('POST', response['Allow'])
         self.assertEqual(Skill.objects.count(), 1)
+
+    def test_upload_cap_has_headroom_for_zip_container_but_is_still_bounded(self):
+        from django.test import override_settings
+        from zipfile import ZIP_STORED
+        from agent.tests.skills_support import archive
+        text = markdown().rstrip('\n').encode()
+        total = len(text) + 900
+        stored = archive([('SKILL.md', text), ('refs/a.md', 'a' * 900)], compression=ZIP_STORED)
+        oversized = archive([('SKILL.md', text)]) + b'\0' * (400 * 1024)
+
+        def post(data):
+            return self.client.post('/api/agent/skills/import/',
+                {'file': SimpleUploadedFile('fixture.zip', data)}, format='multipart')
+        with override_settings(AGENT={'SKILLS': {'max_total_bytes': total}}):
+            self.assertGreater(len(stored), total)
+            self.assertEqual(post(stored).status_code, 201)
+            response = post(oversized)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('file', response.json())

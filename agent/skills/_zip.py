@@ -54,15 +54,27 @@ def _read(archive):
         budget = min(limits['max_file_bytes'], limits['max_total_bytes'] - total)
         if info.file_size > budget:
             raise ValueError(f"{path}: uncompressed byte limit exceeded")
-        content = _member_bytes(archive, info, budget)
-        if len(content) > budget:
-            raise ValueError(f"{path}: actual byte limit exceeded")
-        total += len(content)
-        text = content.decode('utf-8')
-        if '\x00' in text:
-            raise ValueError(f"{path}: expected text without NUL")
+        try:
+            content = _member_bytes(archive, info, budget)
+            if len(content) > budget:
+                raise ValueError("actual byte limit exceeded")
+            total += len(content)
+            text = content.decode('utf-8')
+            if '\x00' in text:
+                raise ValueError("expected text without NUL")
+        except (ValueError, UnicodeError, zlib.error, BadZipFile, LargeZipFile, EOFError,
+                NotImplementedError, RuntimeError) as error:
+            raise ValueError(_named(path, error)) from error
         result[path] = text
     return result
+
+
+def _named(path, error):
+    """The message of ``error`` led by the file it is about (once)."""
+    message = str(error) or type(error).__name__
+    if isinstance(error, UnicodeDecodeError):
+        message = "not valid UTF-8 text"
+    return message if message.startswith(f"{path}:") else f"{path}: {message}"
 
 
 def _member_bytes(archive, info, budget):

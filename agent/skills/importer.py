@@ -22,6 +22,17 @@ class SkillImportError(ValueError):
 class SkillBundle:
     skill: ParsedSkill
     files: Mapping[str, str] = field(default_factory=dict)  # relative path -> text
+    # Byte size of the SKILL.md the user uploaded. Import measures that, so the limits are
+    # exact on what was sent; None (editor, built-in) measures the canonical rendering.
+    skill_md_bytes: int | None = None
+
+
+def upload_limit() -> int:
+    """Transport cap for a raw upload: the content limit plus room for ZIP headers and
+    names (a separate boundary from the content limits that read_entries enforces)."""
+    from agent.conf import agent_conf
+    limits = agent_conf.SKILLS
+    return limits['max_total_bytes'] + (limits['max_files'] + 1) * 1024 + 4096
 
 
 def read_upload(filename: str, data: bytes) -> SkillBundle:
@@ -32,11 +43,14 @@ def read_upload(filename: str, data: bytes) -> SkillBundle:
         if filename.lower() == 'skill.md':
             if len(data) > agent_conf.SKILLS['max_file_bytes']:
                 raise SkillImportError("SKILL.md exceeds file byte limit")
-            bundle = SkillBundle(parse_skill_md(data.decode('utf-8')))
+            bundle = SkillBundle(parse_skill_md(data.decode('utf-8')), skill_md_bytes=len(data))
         elif filename.lower().endswith('.zip'):
+            if len(data) > upload_limit():
+                raise SkillImportError("Upload is too large")
             entries = read_entries(data)
             text = entries.pop('SKILL.md')
-            bundle = SkillBundle(parse_skill_md(text), entries)
+            bundle = SkillBundle(parse_skill_md(text), entries,
+                                 skill_md_bytes=len(text.encode('utf-8')))
         else:
             raise SkillImportError("Upload must be SKILL.md or a ZIP")
         validate_bundle(bundle)
@@ -45,7 +59,9 @@ def read_upload(filename: str, data: bytes) -> SkillBundle:
         raise SkillImportError(str(error)) from error
 
 
-def validate_bundle(bundle: SkillBundle) -> None:
+def validate_bundle(bundle: SkillBundle, *, check_sizes: bool = True) -> None:
+    """Raise SkillImportError unless the bundle is storable. ``check_sizes=False`` skips the
+    byte limits (an export of stored content must not depend on how it re-renders)."""
     from agent.conf import agent_conf
     from .parser import render_skill_md, SkillFormatError
     from ._paths import reference_path
@@ -55,16 +71,19 @@ def validate_bundle(bundle: SkillBundle) -> None:
         if len(bundle.files) > limits['max_files']:
             raise ValueError("Too many reference files")
         total = 0
+        skill_md = bundle.skill_md_bytes
+        if skill_md is None:
+            skill_md = len(rendered.encode('utf-8'))
         for path, content in [('SKILL.md', rendered), *bundle.files.items()]:
             if path != 'SKILL.md' or path in bundle.files:
                 reference_path(path)
             if not isinstance(content, str) or '\x00' in content:
                 raise ValueError(f"{path}: expected UTF-8 text without NUL")
-            size = len(content.encode('utf-8'))
-            if size > limits['max_file_bytes']:
+            size = skill_md if path == 'SKILL.md' else len(content.encode('utf-8'))
+            if check_sizes and size > limits['max_file_bytes']:
                 raise ValueError(f"{path}: file byte limit exceeded")
             total += size
-        if total > limits['max_total_bytes']:
+        if check_sizes and total > limits['max_total_bytes']:
             raise ValueError("Total uncompressed byte limit exceeded")
     except (ValueError, UnicodeError, SkillFormatError) as error:
         raise SkillImportError(str(error)) from error
@@ -99,7 +118,7 @@ def export_zip(name: str) -> bytes:
     from .registry import management_bundle
     from .parser import render_skill_md
     bundle = management_bundle(name)
-    validate_bundle(bundle)
+    validate_bundle(bundle, check_sizes=False)
     output = BytesIO()
     with ZipFile(output, 'w', compression=ZIP_DEFLATED) as archive:
         archive.writestr(f'{name}/SKILL.md', render_skill_md(bundle.skill).encode('utf-8'))
