@@ -52,6 +52,14 @@ def record_ref(kind: str, record_id: int, label: str) -> ObjectRef:
     return ObjectRef(kind, record_id, label, RECORD_URLS.get(kind, "").format(id=record_id))
 
 
+def quote_label(quote_id: int) -> str:
+    return f"Quote #{quote_id}"
+
+
+def quote_ref(quote_id: int) -> ObjectRef:
+    return record_ref("quote", quote_id, quote_label(quote_id))
+
+
 # --------------------------------------------------------------------------- names
 
 def _rename(value: Any, names: Mapping[str, str]) -> Any:

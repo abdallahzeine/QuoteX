@@ -46,6 +46,7 @@ def _reset(ctx, args):
     return _result(print_template_payload(template), args["document_type"],
                    f"Reset print template for {args['document_type']} to the factory default.")
 
+
 TOOLS = (
     erp_tool(
         "print_template_get",

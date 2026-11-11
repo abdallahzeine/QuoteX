@@ -9,8 +9,8 @@ from backend.services import sales_orders
 
 from agent.tools.base import ObjectRef, Risk, ToolResult
 
-from ._adapter import (DATE_ARG, PAGE_ARG, erp_tool, id_arg, page_result, record_ref,
-                       record_result, text_arg, to_tool_names)
+from ._adapter import (DATE_ARG, PAGE_ARG, erp_tool, id_arg, page_result, quote_ref,
+                       record_ref, record_result, text_arg, to_tool_names)
 
 ORDER_ID = id_arg("sales order")
 
@@ -52,12 +52,12 @@ def _revert(ctx, args):
     quote = sales_orders.revert_sales_order(order.id)
     # The order no longer exists, so its ref has no url.
     order_ref = ObjectRef("sales_order", order.id, order.order_number, "")
-    quote_ref = record_ref("quote", quote.id, f"Quote #{quote.id}")
     content = {"reverted": {"kind": "sales_order", "id": order.id, "label": order.order_number},
                "quote": to_tool_names(quote_detail_payload(quote))}
-    return ToolResult(content=content, refs=(order_ref, quote_ref),
+    return ToolResult(content=content, refs=(order_ref, quote_ref(quote.id)),
                       summary=f"Reverted sales order {order.order_number}; quote "
                               f"#{quote.id} can be edited again.")
+
 
 TOOLS = (
     erp_tool(

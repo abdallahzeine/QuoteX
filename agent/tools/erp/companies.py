@@ -73,6 +73,7 @@ def _delete(ctx, args):
     companies.delete_company(args["company_id"], force=args.get("force", False))
     return deleted_result(ref, f'Deleted company "{ref.label}".')
 
+
 TOOLS = (
     erp_tool(
         "company_list",

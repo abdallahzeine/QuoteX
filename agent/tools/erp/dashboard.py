@@ -15,6 +15,7 @@ def _get(ctx, args):
     return record_result(dashboard_payload(data), ref=record_ref("dashboard", 0, "Dashboard"),
                          summary=summary)
 
+
 TOOLS = (
     erp_tool(
         "dashboard_get",

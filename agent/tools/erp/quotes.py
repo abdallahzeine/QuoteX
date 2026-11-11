@@ -12,7 +12,7 @@ from backend.services import quotes
 from agent.tools.base import Risk
 
 from ._adapter import (DATE_ARG, PAGE_ARG, deleted_result, erp_tool, id_arg, page_result,
-                       record_ref, record_result, text_arg, to_wire)
+                       quote_label, quote_ref, record_result, text_arg, to_wire)
 
 RENAMES = {"customer_id": "customer", "company_id": "company_profile",
            "tax_id": "tax_profile", "product_id": "product"}
@@ -37,19 +37,11 @@ CONTENT = {
 }
 
 
-def _label(quote_id):
-    return f"Quote #{quote_id}"
-
-
-def _ref(quote_id):
-    return record_ref("quote", quote_id, _label(quote_id))
-
-
 def _saved(quote, verb):
     payload = quote_detail_payload(quote)
-    return record_result(payload, ref=_ref(quote.id),
-                         summary=f"{verb} {_label(quote.id)} for {payload['customer']['name']}, "
-                                 f"total {payload['total']}.")
+    label, customer = quote_label(quote.id), payload["customer"]["name"]
+    return record_result(payload, ref=quote_ref(quote.id),
+                         summary=f"{verb} {label} for {customer}, total {payload['total']}.")
 
 
 def _list(ctx, args):
@@ -57,13 +49,13 @@ def _list(ctx, args):
                               date_from=args.get("date_from"), date_to=args.get("date_to"),
                               page=args.get("page", 1))
     return page_result(page, quote_list_payload, kind="quote", noun="quote",
-                       label=lambda row: _label(row["id"]))
+                       label=lambda row: quote_label(row["id"]))
 
 
 def _get(ctx, args):
     payload = quote_detail_payload(quotes.get_quote(args["quote_id"]))
-    return record_result(payload, ref=_ref(payload["id"]),
-                         summary=f"{_label(payload['id'])} for {payload['customer']['name']}, "
+    return record_result(payload, ref=quote_ref(payload["id"]),
+                         summary=f"{quote_label(payload['id'])} for {payload['customer']['name']}, "
                                  f"total {payload['total']}, status {payload['status']}.")
 
 
@@ -79,14 +71,15 @@ def _update(ctx, args):
 def _set_status(ctx, args):
     quote = quotes.set_quote_status(args["quote_id"], args["status"])
     payload = quote_detail_payload(quote)
-    return record_result(payload, ref=_ref(quote.id),
-                         summary=f"{_label(quote.id)} is now {quote.status}.")
+    return record_result(payload, ref=quote_ref(quote.id),
+                         summary=f"{quote_label(quote.id)} is now {quote.status}.")
 
 
 def _delete(ctx, args):
     quotes.delete_quote(args["quote_id"])
-    ref = _ref(args["quote_id"])
+    ref = quote_ref(args["quote_id"])
     return deleted_result(ref, f"Deleted {ref.label}.")
+
 
 TOOLS = (
     erp_tool(

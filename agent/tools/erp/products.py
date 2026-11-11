@@ -77,6 +77,7 @@ def _delete(ctx, args):
     return ToolResult(content=bulk_delete_payload(result), summary=summary,
                       is_error=result.deleted == 0)
 
+
 TOOLS = (
     erp_tool(
         "product_search",

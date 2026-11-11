@@ -59,6 +59,7 @@ def _revert(ctx, args):
     delivery_notes.revert_delivery_note(args["delivery_note_id"])
     return deleted_result(ref, f"Reverted delivery note {ref.label}.")
 
+
 TOOLS = (
     erp_tool(
         "delivery_note_list",

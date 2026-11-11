@@ -67,6 +67,7 @@ def _revert(ctx, args):
     invoices.revert_invoice(args["invoice_id"])
     return deleted_result(ref, f"Reverted invoice {ref.label}.")
 
+
 TOOLS = (
     erp_tool(
         "invoice_list",
