@@ -18,6 +18,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import MCPError
 from mcp_types import CONNECTION_CLOSED, REQUEST_TIMEOUT, PaginatedRequestParams
 
+from agent.mcp._logging import session_logs
 from agent.mcp._sessions import RpcError
 from agent.mcp.adapter import McpCallResult, McpToolInfo
 from agent.mcp.transports import HttpParams, StdioParams
@@ -120,8 +121,9 @@ async def _http_streams(params: HttpParams, stack: contextlib.AsyncExitStack):
 @contextlib.asynccontextmanager
 async def sdk_session(params: StdioParams | HttpParams) -> AsyncIterator[SdkSession]:
     """Connect with the SDK. The caller initialises the session."""
-    async with contextlib.AsyncExitStack() as stack:
-        opener = _stdio_streams if isinstance(params, StdioParams) else _http_streams
-        read, write = await stack.enter_async_context(opener(params, stack))
-        session = await stack.enter_async_context(ClientSession(read, write))
-        yield SdkSession(session)
+    with session_logs():
+        async with contextlib.AsyncExitStack() as stack:
+            opener = _stdio_streams if isinstance(params, StdioParams) else _http_streams
+            read, write = await stack.enter_async_context(opener(params, stack))
+            session = await stack.enter_async_context(ClientSession(read, write))
+            yield SdkSession(session)

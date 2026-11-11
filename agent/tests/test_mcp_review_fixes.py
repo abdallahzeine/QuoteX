@@ -63,3 +63,22 @@ class TransportValidationTests(TestCase):
                 with self.subTest(field=field, name=name):
                     self.assertFalse(serializer.is_valid())
                     self.assertIn(field, serializer.errors)
+
+
+class SdkLoggingTests(TestCase):
+    def test_raw_stdout_is_never_logged_and_parse_errors_are_counted(self):
+        import sys
+        from agent.tests.mcp_support import stdio_server, FIXTURE_SERVER
+        code = ("import runpy; "
+                "print('stdout-canary-private', flush=True); "
+                "print('stdout-canary-private', flush=True); "
+                f"runpy.run_path({str(FIXTURE_SERVER)!r}, run_name='__main__')")
+        server = stdio_server(command=sys.executable, args=["-c", code])
+        hub = new_hub(self)
+        with self.assertLogs(level="WARNING") as logs:
+            self.assertTrue(hub.refresh(server).ok)
+            hub.close(server)
+        output = "\n".join(logs.output)
+        self.assertNotIn("stdout-canary-private", output)
+        self.assertIn("2", output)
+        self.assertLessEqual(len(logs.records), 2)
