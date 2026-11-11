@@ -30,11 +30,11 @@
   outline-offset: 3px;
 }
 .agent-root a {
-  color: #852221;
+  color: var(--color-primary);
   text-underline-offset: 3px;
 }
 .agent-root :focus-visible {
-  outline: 2px solid #852221;
+  outline: 2px solid var(--color-primary);
   outline-offset: 3px;
 }
 .agent-tabs button:focus-visible,
@@ -44,10 +44,10 @@
 }
 .agent-root input,
 .agent-root textarea {
-  caret-color: #852221;
+  caret-color: var(--color-primary);
 }
 .agent-root ::selection {
-  background: #ead7d3;
+  background: color-mix(in oklab, var(--color-primary) 20%, white);
 }
 .agent-root .btn {
   box-shadow: none;
@@ -118,8 +118,8 @@
   background: #eae3de;
 }
 .agent-rail nav .selected {
-  background: #e9dbd7;
-  color: #70201f;
+  background: color-mix(in oklab, var(--color-primary) 12%, white);
+  color: var(--color-primary);
   font-weight: 600;
 }
 .agent-conversation {
@@ -244,8 +244,8 @@
 }
 .agent-error {
   padding: 1rem;
-  background: #fff0ee;
-  color: #852221;
+  background: color-mix(in oklab, var(--color-error) 10%, white);
+  color: color-mix(in oklab, var(--color-error) 75%, black);
   display: flex;
   gap: 1rem;
   align-items: center;
@@ -282,8 +282,8 @@
   border-bottom: 2px solid transparent;
 }
 .agent-tabs button[aria-selected="true"] {
-  color: #852221;
-  border-bottom-color: #852221;
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
   font-weight: 600;
 }
 .agent-row {
@@ -455,16 +455,8 @@
   }
 }
 
-.agent-root .btn.btn-primary {
-  background: #852221;
-  border-color: #852221;
-  color: #fff;
-}
-.agent-root .btn.btn-primary:hover:not(:disabled) {
-  background: #6e1b1b;
-}
 .agent-root input[type="checkbox"] {
-  accent-color: #852221;
+  accent-color: var(--color-primary);
 }
 .agent-root .btn:disabled {
   background: #eeebe8;
