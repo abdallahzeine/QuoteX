@@ -18,7 +18,7 @@ export default function ApprovalPrompt({
   }, []);
   return <section ref={ref} className="agent-approval" aria-labelledby={`approval-${call.id}`}>
       <h3 id={`approval-${call.id}`}>Approval required: {call.name}</h3>
-      <p>{call.risk} action. Review the arguments before continuing.</p>
+      <p>Risk: {call.risk}. Review the arguments before continuing.</p>
       <label>
         Reason (optional)
         <input className={inputClass} value={reason} onChange={e => setReason(e.target.value)} />
