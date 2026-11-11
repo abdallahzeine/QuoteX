@@ -1,0 +1,230 @@
+"""Shared test support: factories, a scripted FakeProvider, and tool-calling helpers.
+
+Script a model and install it::
+
+    fake = install_fake_provider(self)            # registers kind "fake" for this test
+    fake.reply("Hello")                           # turn 1: plain text, streamed in chunks
+    fake.call("tax_list", {"page": 1})            # turn 2: one tool call
+    fake.calls(("tax_get", {"tax_id": 1}), ("tax_list", {}))   # turn 3: two calls
+    fake.fail("rate_limit")                       # turn 4: ProviderError before any event
+    fake.reply_then_fail(["par", "tial"], "unavailable")       # turn 5: error mid-stream
+    fake.reply(["a", "b", "c"], before_event=hook)  # hook(index, event) runs before each
+                                                    # event, e.g. to set cancel_requested
+    conversation = make_conversation()            # its connection uses kind "fake"
+    ... run the loop ...
+    fake.requests[-1].messages                    # every ModelRequest it received
+    fake.assert_exhausted()                       # every scripted turn was consumed
+
+Runs execute in the test thread with ``@override_settings(AGENT={"RUN_INLINE": True})``
+(``runtime.executor.submit`` then calls ``loop.advance`` directly), or by calling
+``agent.runtime.loop.advance(run.id)`` yourself.
+"""
+
+import itertools
+from collections import deque
+from typing import Callable, Iterable
+
+import jsonschema
+from django.contrib.auth import get_user_model
+
+from agent.llm import registry
+from agent.llm.base import ConnectionCheck, ModelInfo, ProviderCapabilities, ProviderError
+from agent.llm.types import (Block, Completed, Message, ModelRequest, StopReason, TextBlock,
+                             TextDelta, ToolUseBlock, ToolUseStarted, Usage, content_to_json)
+from agent.models import Conversation, LLMConnection, Run
+from agent.models import Message as MessageRow
+from agent.models.choices import RunStatus
+from agent.security import crypto
+from agent.tools.base import ToolContext, ToolResult
+
+FAKE_KIND = "fake"
+FAKE_MODEL = "fake-model"
+DEFAULT_USAGE = Usage(input_tokens=100, output_tokens=20)
+_names = itertools.count(1)
+
+
+# --------------------------------------------------------------------------- factories
+
+def make_user(username: str | None = None, *, staff: bool = False, **fields):
+    username = username or f"user{next(_names)}"
+    fields.setdefault("first_name", username.capitalize())
+    return get_user_model().objects.create_user(
+        username=username, password="password", is_staff=staff, **fields)
+
+
+def make_staff_user(username: str | None = None, **fields):
+    return make_user(username or f"staff{next(_names)}", staff=True, **fields)
+
+
+def make_connection(*, provider: str = FAKE_KIND, name: str | None = None,
+                    base_url: str = "", api_key: str = "", default_model: str = FAKE_MODEL,
+                    params: dict | None = None, **fields) -> LLMConnection:
+    return LLMConnection.objects.create(
+        name=name or f"Connection {next(_names)}", provider=provider, base_url=base_url,
+        encrypted_api_key=crypto.encrypt(api_key), default_model=default_model,
+        params={"context_window": 32_000, "max_output_tokens": 1_024} if params is None
+        else params, **fields)
+
+
+_UNSET = object()
+
+
+def make_conversation(owner=None, *, connection=_UNSET, **fields) -> Conversation:
+    """A conversation for ``owner`` (a new user if None) on a new fake connection."""
+    owner = owner or make_user()
+    if connection is _UNSET:
+        connection = make_connection()
+    fields.setdefault("model", connection.default_model if connection else "")
+    return Conversation.objects.create(owner=owner, connection=connection, **fields)
+
+
+def make_run(conversation: Conversation | None = None, *, status: str = RunStatus.QUEUED,
+             **fields) -> Run:
+    return Run.objects.create(conversation=conversation or make_conversation(),
+                              status=status, **fields)
+
+
+def add_message(conversation: Conversation, role: str, content: str | Iterable[Block],
+                *, usage: Usage | None = None) -> MessageRow:
+    """Append a message with the next seq. A string becomes one TextBlock."""
+    blocks = [TextBlock(content)] if isinstance(content, str) else list(content)
+    last = conversation.messages.order_by("-seq").values_list("seq", flat=True).first() or 0
+    return MessageRow.objects.create(
+        conversation=conversation, seq=last + 1, role=role, content=content_to_json(blocks),
+        usage=usage.to_json() if usage else {})
+
+
+# --------------------------------------------------------------------------- tools
+
+def tool_context(user=None, *, conversation_id: int = 0, run_id: int = 0,
+                 tool_call_id: int = 0, cancelled: Callable[[], bool] = lambda: False):
+    return ToolContext(user=user, conversation_id=conversation_id, run_id=run_id,
+                       tool_call_id=tool_call_id, cancelled=cancelled)
+
+
+def find_tool(name: str):
+    from agent.tools.erp import erp_tools
+
+    for tool in erp_tools():
+        if tool.name == name:
+            return tool
+    raise LookupError(f"No ERP tool named {name!r}")
+
+
+def call_tool(name: str, args: dict, *, user=None, validate: bool = True) -> ToolResult:
+    """Run an ERP tool's handler as the dispatcher would after validation.
+
+    With ``validate`` the arguments are first checked against the tool's input_schema,
+    so a test cannot pass arguments the model would never be allowed to send.
+    """
+    tool = find_tool(name)
+    if validate:
+        jsonschema.validate(args, tool.input_schema)
+    return tool.handler(tool_context(user or make_user()), args)
+
+
+# --------------------------------------------------------------------------- FakeProvider
+
+def _chunks(text: str | list[str]) -> list[str]:
+    if isinstance(text, list):
+        return text
+    words = text.split(" ")
+    return [word + (" " if index < len(words) - 1 else "") for index, word in enumerate(words)]
+
+
+class FakeProvider:
+    """A scripted LLMProvider. Each ``stream`` call consumes the next scripted turn."""
+
+    kind = FAKE_KIND
+    capabilities = ProviderCapabilities()
+
+    def __init__(self, connection=None, *, models=(FAKE_MODEL,), check_result=None):
+        self.configs = [connection] if connection else []
+        self.turns: deque = deque()
+        self.requests: list[ModelRequest] = []
+        self.models = [ModelInfo(model) for model in models]
+        self.check_result = check_result or ConnectionCheck(True, "Connected.", True, FAKE_MODEL)
+        self._ids = itertools.count(1)
+
+    # scripting ------------------------------------------------------------------
+    def script(self, events: list, before_event: Callable | None = None) -> "FakeProvider":
+        """Add a raw turn: StreamEvents to yield, or an exception to raise when reached."""
+        self.turns.append((list(events), before_event))
+        return self
+
+    def reply(self, text: str | list[str], *, usage: Usage = DEFAULT_USAGE,
+              stop: StopReason = StopReason.END, before_event: Callable | None = None):
+        chunks = _chunks(text)
+        message = Message("assistant", [TextBlock("".join(chunks))])
+        events = [TextDelta(chunk) for chunk in chunks] + [Completed(message, stop, usage)]
+        return self.script(events, before_event)
+
+    def call(self, name: str, input: dict | None = None, *, id: str | None = None,
+             text: str = "", usage: Usage = DEFAULT_USAGE):
+        return self.calls((name, input or {}, id), text=text, usage=usage)
+
+    def calls(self, *calls, text: str = "", usage: Usage = DEFAULT_USAGE):
+        """Calls are (name, input) or (name, input, id) tuples, or ToolUseBlocks."""
+        blocks = [call if isinstance(call, ToolUseBlock) else self._use(*call) for call in calls]
+        events = [TextDelta(text)] if text else []
+        events += [ToolUseStarted(block.id, block.name) for block in blocks]
+        content = ([TextBlock(text)] if text else []) + blocks
+        events.append(Completed(Message("assistant", content), StopReason.TOOL_USE, usage))
+        return self.script(events)
+
+    def fail(self, kind: str, message: str = "Scripted provider failure.",
+             retryable: bool | None = None):
+        return self.script([ProviderError(kind, message, retryable)])
+
+    def reply_then_fail(self, chunks: list[str], kind: str, message: str = "Stream broke."):
+        return self.script([TextDelta(chunk) for chunk in chunks]
+                           + [ProviderError(kind, message)])
+
+    def _use(self, name, input, id=None):
+        return ToolUseBlock(id or f"call_{next(self._ids)}", name, dict(input))
+
+    # LLMProvider ----------------------------------------------------------------
+    def stream(self, request: ModelRequest):
+        self.requests.append(request)
+        if not self.turns:
+            raise AssertionError(f"FakeProvider has no scripted turn left (call "
+                                 f"{len(self.requests)})")
+        events, before_event = self.turns.popleft()
+        for index, event in enumerate(events):
+            if before_event:
+                before_event(index, event)
+            if isinstance(event, BaseException):
+                raise event
+            yield event
+
+    def list_models(self) -> list[ModelInfo]:
+        return list(self.models)
+
+    def check(self) -> ConnectionCheck:
+        return self.check_result
+
+    # inspection -----------------------------------------------------------------
+    @property
+    def last_request(self) -> ModelRequest:
+        return self.requests[-1]
+
+    def assert_exhausted(self):
+        if self.turns:
+            raise AssertionError(f"{len(self.turns)} scripted turn(s) were not used")
+
+
+def install_fake_provider(testcase, fake: FakeProvider | None = None, *,
+                          kind: str = FAKE_KIND) -> FakeProvider:
+    """Register ``fake`` as provider kind ``kind`` until the test ends.
+
+    Every connection with ``provider=kind`` then yields this same instance; the
+    ConnectionConfig it was built from is appended to ``fake.configs``.
+    """
+    fake = fake or FakeProvider()
+
+    def factory(config):
+        fake.configs.append(config)
+        return fake
+
+    testcase.addCleanup(registry.register_kind(kind, factory))
+    return fake
