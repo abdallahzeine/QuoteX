@@ -15,6 +15,11 @@ Script a model and install it::
     fake.requests[-1].messages                    # every ModelRequest it received
     fake.assert_exhausted()                       # every scripted turn was consumed
 
+A model call with no scripted turn left raises ``ScriptExhausted``, a BaseException that
+``except Exception`` in the code under test cannot swallow. The overrun is also recorded,
+and ``install_fake_provider`` registers a cleanup that fails the test if one happened, so
+even code that catches BaseException cannot make the test pass for the wrong reason.
+
 Runs execute in the test thread with ``@override_settings(AGENT={"RUN_INLINE": True})``
 (``runtime.executor.submit`` then calls ``loop.advance`` directly), or by calling
 ``agent.runtime.loop.advance(run.id)`` yourself.
@@ -125,6 +130,10 @@ def call_tool(name: str, args: dict, *, user=None, validate: bool = True) -> Too
 
 # --------------------------------------------------------------------------- FakeProvider
 
+class ScriptExhausted(BaseException):
+    """The code under test made more model calls than the test scripted. A BaseException
+    so that a broad ``except Exception`` in the loop cannot turn it into a failed run."""
+
 def _chunks(text: str | list[str]) -> list[str]:
     if isinstance(text, list):
         return text
@@ -144,6 +153,7 @@ class FakeProvider:
         self.requests: list[ModelRequest] = []
         self.models = [ModelInfo(model) for model in models]
         self.check_result = check_result or ConnectionCheck(True, "Connected.", True, FAKE_MODEL)
+        self.overruns: list[str] = []  # one message per model call made with no turn left
         self._ids = itertools.count(1)
 
     # scripting ------------------------------------------------------------------
@@ -187,8 +197,9 @@ class FakeProvider:
     def stream(self, request: ModelRequest):
         self.requests.append(request)
         if not self.turns:
-            raise AssertionError(f"FakeProvider has no scripted turn left (call "
-                                 f"{len(self.requests)})")
+            message = f"FakeProvider has no scripted turn left (call {len(self.requests)})"
+            self.overruns.append(message)
+            raise ScriptExhausted(message)
         events, before_event = self.turns.popleft()
         for index, event in enumerate(events):
             if before_event:
@@ -208,7 +219,14 @@ class FakeProvider:
     def last_request(self) -> ModelRequest:
         return self.requests[-1]
 
+    def assert_not_overrun(self):
+        """Fail if any model call found no scripted turn, even if the error was caught."""
+        if self.overruns:
+            raise AssertionError("; ".join(self.overruns))
+
     def assert_exhausted(self):
+        """Every scripted turn was used, and no call ran past the script."""
+        self.assert_not_overrun()
         if self.turns:
             raise AssertionError(f"{len(self.turns)} scripted turn(s) were not used")
 
@@ -218,7 +236,8 @@ def install_fake_provider(testcase, fake: FakeProvider | None = None, *,
     """Register ``fake`` as provider kind ``kind`` until the test ends.
 
     Every connection with ``provider=kind`` then yields this same instance; the
-    ConnectionConfig it was built from is appended to ``fake.configs``.
+    ConnectionConfig it was built from is appended to ``fake.configs``. At cleanup the test
+    fails if any model call ran past the script (``assert_not_overrun``).
     """
     fake = fake or FakeProvider()
 
@@ -227,4 +246,5 @@ def install_fake_provider(testcase, fake: FakeProvider | None = None, *,
         return fake
 
     testcase.addCleanup(registry.register_kind(kind, factory))
+    testcase.addCleanup(fake.assert_not_overrun)
     return fake

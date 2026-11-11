@@ -1,5 +1,7 @@
 """The test support other agent tests build on."""
 
+import unittest
+
 from django.test import TestCase
 
 from agent.llm import registry
@@ -8,9 +10,9 @@ from agent.llm.types import (Completed, Message, ModelRequest, StopReason, Syste
                              TextBlock, TextDelta, ToolUseBlock, ToolUseStarted,
                              content_from_json)
 from agent.security import crypto
-from agent.tests.support import (FAKE_KIND, FakeProvider, add_message, install_fake_provider,
-                                 make_connection, make_conversation, make_run,
-                                 make_staff_user, make_user)
+from agent.tests.support import (FAKE_KIND, FakeProvider, ScriptExhausted, add_message,
+                                 install_fake_provider, make_connection, make_conversation,
+                                 make_run, make_staff_user, make_user)
 
 
 def request():
@@ -87,7 +89,33 @@ class FakeProviderTests(TestCase):
 
     def test_running_out_of_turns_and_unused_turns_fail_loudly(self):
         fake = FakeProvider()
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ScriptExhausted):
             list(fake.stream(request()))
         with self.assertRaises(AssertionError):
+            fake.assert_exhausted()
+        with self.assertRaises(AssertionError):
             FakeProvider().reply("x").assert_exhausted()
+
+    def test_running_out_of_turns_escapes_a_broad_except(self):
+        # A loop's catch-all must not turn a script error into a "failed run" that a test
+        # then accepts.
+        fake = FakeProvider()
+        with self.assertRaises(ScriptExhausted):
+            try:
+                list(fake.stream(request()))
+            except Exception:
+                self.fail("ScriptExhausted was caught by except Exception")
+
+    def test_a_swallowed_overrun_still_fails_the_test(self):
+        class Inner(unittest.TestCase):
+            def test_swallows(self):
+                fake = install_fake_provider(self)
+                try:
+                    list(fake.stream(request()))
+                except BaseException:
+                    pass
+
+        result = unittest.TestResult()
+        Inner("test_swallows").run(result)
+        self.assertEqual(len(result.errors) + len(result.failures), 1, result.errors)
+        self.assertIn("no scripted turn left", str(result.errors + result.failures))
