@@ -59,6 +59,7 @@ DEFAULTS = {
     # SPEC 9.
     "MCP": {
         "default_timeout_s": 60,
+        "test_max_s": 30,
         "idle_close_s": 600,
         # What the model reads about a server's tools is untrusted text; it is bounded
         # when a test stores it. Longer descriptions are cut, further tools left out.

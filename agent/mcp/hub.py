@@ -17,6 +17,7 @@ The default factory (``_sdk``) uses the ``mcp`` SDK: ``stdio_client`` or
 
 import atexit
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any, AsyncContextManager, Awaitable, Callable, Mapping, Protocol
 
@@ -24,7 +25,7 @@ from django.utils import timezone
 
 from agent.conf import agent_conf
 from agent.mcp import _messages
-from agent.mcp._loop import LoopThread, LoopTimeout
+from agent.mcp._loop import LoopThread, LoopTimeout, LoopCancelled
 from agent.mcp._sessions import (CLOSE_WAIT_S, CallFailed, CallTimeout, ConnectFailed,
                                  SessionPool)
 from agent.mcp.adapter import McpCallResult, McpToolInfo, prepare_tools
@@ -86,12 +87,12 @@ class McpHub:
                          "Listing the tools")
 
     def call_tool(self, server: McpServer, name: str, args: Mapping[str, Any],
-                  timeout: float) -> McpCallResult:
+                  timeout: float, *, cancelled=None) -> McpCallResult:
         """Call one tool, waiting at most ``timeout`` seconds. Raises McpError; a failed
         connection also sets the server's ``status`` to error with ``last_error``."""
         arguments = dict(args)
         return self._use(server, lambda session: session.call_tool(name, arguments), timeout,
-                         f"Tool {name}")
+                         f"Tool {name}", cancelled=cancelled)
 
     def close(self, server: McpServer) -> None:
         """Close the server's session if open; it is closed when this returns."""
@@ -111,8 +112,13 @@ class McpHub:
         ``tools_cache`` (bounded and schema-checked by ``prepare_tools``), ``tools_fetched_at``,
         ``status`` ok/error and ``last_error`` (a note on tools left out when status is ok)."""
         try:
-            self._close_key(server.pk)
-            tools = self.list_tools(server)
+            deadline = time.monotonic() + float(agent_conf.MCP["test_max_s"])
+            self._loop.submit(self._pool.close(server.pk),
+                              max(0, deadline - time.monotonic()), start=False)
+            tools = self._use(server, lambda session: session.list_tools(), server.timeout_s,
+                              "Listing the tools", wait_s=max(0, deadline - time.monotonic()))
+        except LoopTimeout:
+            return self._failed(server, "The MCP test timed out.")
         except McpError as error:
             return self._failed(server, str(error))
         except Exception:
@@ -146,7 +152,7 @@ class McpHub:
             raise McpError(message) from None
 
     def _use(self, server: McpServer, work: Callable[[Any], Awaitable[Any]], timeout: float,
-             label: str) -> Any:
+             label: str, *, cancelled=None, wait_s=None) -> Any:
         params = self._params(server)
         connect_s = float(server.timeout_s)
         secrets = _messages.secret_values(server)
@@ -157,7 +163,8 @@ class McpHub:
         try:
             return self._loop.submit(
                 self._pool.use(server.pk, params, connect_s, work, timeout),
-                connect_s + timeout + SLACK_S)
+                connect_s + timeout + SLACK_S if wait_s is None else wait_s,
+                cancelled=cancelled)
         except ConnectFailed as error:
             detail = (f"timed out after {connect_s:g} s"
                       if isinstance(error.cause, TimeoutError) and not str(error.cause)
@@ -169,6 +176,8 @@ class McpHub:
             raise failure(f"Timed out after {timeout:g} s waiting for {label}.") from None
         except CallFailed as error:
             raise failure(f"{label} failed: {_messages.describe(error.cause)}") from None
+        except LoopCancelled:
+            raise failure("The MCP call was cancelled.") from None
         except LoopTimeout:
             raise failure(f"Timed out waiting for {label}.") from None
         except Exception as error:  # e.g. the loop was closed under the call

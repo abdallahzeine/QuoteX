@@ -3,10 +3,15 @@
 import asyncio
 import concurrent.futures
 import threading
+import time
 from typing import Any, Coroutine
 
 THREAD_NAME = "qx-mcp-hub"
 STOP_WAIT_S = 15.0
+
+
+class LoopCancelled(Exception):
+    """The caller requested cancellation."""
 
 
 class LoopTimeout(Exception):
@@ -51,7 +56,7 @@ class LoopThread:
         self._loop = loop
         return loop
 
-    def submit(self, coroutine: Coroutine, wait_s: float, *, start: bool = True) -> Any:
+    def submit(self, coroutine: Coroutine, wait_s: float, *, start: bool = True, cancelled=None) -> Any:
         """Run ``coroutine`` on the loop and wait for it at most ``wait_s`` seconds. Raises
         what it raises, or LoopTimeout (after cancelling it). With ``start`` false and no
         loop running the coroutine is dropped and None returned."""
@@ -61,13 +66,20 @@ class LoopThread:
                 return None
             loop = self._loop or self._start()
         future = asyncio.run_coroutine_threadsafe(coroutine, loop)
-        try:
-            return future.result(wait_s)
-        except concurrent.futures.TimeoutError:
-            if future.done():
-                raise
-            future.cancel()
-            raise LoopTimeout from None
+        deadline = time.monotonic() + wait_s
+        while True:
+            if cancelled is not None and cancelled():
+                future.cancel()
+                raise LoopCancelled
+            remaining = deadline - time.monotonic()
+            try:
+                return future.result(max(0, min(.1, remaining)))
+            except concurrent.futures.TimeoutError:
+                if future.done():
+                    raise
+                if remaining <= 0:
+                    future.cancel()
+                    raise LoopTimeout from None
 
     def stop(self) -> None:
         """Stop the loop and end its thread (a later ``submit`` starts a new one)."""

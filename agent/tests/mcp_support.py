@@ -212,7 +212,7 @@ class RecordingHub:
         self.error = error
         self.calls: list[tuple[McpServer, str, dict, float]] = []
 
-    def call_tool(self, server, name, args, timeout):
+    def call_tool(self, server, name, args, timeout, *, cancelled=None):
         self.calls.append((server, name, dict(args), timeout))
         if self.error is not None:
             raise self.error

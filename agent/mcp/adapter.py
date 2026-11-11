@@ -140,7 +140,7 @@ def to_tool(server: McpServer, info: McpToolInfo, *, name: str | None = None) ->
             return ToolResult.error(f"The MCP server {current.name} is disabled.")
         try:
             return convert_result(hub.get_hub().call_tool(current, info.name, args,
-                                                          current.timeout_s))
+                                                          current.timeout_s, cancelled=ctx.cancelled))
         except hub.McpError as error:
             return ToolResult.error(str(error))
 
