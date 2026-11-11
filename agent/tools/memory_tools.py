@@ -1,5 +1,4 @@
 """memory_search, memory_save, memory_update and memory_delete (SPEC 11.2, 11.5).
-Contract stub.
 
 Writes change only the acting user's own items, or ``workspace`` items when the user is
 staff. They follow ``AgentSettings.memory_write_mode`` instead of the mode table, except
@@ -12,10 +11,10 @@ Results carry a ref ``("memory", id, title, "/agent/settings/")``.
 """
 
 from agent.models.choices import MemoryKind, MemoryScope
+from agent.memory import operations
+from agent.memory.operations import SECRET_REFUSED
 from agent.tools.base import Risk, Tool, ToolContext, ToolResult
 
-SECRET_REFUSED = ("Not saved: this looks like a password, key or token. Never store "
-                  "secrets in memory.")
 WRITE_TOOL_NAMES = ("memory_save", "memory_update", "memory_delete")
 
 _TITLE = {"type": "string", "minLength": 1, "maxLength": 120, "description": "Short title."}
@@ -29,22 +28,22 @@ _MEMORY_ID = {"type": "integer", "minimum": 1, "description": "The id of the mem
 def _search(ctx: ToolContext, args: dict) -> ToolResult:
     """``memory.store.get_store().search(ctx.user, query, limit)``: items in full (id,
     scope, kind, title, content, pinned); updates ``use_count`` and ``last_used_at``."""
-    raise NotImplementedError
+    return operations.search(ctx, args)
 
 
 def _save(ctx: ToolContext, args: dict) -> ToolResult:
     """Create an item. ``scope`` "workspace" needs a staff user (else an error result)."""
-    raise NotImplementedError
+    return operations.save(ctx, args)
 
 
 def _update(ctx: ToolContext, args: dict) -> ToolResult:
     """Change the given fields of an item the user may write; others keep their values."""
-    raise NotImplementedError
+    return operations.update(ctx, args)
 
 
 def _delete(ctx: ToolContext, args: dict) -> ToolResult:
     """Delete an item the user may write."""
-    raise NotImplementedError
+    return operations.delete(ctx, args)
 
 
 def _schema(properties, required=(), **extra):
