@@ -1,17 +1,18 @@
-"""Quote tools (SPEC 8.3). Contract stub: the declarations are final, the handlers are
-not written yet. Follow ``taxes.py``.
+"""Quote tools (SPEC 8.3).
 
-Wire names (RENAMES, applied at every depth, and back in error details):
+Wire names (RENAMES, applied at every depth of the input, and back in error details):
 ``customer_id`` is ``customer``, ``company_id`` is ``company_profile``, ``tax_id`` is
-``tax_profile``, ``product_id`` (inside items) is ``product``; the list filter
-``customer_name`` is the ``customer`` keyword of ``list_quotes``.
-Refs: ``record_ref("quote", id, f"Quote #{id}")``. Payloads:
-``payloads.quotes.quote_list_payload``, ``quote_detail_payload``.
+``tax_profile``, ``product_id`` (inside items) is ``product``. Output keeps the payload's
+own shape (``customer``, ``company``, ``tax_profile``, ``product``).
 """
+
+from backend.payloads.quotes import quote_detail_payload, quote_list_payload
+from backend.services import quotes
 
 from agent.tools.base import Risk
 
-from ._adapter import DATE_ARG, PAGE_ARG, erp_tool, id_arg, text_arg
+from ._adapter import (DATE_ARG, PAGE_ARG, deleted_result, erp_tool, id_arg, page_result,
+                       record_ref, record_result, text_arg, to_wire)
 
 RENAMES = {"customer_id": "customer", "company_id": "company_profile",
            "tax_id": "tax_profile", "product_id": "product"}
@@ -36,40 +37,56 @@ CONTENT = {
 }
 
 
+def _label(quote_id):
+    return f"Quote #{quote_id}"
+
+
+def _ref(quote_id):
+    return record_ref("quote", quote_id, _label(quote_id))
+
+
+def _saved(quote, verb):
+    payload = quote_detail_payload(quote)
+    return record_result(payload, ref=_ref(quote.id),
+                         summary=f"{verb} {_label(quote.id)} for {payload['customer']['name']}, "
+                                 f"total {payload['total']}.")
+
+
 def _list(ctx, args):
-    """``quotes.list_quotes(customer=customer_name, date_from, date_to, page)``;
-    ``page_result(page, quote_list_payload, kind="quote", noun="quote",
-    label=lambda row: f"Quote #{row['id']}")``."""
-    raise NotImplementedError
+    page = quotes.list_quotes(customer=args.get("customer_name", "").strip(),
+                              date_from=args.get("date_from"), date_to=args.get("date_to"),
+                              page=args.get("page", 1))
+    return page_result(page, quote_list_payload, kind="quote", noun="quote",
+                       label=lambda row: _label(row["id"]))
 
 
 def _get(ctx, args):
-    """``quotes.get_quote(quote_id)``; ``quote_detail_payload``."""
-    raise NotImplementedError
+    payload = quote_detail_payload(quotes.get_quote(args["quote_id"]))
+    return record_result(payload, ref=_ref(payload["id"]),
+                         summary=f"{_label(payload['id'])} for {payload['customer']['name']}, "
+                                 f"total {payload['total']}, status {payload['status']}.")
 
 
 def _create(ctx, args):
-    """``quotes.create_quote(to_wire(args, RENAMES))``; ``quote_detail_payload``; summary
-    names the customer and the total."""
-    raise NotImplementedError
+    return _saved(quotes.create_quote(to_wire(args, RENAMES)), "Created")
 
 
 def _update(ctx, args):
-    """``quotes.update_quote(quote_id, to_wire(args, RENAMES, exclude=("quote_id",)))``:
-    replaces the whole quote, items included. Refused once converted."""
-    raise NotImplementedError
+    data = to_wire(args, RENAMES, exclude=("quote_id",))
+    return _saved(quotes.update_quote(args["quote_id"], data), "Updated")
 
 
 def _set_status(ctx, args):
-    """``quotes.set_quote_status(quote_id, status)``; ``quote_detail_payload``."""
-    raise NotImplementedError
+    quote = quotes.set_quote_status(args["quote_id"], args["status"])
+    payload = quote_detail_payload(quote)
+    return record_result(payload, ref=_ref(quote.id),
+                         summary=f"{_label(quote.id)} is now {quote.status}.")
 
 
 def _delete(ctx, args):
-    """``quotes.delete_quote(quote_id)``; ``deleted_result(record_ref("quote", id,
-    f"Quote #{id}"), ...)``. Refused once converted."""
-    raise NotImplementedError
-
+    quotes.delete_quote(args["quote_id"])
+    ref = _ref(args["quote_id"])
+    return deleted_result(ref, f"Deleted {ref.label}.")
 
 TOOLS = (
     erp_tool(
