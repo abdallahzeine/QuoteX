@@ -37,7 +37,9 @@ class SkillRegistryTests(SkillsCase):
         settings = AgentSettings.load()
         settings.disabled_builtin_skills = ['a-valid']
         settings.save()
-        infos = registry.builtin_skills()
+        with self.assertLogs('agent', level='ERROR') as logs:  # the broken one is reported
+            infos = registry.builtin_skills()
+        self.assertIn('invalid', logs.output[0])
         self.assertEqual([i.name for i in infos], ['a-valid', 'z-valid'])
         self.assertTrue(all(i.enabled for i in infos))
 
@@ -196,3 +198,36 @@ class SkillIndexBudgetTests(SkillsCase):
     def test_listing_for_management_is_not_capped(self):
         self.many(130)
         self.assertEqual(len(registry.list_skills()), 130)
+
+
+class BrokenBuiltinTests(SkillsCase):
+    def broken(self, folder_name, text):
+        folder = registry.BUILTIN_DIR / folder_name
+        folder.mkdir()
+        (folder / 'SKILL.md').write_text(text, encoding='utf-8')
+
+    def test_a_broken_builtin_is_logged_with_its_folder_and_the_others_still_load(self):
+        self.builtin('good-one')
+        self.broken('no-front-matter', 'just text')
+        self.broken('wrong-name', '---\nname: other\ndescription: d\n---\nbody')
+        with self.assertLogs('agent', level='ERROR') as logs:
+            names = [info.name for info in registry.builtin_skills()]
+        self.assertEqual(names, ['good-one'])
+        text = '\n'.join(logs.output)
+        self.assertIn('no-front-matter', text)
+        self.assertIn('wrong-name', text)
+        self.assertNotIn('good-one', text)
+        self.assertEqual(len(logs.records), 2)
+        self.assertTrue(all(record.name == 'agent' for record in logs.records))
+
+    def test_an_unreadable_builtin_reference_is_logged(self):
+        folder = self.builtin('good-one')
+        (folder / 'binary.md').write_bytes(b'\xff\xfe\x00')
+        with self.assertLogs('agent', level='ERROR') as logs:
+            self.assertEqual(registry.builtin_skills(), [])
+        self.assertIn('good-one', logs.output[0])
+
+    def test_healthy_builtins_log_nothing(self):
+        self.builtin('good-one')
+        with self.assertNoLogs('agent', level='WARNING'):
+            self.assertEqual(len(registry.builtin_skills()), 1)

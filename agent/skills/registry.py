@@ -82,7 +82,8 @@ def builtin_skills() -> list[SkillInfo]:
             continue
         try:
             bundle = _builtin_bundle(folder)
-        except (OSError, UnicodeError, ValueError, SkillFormatError, SkillImportError):
+        except (OSError, UnicodeError, ValueError, SkillFormatError, SkillImportError) as error:
+            _log_broken_builtin(folder, error)
             continue
         result.append(SkillInfo(bundle.skill.name, bundle.skill.description, SOURCE_BUILTIN,
                                 True, tuple(sorted(bundle.files))))
