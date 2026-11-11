@@ -102,9 +102,10 @@ def _entries(settings):
     search_usable = search.backend_from_settings(settings) is not None
     tools = [(tool, '') for tool in static_tools()]
     approvals = {}
-    for server in McpServer.objects.all():
+    taken = set()  # tool names are unique across servers: a name leads to one server only
+    for server in McpServer.objects.order_by('pk'):
         approvals[f'mcp:{server.slug}'] = server.approval
-        for tool in adapter.server_tools(server):
+        for tool in adapter.server_tools(server, taken):
             reason = ''
             if not server.enabled or server.status == 'error':
                 reason = 'MCP server is disabled or unavailable.'

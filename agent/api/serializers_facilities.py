@@ -2,6 +2,7 @@
 import re
 from urllib.parse import urlsplit
 from rest_framework import serializers
+from agent.mcp.adapter import canonical_slug
 from agent.mcp.transports import has_shell_syntax
 from agent.models import McpServer, MemoryItem, Skill, SkillFile
 from agent.security.redact import contains_secret
@@ -23,6 +24,14 @@ class McpSerializer(SecretSerializer):
         fields = ['id','name','slug','transport','command','args','url','approval','disabled_tools','timeout_s',
                   'enabled','status','last_error','tools_cache','tools_fetched_at','env','headers']
         read_only_fields = ['id','status','last_error','tools_cache','tools_fetched_at']
+
+    def validate_slug(self, value):
+        if '__' in value:
+            raise serializers.ValidationError('A slug cannot contain a double underscore.')
+        others = McpServer.objects.exclude(pk=getattr(self.instance, 'pk', None)).values_list('slug', flat=True)
+        if canonical_slug(value) in {canonical_slug(slug) for slug in others}:
+            raise serializers.ValidationError('Another server has a slug that gives the same tool names.')
+        return value
 
     def validate(self, attrs):
         for field in ('command', 'args', 'url'):

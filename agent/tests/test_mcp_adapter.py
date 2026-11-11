@@ -326,3 +326,57 @@ class StaleServerTests(TestCase):
         self.call()
         (server, _, _, timeout), = self.hub.calls
         self.assertEqual((server.url, timeout), ("http://127.0.0.1:9/new", 33))
+
+
+class CatalogueNamesTests(TestCase):
+    """Tool names are unique across servers, and a name leads to its own server."""
+
+    def setUp(self):
+        from agent.tests.support import make_conversation
+
+        self.hub = RecordingHub()
+        patch_hub(self, self.hub)
+        self.conversation = make_conversation()
+
+    def catalogue(self):
+        from agent.tools.registry import build_catalogue
+
+        return build_catalogue(self.conversation)
+
+    def mcp_tools(self, catalogue):
+        return [tool for tool in catalogue.tools if tool.source.startswith("mcp:")]
+
+    def test_slugs_that_sanitise_alike_keep_every_tool_with_its_own_server(self):
+        make_mcp_server("a-b", tools=[tool_info("x")], approval="ask")
+        make_mcp_server("a_b", tools=[tool_info("x")], approval="auto")
+        catalogue = self.catalogue()
+        tools = self.mcp_tools(catalogue)
+        self.assertEqual(len(tools), 2)
+        self.assertEqual(len({tool.name for tool in tools}), 2)
+        self.assertEqual(len({spec.name for spec in catalogue.specs()}), len(catalogue.tools))
+        by_source = {tool.source: tool for tool in tools}
+        self.assertEqual(by_source["mcp:a-b"].name, "mcp__a_b__x")  # the first keeps the plain name
+        for tool in tools:
+            self.assertIs(catalogue.get(tool.name), tool)
+            tool.handler(tool_context(), {})
+        self.assertEqual([call[0].slug for call in self.hub.calls], ["a-b", "a_b"])
+
+    def test_a_slug_and_tool_name_that_join_like_another_pair_stay_apart(self):
+        make_mcp_server("a", tools=[tool_info("b__c")], approval="auto")
+        make_mcp_server("a__b", tools=[tool_info("c")], approval="ask")
+        catalogue = self.catalogue()
+        tools = self.mcp_tools(catalogue)
+        self.assertEqual(len({tool.name for tool in tools}), 2)
+        for tool in tools:
+            tool.handler(tool_context(), {})
+            self.assertEqual(self.hub.calls[-1][0].slug, tool.source.removeprefix("mcp:"))
+            self.assertEqual(catalogue.server_approval[tool.source],
+                             "auto" if tool.source == "mcp:a" else "ask")
+
+    def test_the_names_do_not_change_when_a_server_is_disabled(self):
+        make_mcp_server("a-b", tools=[tool_info("x")])
+        make_mcp_server("a_b", tools=[tool_info("x")])
+        before = {tool.source: tool.name for tool in self.mcp_tools(self.catalogue())}
+        type(make_mcp_server("a.b", tools=[tool_info("x")])).objects.filter(slug="a-b").update(enabled=False)
+        after = {tool.source: tool.name for tool in self.mcp_tools(self.catalogue())}
+        self.assertEqual(before["mcp:a_b"], after["mcp:a_b"])

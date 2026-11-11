@@ -11,7 +11,10 @@ from typing import Any, Mapping
 
 from agent.mcp._schema import usable_schema
 from agent.models import McpServer
+from agent.security.redact import get_logger
 from agent.tools.base import Risk, Tool, ToolContext, ToolResult, mcp_source
+
+logger = get_logger(__name__)
 
 NAME_PREFIX = "mcp__"
 MAX_NAME_LENGTH = 64
@@ -52,6 +55,12 @@ class McpCallResult:
 
 def _hash(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:_HASH_CHARS]
+
+
+def canonical_slug(slug: str) -> str:
+    """The slug as it appears in tool names: lower-cased, characters outside
+    ``[a-z0-9_]`` replaced by ``_``."""
+    return _OTHER.sub("_", slug.lower())
 
 
 def tool_name(server_slug: str, mcp_name: str) -> str:
@@ -114,6 +123,7 @@ def to_tool(server: McpServer, info: McpToolInfo, *, name: str | None = None) ->
 
 
 def _unique_name(slug: str, mcp_name: str, taken: set[str]) -> str:
+    """The plain name, or (when ``taken``) with a suffix made from the MCP name."""
     name = tool_name(slug, mcp_name)
     counter = 1
     while name in taken:
@@ -123,12 +133,14 @@ def _unique_name(slug: str, mcp_name: str, taken: set[str]) -> str:
     return name
 
 
-def server_tools(server: McpServer) -> tuple[Tool, ...]:
+def server_tools(server: McpServer, taken: set[str] | None = None) -> tuple[Tool, ...]:
     """The server's cached tools minus ``disabled_tools`` (MCP names), as agent tools. A
     damaged cache entry is skipped; names that sanitise alike stay unique (the first keeps
-    the plain name) and each tool still calls its own MCP name."""
+    the plain name) and each tool still calls its own MCP name. ``taken`` holds the names
+    of tools already offered, by other servers too; it is added to, so that names are
+    unique across the catalogue (a later duplicate gets a suffix and a log line)."""
     disabled = set(server.disabled_tools or [])
-    taken: set[str] = set()
+    taken = set() if taken is None else taken
     seen: set[str] = set()
     tools = []
     for item in server.tools_cache or []:
@@ -140,6 +152,9 @@ def server_tools(server: McpServer) -> tuple[Tool, ...]:
             continue
         seen.add(info.name)
         name = _unique_name(server.slug, info.name, taken)
+        if name != tool_name(server.slug, info.name):
+            logger.warning("MCP tool %r of server %s is named %s, as another tool had the plain name.",
+                           info.name, server.slug, name)
         taken.add(name)
         tools.append(to_tool(server, info, name=name))
     return tuple(tools)

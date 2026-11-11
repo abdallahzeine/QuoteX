@@ -189,3 +189,29 @@ class CommandTests(ValidationCase):
                              args=["-y", "@scope/pkg", "--flag=a b", "x && y"])
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["args"], ["-y", "@scope/pkg", "--flag=a b", "x && y"])
+
+
+class SlugCollisionTests(ValidationCase):
+    """Two slugs that give the same tool names, or a slug that can be mistaken for a tool
+    name part, are refused."""
+
+    def test_a_slug_that_collides_with_another_after_sanitising_is_refused(self):
+        self.assertEqual(self.post(slug="a-b").status_code, 201)
+        for slug in ("a_b", "A-B", "A_b"):
+            with self.subTest(slug):
+                self.assert_refused(self.post(slug=slug), "slug")
+        self.assertEqual(self.post(slug="Files").status_code, 201)
+        self.assert_refused(self.post(slug="files"), "slug")
+
+    def test_a_slug_with_a_double_underscore_is_refused(self):
+        for slug in ("a__b", "__a", "a__"):
+            with self.subTest(slug):
+                self.assert_refused(self.post(slug=slug), "slug")
+
+    def test_an_edit_may_keep_its_own_slug_but_not_take_a_colliding_one(self):
+        first = self.post(slug="a-b").json()["id"]
+        second = self.post(slug="other").json()["id"]
+        self.assertEqual(self.req("patch", f"mcp-servers/{first}/", {"slug": "a-b"}).status_code, 200)
+        self.assertEqual(self.req("patch", f"mcp-servers/{first}/", {"slug": "a_b"}).status_code, 200)
+        self.assert_refused(self.req("patch", f"mcp-servers/{second}/", {"slug": "a-b"}), "slug")
+        self.assert_refused(self.req("patch", f"mcp-servers/{second}/", {"slug": "x__y"}), "slug")
