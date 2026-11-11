@@ -25,3 +25,19 @@ class CancellationTests(TestCase):
         result = hub.refresh(make_mcp_server(timeout_s=3600))
         self.assertFalse(result.ok)
         self.assertLess(time.monotonic() - started, 1)
+
+
+class SchemaFallbackTests(TestCase):
+    def test_refresh_replaces_non_object_roots_and_explains_fallback(self):
+        from agent.tests.mcp_support import tool_info
+        schemas = [{}, {"type": "array"}, {"type": "string"}, {"type": "object"}]
+        factory = FakeSessionFactory([tool_info(str(i), "D", schema)
+                                      for i, schema in enumerate(schemas)])
+        server = make_mcp_server()
+        with self.assertLogs("agent", level="WARNING") as logs:
+            self.assertTrue(new_hub(self, factory).refresh(server).ok)
+        self.assertEqual(len(logs.records), 3)
+        for item in server.tools_cache[:3]:
+            self.assertEqual(item["input_schema"], {"type": "object"})
+            self.assertIn("Arguments are not checked before sending.", item["description"])
+        self.assertEqual(server.tools_cache[3]["description"], "D")

@@ -22,7 +22,7 @@ def _refs(node: Any):
 
 
 def _usable(schema: Any) -> bool:
-    if not isinstance(schema, dict):
+    if not isinstance(schema, dict) or schema.get("type") != "object":
         return False
     Draft202012Validator.check_schema(schema)  # unknown types, bad patterns, bad keywords
     resolver = Registry().resolver_with_root(

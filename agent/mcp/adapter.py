@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 from agent.conf import agent_conf
-from agent.mcp._schema import usable_schema
+from agent.mcp._schema import PERMISSIVE_SCHEMA, usable_schema
 from agent.models import McpServer
 from agent.security.redact import get_logger
 from agent.tools.base import Risk, Tool, ToolContext, ToolResult, mcp_source
@@ -67,8 +67,15 @@ def prepare_tools(tools: list[McpToolInfo]) -> tuple[list[McpToolInfo], str]:
     limits = agent_conf.MCP
     kept = tools[:limits["max_tools_per_server"]]
     cap = limits["max_description_chars"]
-    prepared = [McpToolInfo(tool.name, tool.description[:cap], usable_schema(tool.input_schema),
-                            True) for tool in kept]
+    prepared = []
+    for tool in kept:
+        schema = usable_schema(tool.input_schema)
+        description = tool.description[:cap]
+        if schema is PERMISSIVE_SCHEMA:
+            logger.warning("MCP tool schema is unusable; using permissive arguments.")
+            note = "Arguments are not checked before sending."
+            description = description[:max(0, cap - len(note) - 1)] + " " + note
+        prepared.append(McpToolInfo(tool.name, description, schema, True))
     notes = []
     if len(kept) < len(tools):
         notes.append(f"{len(tools) - len(kept)} of {len(tools)} tools were left out "
