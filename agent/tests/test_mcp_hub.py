@@ -231,3 +231,35 @@ class ConnectionFailureTests(HubCase):
             self.hub.call_tool(self.server, "echo", {"text": "x"}, 5)
         self.assertEqual(self.reloaded().status, "error")
         self.assertEqual(self.factory.attempts, [])
+
+
+class ChangedParametersTests(HubCase):
+    """A session is only reused by a caller with the same connection parameters."""
+
+    def stale_copy_and_current_row(self):
+        stale = self.reloaded()
+        current = self.reloaded()
+        current.encrypted_headers = make_mcp_server(
+            "scratch", headers={"Authorization": "Bearer rotated-999"}).encrypted_headers
+        current.save()
+        return stale, current
+
+    def test_a_call_with_other_parameters_gets_a_new_session_and_the_old_one_is_closed(self):
+        stale, current = self.stale_copy_and_current_row()
+        self.hub.call_tool(stale, "echo", {"text": "a"}, 5)
+        self.hub.call_tool(current, "echo", {"text": "b"}, 5)
+        self.assertEqual((self.factory.opened, self.factory.closed), (2, 1))
+        self.assertEqual(dict(self.factory.calls[1].params.headers),
+                         {"Authorization": "Bearer rotated-999"})
+
+    def test_a_later_caller_with_the_old_parameters_does_not_get_the_new_session(self):
+        stale, current = self.stale_copy_and_current_row()
+        self.hub.call_tool(current, "echo", {"text": "a"}, 5)
+        self.hub.call_tool(stale, "echo", {"text": "b"}, 5)
+        self.assertEqual(dict(self.factory.calls[1].params.headers),
+                         {"Authorization": "Bearer abc-123-def"})
+
+    def test_equal_parameters_share_one_session(self):
+        self.hub.call_tool(self.reloaded(), "echo", {"text": "a"}, 5)
+        self.hub.call_tool(self.reloaded(), "echo", {"text": "b"}, 5)
+        self.assertEqual((self.factory.opened, self.factory.closed), (1, 0))

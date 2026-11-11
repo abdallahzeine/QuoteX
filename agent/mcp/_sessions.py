@@ -8,6 +8,9 @@ entered and left by one task). Callers share a session through its ``Entry``.
 
 import asyncio
 import contextlib
+import dataclasses
+import hashlib
+import json
 import time
 from typing import Any, Awaitable, Callable
 
@@ -19,6 +22,14 @@ logger = get_logger(__name__)
 CONNECT_GRACE_S = 2.0  # a waiter outlasts the owner's own connect timeout by this much
 CLOSE_WAIT_S = 20.0
 MIN_REAP_S, MAX_REAP_S = 0.05, 30.0
+
+
+def fingerprint(params: StdioParams | HttpParams) -> str:
+    """A digest of every connection parameter (command, args, url, env, headers, timeout ...),
+    so that a session is only shared by callers that would have opened the same one."""
+    text = json.dumps([type(params).__name__, dataclasses.asdict(params)], sort_keys=True,
+                      default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 class ConnectFailed(Exception):
@@ -43,6 +54,7 @@ class CallFailed(Exception):
 
 class Entry:
     def __init__(self):
+        self.fingerprint = ""
         self.session: Any = None
         self.error: BaseException | None = None  # set before ``ready`` when opening failed
         self.ready = asyncio.Event()
@@ -84,8 +96,14 @@ class SessionPool:
 
     async def _open(self, key: int, params, connect_s: float) -> Entry:
         entry = self._entries.get(key)
+        digest = fingerprint(params)
+        while entry is not None and entry.fingerprint != digest:
+            self._entries.pop(key, None)  # opened with other parameters: not for this caller
+            await self._stop(entry)
+            entry = self._entries.get(key)  # another caller may have opened one meanwhile
         if entry is None or entry.closing.is_set():
             entry = self._entries[key] = Entry()
+            entry.fingerprint = digest
             entry.task = asyncio.get_running_loop().create_task(
                 self._own(key, entry, params, connect_s))
             if self._reaper is None:

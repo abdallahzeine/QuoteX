@@ -89,15 +89,23 @@ def to_tool(server: McpServer, info: McpToolInfo, *, name: str | None = None) ->
     when the catalogue had to tell alike names apart), description
     ``"[<server name>] <description>"``, the input schema passed through when the
     dispatcher's validator can use it (a permissive object schema otherwise), and a handler
-    that calls ``hub.get_hub().call_tool(server, info.name, args, server.timeout_s)`` and
-    returns ``convert_result`` (McpError becomes an error result)."""
+    that re-reads the row, refuses when it is disabled or gone, calls
+    ``hub.get_hub().call_tool(row, info.name, args, row.timeout_s)`` and returns
+    ``convert_result`` (McpError becomes an error result)."""
 
     def handler(ctx: ToolContext, args: dict) -> ToolResult:
         from agent.mcp import hub  # the hub imports this module
 
+        # A run may outlive an edit: the row as it is now decides, not the one the catalogue
+        # was built from.
+        current = McpServer.objects.filter(pk=server.pk).first()
+        if current is None:
+            return ToolResult.error(f"The MCP server {server.name} no longer exists.")
+        if not current.enabled:
+            return ToolResult.error(f"The MCP server {current.name} is disabled.")
         try:
-            return convert_result(hub.get_hub().call_tool(server, info.name, args,
-                                                          server.timeout_s))
+            return convert_result(hub.get_hub().call_tool(current, info.name, args,
+                                                          current.timeout_s))
         except hub.McpError as error:
             return ToolResult.error(str(error))
 

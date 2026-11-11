@@ -293,3 +293,36 @@ class ServerToolsTests(TestCase):
 
     def test_module_constants(self):
         self.assertEqual((adapter.NAME_PREFIX, adapter.MAX_NAME_LENGTH), ("mcp__", 64))
+
+
+class StaleServerTests(TestCase):
+    """A handler outlives the catalogue that made it (a run may span an edit)."""
+
+    def setUp(self):
+        self.server = make_mcp_server("files", "Files", timeout_s=7)
+        self.hub = RecordingHub(text_result("contents"))
+        patch_hub(self, self.hub)
+        self.tool = to_tool(self.server, McpToolInfo("read_file", "Read a file."))
+
+    def call(self):
+        return self.tool.handler(tool_context(), {"query": "x"})
+
+    def test_a_disabled_server_is_refused_without_a_call(self):
+        type(self.server).objects.filter(pk=self.server.pk).update(enabled=False)
+        result = self.call()
+        self.assertTrue(result.is_error)
+        self.assertIn("disabled", str(result.content))
+        self.assertEqual(self.hub.calls, [])
+
+    def test_a_deleted_server_is_refused_without_a_call(self):
+        type(self.server).objects.filter(pk=self.server.pk).delete()
+        result = self.call()
+        self.assertTrue(result.is_error)
+        self.assertIn("no longer exists", str(result.content))
+        self.assertEqual(self.hub.calls, [])
+
+    def test_the_call_uses_the_row_as_it_is_now(self):
+        type(self.server).objects.filter(pk=self.server.pk).update(timeout_s=33, url="http://127.0.0.1:9/new")
+        self.call()
+        (server, _, _, timeout), = self.hub.calls
+        self.assertEqual((server.url, timeout), ("http://127.0.0.1:9/new", 33))
