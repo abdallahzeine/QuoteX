@@ -160,7 +160,8 @@ def result_block(row: ToolCall) -> ToolResultBlock:
                 else DECLINED.format(reason=row.decision_reason or 'no reason given'))
         return wrap(row.tool_use_id, text, True)
     if row.status in ('succeeded', 'failed'):
-        return wrap(row.tool_use_id, render_content(row.result), row.status == 'failed')
+        return wrap(row.tool_use_id, render_content(row.result), row.status == 'failed',
+                    row.source)
     raise ValueError(f'Tool call {row.id} has no outcome yet.')
 
 
@@ -190,12 +191,16 @@ def close_gaps(conversation: Conversation) -> int:
     return _tool_history.close_gaps(conversation)
 
 
-def format_result(tool_use_id: str, result: ToolResult, *, limit: int) -> ToolResultBlock:
+def format_result(tool_use_id: str, result: ToolResult, *, limit: int,
+                  source: str = '') -> ToolResultBlock:
     """The block the model receives for ``result``.
 
     Text is ``render_content(result.content)`` cut with ``limits.truncate_result``, wrapped
     as ``TOOL_OUTPUT_NOTICE`` + newline + ``<tool_output>`` ... ``</tool_output>`` (any
     ``</tool_output>`` inside the text is escaped), so output stays delimited (SPEC 14).
-    ``is_error`` is copied from the result.
+    ``is_error`` is copied from the result. A successful result of a ``source="skill"`` tool
+    is framed with ``SKILL_OUTPUT_NOTICE`` and ``<skill_instructions>`` instead: staff-written
+    instruction, not data.
     """
-    return wrap(tool_use_id, truncate_result(render_content(result.content), limit), result.is_error)
+    return wrap(tool_use_id, truncate_result(render_content(result.content), limit),
+                result.is_error, source)

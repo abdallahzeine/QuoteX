@@ -3,14 +3,26 @@
 from django.utils import timezone
 
 from agent.llm.types import ToolResultBlock
-from agent.prompts.system import TOOL_OUTPUT_NOTICE
+import re
+
+from agent.prompts.system import SKILL_OUTPUT_NOTICE, TOOL_OUTPUT_NOTICE
 from agent.runtime.limits import truncate_result
 from agent.tools.base import render_content
 from agent.runtime.events import EventWriter
 
 
-def wrap(tool_use_id, text, is_error):
-    text = text.replace('</tool_output>', '&lt;/tool_output&gt;')
+# Any spelling of the skill delimiter inside a result is defused, so neither skill text nor
+# data can close the skill block or pose as one.
+_SKILL_TAG = re.compile(r'<(\s*/?\s*skill_instructions)', re.IGNORECASE)
+
+
+def wrap(tool_use_id, text, is_error, source=''):
+    """Delimit a result. Only a successful result of a skill tool is instruction (staff-written
+    text); everything else, and every error, stays data."""
+    text = _SKILL_TAG.sub(r'&lt;\1', text.replace('</tool_output>', '&lt;/tool_output&gt;'))
+    if source == 'skill' and not is_error:
+        return ToolResultBlock(tool_use_id, f'{SKILL_OUTPUT_NOTICE}\n<skill_instructions>\n'
+                               f'{text}\n</skill_instructions>', is_error)
     return ToolResultBlock(tool_use_id,
                            f'{TOOL_OUTPUT_NOTICE}\n<tool_output>\n{text}\n</tool_output>', is_error)
 
