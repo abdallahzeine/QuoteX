@@ -82,3 +82,36 @@ class SdkLoggingTests(TestCase):
         self.assertNotIn("stdout-canary-private", output)
         self.assertIn("2", output)
         self.assertLessEqual(len(logs.records), 2)
+
+
+class DiagnosticTests(TestCase):
+    def test_connect_failure_includes_masked_stderr_tail(self):
+        import sys
+        from agent.tests.mcp_support import stdio_server
+        secret = "private-row-value"
+        code = "import sys; sys.stderr.write('diagnostic-tail private-row-value token=abc123456789'); sys.stderr.flush()"
+        server = stdio_server(command=sys.executable, args=["-c", code], env={"PRIVATE": secret})
+        result = new_hub(self).refresh(server)
+        self.assertFalse(result.ok)
+        self.assertIn("diagnostic-tail", result.error)
+        self.assertNotIn(secret, result.error)
+        self.assertNotIn("abc123456789", result.error)
+
+    def test_http_failure_includes_status(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.send_response(401)
+                self.end_headers()
+            def log_message(self, *args):
+                pass
+        http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(http.server_close)
+        self.addCleanup(http.shutdown)
+        server = make_mcp_server(url=f"http://127.0.0.1:{http.server_port}/mcp")
+        result = new_hub(self).refresh(server)
+        self.assertFalse(result.ok)
+        self.assertIn("401", result.error)

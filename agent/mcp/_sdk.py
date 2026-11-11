@@ -9,7 +9,7 @@ runs each session in one owner task.
 import contextlib
 import functools
 import json
-import os
+import tempfile
 from typing import Any, AsyncIterator, Mapping
 
 import httpx2
@@ -19,6 +19,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import CONNECTION_CLOSED, REQUEST_TIMEOUT, PaginatedRequestParams
 
 from agent.mcp._logging import session_logs
+from agent.mcp._messages import describe
 from agent.mcp._sessions import RpcError
 from agent.mcp.adapter import McpCallResult, McpToolInfo
 from agent.mcp.transports import HttpParams, StdioParams
@@ -98,24 +99,43 @@ class SdkSession:
 
 @contextlib.asynccontextmanager
 async def _stdio_streams(params: StdioParams, stack: contextlib.AsyncExitStack):
-    # The SDK sets CREATE_NO_WINDOW itself and merges its default environment under ``env``
-    # (already included in ``params.env``). The child's stderr is not shown anywhere: an
-    # explicit sink, because ``sys.stderr`` is None in the windowed exe.
-    errlog = stack.enter_context(open(os.devnull, "w"))
-    server = StdioServerParameters(command=params.command, args=list(params.args),
-                                   env=dict(params.env))
-    async with stdio_client(server, errlog=errlog) as streams:
-        yield streams
+    # A real file is required by subprocess on Windows; also works with sys.stderr=None.
+    # Only the last 4 KiB is read, and TemporaryFile removes the sink on every exit.
+    with tempfile.TemporaryFile(mode="w+b") as errlog:
+        server = StdioServerParameters(command=params.command, args=list(params.args),
+                                       env=dict(params.env))
+        try:
+            async with stdio_client(server, errlog=errlog) as streams:
+                yield streams
+        except BaseException as error:
+            errlog.seek(0, 2)
+            errlog.seek(max(0, errlog.tell() - 4096))
+            tail = errlog.read().decode("utf-8", errors="replace").strip()
+            if tail and isinstance(error, Exception):
+                raise ConnectionError(f"{describe(error)}; stderr: {tail}") from None
+            raise
 
 
 @contextlib.asynccontextmanager
 async def _http_streams(params: HttpParams, stack: contextlib.AsyncExitStack):
+    statuses = []
+
+    async def response_status(response):
+        if response.status_code >= 400:
+            statuses.append(response.status_code)
+
     client = httpx2.AsyncClient(
+        event_hooks={"response": [response_status]},
         headers=dict(params.headers),
         timeout=httpx2.Timeout(params.timeout_s, read=HTTP_READ_TIMEOUT_S))
     await stack.enter_async_context(client)
-    async with streamable_http_client(params.url, http_client=client) as streams:
-        yield streams
+    try:
+        async with streamable_http_client(params.url, http_client=client) as streams:
+            yield streams
+    except Exception as error:
+        if statuses:
+            raise ConnectionError(f"HTTP {statuses[-1]}: {describe(error)}") from None
+        raise
 
 
 @contextlib.asynccontextmanager
