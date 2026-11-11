@@ -115,7 +115,7 @@ export default function SkillsTab({
                         <p>{s.description}</p>
                         <p className="agent-muted">
                           {s.source}
-                          {s.overrides_builtin ? " / Overrides built-in" : ""} / {s.files.length} reference files
+                          {s.overrides_builtin ? " · Overrides built-in" : ""} · {s.files.length} reference {s.files.length === 1 ? "file" : "files"}
                         </p>
                       </div>
                       <div className="agent-actions">

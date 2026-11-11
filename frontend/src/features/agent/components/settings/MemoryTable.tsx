@@ -124,7 +124,7 @@ export default function MemoryTable({
                         <h3>{m.title}</h3>
                         <p className="whitespace-pre-wrap">{m.content}</p>
                         <p className="agent-muted">
-                          {m.scope} / {m.kind} / {m.source}
+                          Scope: {m.scope} · Kind: {m.kind} · Source: {m.source}
                         </p>
                       </div>
                       {(staff || m.scope === "user") && <div className="agent-actions">

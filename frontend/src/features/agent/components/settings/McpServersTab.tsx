@@ -86,8 +86,8 @@ export default function McpServersTab({
                       <div>
                         <h3>{s.name}</h3>
                         <p>
-                          {s.transport} / {s.status} / {s.tools_cache.length}{" "}
-                          tools
+                          {s.transport} · {s.status} · {s.tools_cache.length}{" "}
+                          {s.tools_cache.length === 1 ? "tool" : "tools"}
                         </p>
                         <p className="agent-muted">
                           {s.last_error || s.url || s.command}
@@ -101,7 +101,7 @@ export default function McpServersTab({
                           </button>
                           <button className="btn btn-sm" aria-label={`Test server ${s.name}`} disabled={busy} onClick={() => void act(async () => {
             const r = await api.testMcpServer(s.id);
-            setNotice(`${r.ok ? `${r.tool_count} tools discovered` : "Server test failed"}${r.error ? " / " + r.error : ""}`);
+            setNotice(`${r.ok ? `${r.tool_count} ${r.tool_count === 1 ? "tool" : "tools"} discovered` : "Server test failed"}${r.error ? " · " + r.error : ""}`);
           })}>
                             Test
                           </button>

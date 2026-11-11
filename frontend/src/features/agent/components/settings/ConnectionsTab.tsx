@@ -84,16 +84,16 @@ export default function ConnectionsTab({
                       <div>
                         <h3>
                           {c.name}
-                          {c.is_default ? " / Default" : ""}
+                          {c.is_default ? " · Default" : ""}
                         </h3>
                         <p>
-                          {c.default_model || "Default model"} /{" "}
+                          {c.default_model || "Default model"} ·{" "}
                           {c.enabled ? "Enabled" : "Disabled"}
                         </p>
                         <p className="agent-muted">{c.base_url}</p>
                         <p className="agent-muted">
                           {c.has_api_key ? "Key saved " + c.api_key_hint : "No API key"}
-                          {c.last_check_message ? " / " + c.last_check_message : ""}
+                          {c.last_check_message ? " · " + c.last_check_message : ""}
                         </p>
                         {c.models_cache.length > 0 && <p className="agent-muted">
                             Models:{" "}
@@ -108,7 +108,7 @@ export default function ConnectionsTab({
                           </button>
                           <button className="btn btn-sm" aria-label={`Test connection ${c.name}`} disabled={busy} onClick={() => void act(async () => {
             const r = await api.testConnection(c.id);
-            setNotice(r.message + (r.supports_tools === false ? " / Tool calling unavailable" : ""));
+            setNotice(r.message + (r.supports_tools === false ? " · Tool calling unavailable" : ""));
           })}>
                             Test connection
                           </button>
@@ -118,7 +118,7 @@ export default function ConnectionsTab({
               ...x,
               models_cache: r
             } : x));
-            setNotice(`Refreshed ${r.length} models`);
+            setNotice(`Refreshed ${r.length} ${r.length === 1 ? "model" : "models"}`);
           }, false)}>
                             Refresh models
                           </button>

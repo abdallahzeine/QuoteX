@@ -83,7 +83,7 @@ export default function ToolPolicyTable({
                         <h3>{t.name}</h3>
                         <p>{t.description}</p>
                         <p className="agent-muted">
-                          {t.source} / {t.risk} /{" "}
+                          {t.source} · {t.risk} ·{" "}
                           {t.available ? "Available" : t.reason || "Unavailable"}
                         </p>
                       </div>
