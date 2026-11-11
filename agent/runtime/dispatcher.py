@@ -25,6 +25,10 @@ Lifecycle of the ``tool_use`` blocks of one assistant message (``message_seq``):
    A call by a tool whose ``taints`` is true, or a result with ``tainted=True``, sets
    ``run.tainted``. Each call's outcome is saved on its row as soon as it is known, so a
    crash between calls loses nothing (``close_gaps`` rebuilds the answers from the rows).
+   Before each automatically approved call, re-check permissions using current run taint.
+   If it now needs approval, record ``pending_approval`` and ``tool.approval_required``,
+   return ``NEEDS_APPROVAL``, and keep all completed outcomes for the next invocation.
+   Explicit user approval is not re-checked. This also covers memory write tools.
    Before each call it re-reads ``Run.cancel_requested``; when set, it runs no further
    call, answers the message with ``close_gaps(conversation)`` (calls that finished keep
    their results, the rest get NOT_EXECUTED) and raises ``model_step.RunCancelled``.
@@ -47,7 +51,7 @@ from agent.models import Conversation, Run, ToolCall
 from agent.runtime.events import EventWriter
 from agent.runtime import _tool_history
 from agent.runtime._messages import append
-from agent.runtime._tool_execution import execute, record
+from agent.runtime._tool_execution import execute, record, reauthorize
 from agent.runtime._tool_results import wrap
 from agent.runtime.limits import effective_limits, truncate_result
 from agent.tools.base import ToolResult, render_content
@@ -114,6 +118,9 @@ def resolve(run: Run, pending: PendingToolUses, *, catalogue: Catalogue,
             close_gaps(run.conversation)
             raise RunCancelled
         if row.status == 'approved':
+            reauthorize(run, row, catalogue.get(row.name), catalogue, events)
+            if row.status == 'pending_approval':
+                return Outcome.NEEDS_APPROVAL
             execute(run, row, catalogue.get(row.name), events, limit, cancelled)
     if cancelled():
         close_gaps(run.conversation)

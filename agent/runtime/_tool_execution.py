@@ -81,6 +81,24 @@ def execute(run, row, tool, events, limit, cancelled):
                 refs=row.refs, is_error=result.is_error)
 
 
+def reauthorize(run, row, tool, catalogue, events):
+    """Recheck automatic approval against current taint; explicit user approval stands."""
+    if row.decided_by == 'user' or tool is None:
+        return
+    run.refresh_from_db(fields=['tainted'])
+    decision = permissions.decide(
+        tool, run.conversation.permission_mode, catalogue.policies.get(tool.name),
+        run.conversation.grants, run.tainted,
+        server_approval=catalogue.server_approval.get(tool.source),
+        memory_write_mode=catalogue.memory_write_mode)
+    if decision.decision == permissions.Decision.ASK:
+        row.status = 'pending_approval'
+        row.decided_by, row.decision_reason = decision.decided_by, decision.reason
+        row.save(update_fields=['status', 'decided_by', 'decision_reason'])
+        events.emit('tool.approval_required', tool_call_id=row.id, name=row.name,
+                    risk=row.risk, arguments=row.arguments, reason=row.decision_reason)
+
+
 def _taint(run):
     run.tainted = True
     run.save(update_fields=['tainted'])
