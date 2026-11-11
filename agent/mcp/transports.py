@@ -1,18 +1,27 @@
 """stdio and streamable HTTP connection parameters for an MCP server (SPEC 9.1, 9.4).
-Contract stub.
 
 Plain values only; ``mcp.hub`` turns them into SDK transports.
 """
 
+import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from typing import Callable, Mapping
+from urllib.parse import urlsplit
 
 from agent.models import McpServer
+from agent.security import crypto
 
-# Windows: start stdio servers without a console window (0 elsewhere).
+# Windows: start stdio servers without a console window (0 elsewhere). The SDK passes this
+# flag to the process itself; the value is carried here so the contract names it.
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+# A command is a program, never a shell line: these never appear in one (SPEC 14).
+SHELL_SYNTAX = ("&", "|", ";", "<", ">", "`", "$(", "\n", "\r")
+_INSTALL_HINTS = {"npx": " Install Node.js.", "npm": " Install Node.js.", "node": " Install Node.js.",
+                  "uvx": " Install uv.", "uv": " Install uv."}
 
 
 class TransportError(Exception):
@@ -37,11 +46,57 @@ class HttpParams:
     timeout_s: float = 60.0
 
 
+def has_shell_syntax(command: str) -> bool:
+    """Whether ``command`` contains a character that only a shell line would need."""
+    return any(token in command for token in SHELL_SYNTAX)
+
+
+def _is_this_program(path: str) -> bool:
+    def same(value: str) -> str:
+        return os.path.normcase(os.path.realpath(value))
+
+    return same(path) == same(sys.executable)
+
+
 def resolve_command(command: str, *, which: Callable[[str], str | None] = shutil.which) -> str:
     """The executable's full path. Raises TransportError naming the program when it is
     missing ("npx was not found; install Node.js"), and refuses ``sys.executable`` when the
     app is frozen (it is QuoteX.exe, never a server). No shell is involved."""
-    raise NotImplementedError
+    command = command.strip()
+    if not command:
+        raise TransportError("The server has no command to start.")
+    path = which(command)
+    if not path:
+        hint = _INSTALL_HINTS.get(command.lower(), "")
+        raise TransportError(f"{command} was not found.{hint}")
+    if getattr(sys, "frozen", False) and _is_this_program(path):
+        raise TransportError("The QuoteX application cannot start an MCP server itself; "
+                             "name a separate program.")
+    return os.path.abspath(path)
+
+
+def _stdio_params(server: McpServer) -> StdioParams:
+    from mcp.client.stdio import get_default_environment
+
+    if has_shell_syntax(server.command):
+        raise TransportError("The command must be a program name or path, not a shell line; "
+                             "put its arguments in the argument list.")
+    command = resolve_command(server.command)
+    env = {**get_default_environment(), **crypto.decrypt_json(server.encrypted_env)}
+    return StdioParams(command, tuple(str(arg) for arg in server.args or ()), env)
+
+
+def _http_params(server: McpServer) -> HttpParams:
+    try:
+        parts = urlsplit((server.url or "").strip())
+        usable = parts.scheme in ("http", "https") and bool(parts.hostname)
+        parts.port  # noqa: B018 (a malformed port raises)
+    except ValueError:
+        usable = False
+    if not usable:
+        raise TransportError("The server URL must be an http:// or https:// address.")
+    return HttpParams(server.url.strip(), crypto.decrypt_json(server.encrypted_headers),
+                      float(server.timeout_s))
 
 
 def server_params(server: McpServer) -> StdioParams | HttpParams:
@@ -49,5 +104,10 @@ def server_params(server: McpServer) -> StdioParams | HttpParams:
     ``env = {**get_default_environment(), **decrypted encrypted_env}`` (nothing else of the
     process environment is passed on); streamable_http with ``url`` (``http`` allowed for
     any host, since staff configure it and local servers are common), the decrypted
-    ``encrypted_headers`` and ``timeout_s``. Raises TransportError, or crypto.DecryptionError."""
-    raise NotImplementedError
+    ``encrypted_headers`` and ``timeout_s``. Raises TransportError, or crypto.DecryptionError.
+    A command with shell syntax (``has_shell_syntax``) is refused."""
+    if server.transport == "stdio":
+        return _stdio_params(server)
+    if server.transport == "streamable_http":
+        return _http_params(server)
+    raise TransportError("The server has an unknown transport.")
