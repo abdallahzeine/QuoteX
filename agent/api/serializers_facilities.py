@@ -110,19 +110,19 @@ class SkillSerializer(StrictSerializer):
 
     def validate(self, attrs):
         from agent.skills.importer import SkillBundle, validate_bundle, SkillImportError
-        from agent.skills.parser import ParsedSkill
-        from agent.skills._yaml import load_mapping
+        from agent.skills.parser import ParsedSkill, SkillFormatError
+        from agent.skills import registry
         row = self.instance
         values = {key: attrs.get(key, getattr(row, key, default))
                   for key, default in [('name', ''), ('description', ''), ('body', '')]}
         files = attrs.get('files')
         if files is None:
             files = list(row.files.values('path', 'content')) if row else []
-        metadata = load_mapping(row.metadata_yaml) if row and row.metadata_yaml else {}
         try:
+            metadata = registry.stored_metadata(row) if row else {}
             validate_bundle(SkillBundle(ParsedSkill(**values, metadata=metadata),
                                        {f['path']: f['content'] for f in files}))
-        except SkillImportError as error:
+        except (SkillImportError, SkillFormatError) as error:
             raise serializers.ValidationError({'skill': [str(error)]}) from error
         return attrs
 

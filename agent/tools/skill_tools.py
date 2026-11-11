@@ -15,10 +15,9 @@ def _load(ctx: ToolContext, args: dict) -> ToolResult:
     """Content ``{"name", "body", "files": [paths]}``; summary ``'Loaded skill "<name>"'``."""
     from agent.skills import registry
     try:
-        body = registry.load_body(args['name'])
-        info = registry._info(args['name'])
-        return ToolResult({'name': info.name, 'body': body, 'files': list(info.files)},
-                          summary=f'Loaded skill "{info.name}"')
+        skill = registry.load_skill(args['name'])
+        return ToolResult({'name': skill.name, 'body': skill.body, 'files': list(skill.files)},
+                          summary=f'Loaded skill "{skill.name}"')
     except registry.SkillNotFound as error:
         return ToolResult.error(str(error))
 

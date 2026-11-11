@@ -6,12 +6,14 @@ skills are ``Skill`` rows with their ``SkillFile`` rows. A stored skill with the
 as a built-in one replaces it.
 """
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from importlib.resources import files
 
 from agent.models import AgentSettings
 
+logger = logging.getLogger("agent")
 BUILTIN_DIR = Path(str(files("agent.skills").joinpath("builtin")))
 SOURCE_BUILTIN = "builtin"
 SOURCE_STORED = "stored"
@@ -64,6 +66,11 @@ def _builtin_bundle(folder):
     return bundle
 
 
+def _log_broken_builtin(folder, error):
+    logger.error('Built-in skill %r is unusable and was skipped: %s: %s',
+                 folder.name, type(error).__name__, error)
+
+
 def builtin_skills() -> list[SkillInfo]:
     from .parser import SkillFormatError
     from .importer import SkillImportError
@@ -109,33 +116,119 @@ def _info(name, settings=None, *, include_disabled=False):
     raise SkillNotFound(f"Unknown or disabled skill {name!r}. Available skills: {available}")
 
 
+def stored_metadata(row):
+    """The extra front matter of a stored row; a corrupt column is a SkillFormatError."""
+    from .parser import SkillFormatError
+    from ._yaml import load_mapping
+    if not row.metadata_yaml:
+        return {}
+    try:
+        return load_mapping(row.metadata_yaml)
+    except SkillFormatError as error:
+        raise SkillFormatError(
+            f'The stored metadata of skill "{row.name}" is corrupt ({error}). '
+            'Fix or delete the skill.') from error
+
+
 def management_bundle(name):
-    """Resolve effective management content, including disabled overrides."""
+    """Effective content for export and management, including disabled overrides and metadata."""
     from agent.models import Skill
     from .importer import SkillBundle
     from .parser import ParsedSkill
-    from ._yaml import load_mapping
     info = _info(name, include_disabled=True)
     if info.source == SOURCE_STORED:
         row = Skill.objects.get(pk=info.skill_id)
-        metadata = load_mapping(row.metadata_yaml) if row.metadata_yaml else {}
-        return SkillBundle(ParsedSkill(row.name, row.description, row.body, metadata),
+        return SkillBundle(ParsedSkill(row.name, row.description, row.body, stored_metadata(row)),
                            dict(row.files.values_list('path', 'content')))
     return _builtin_bundle(BUILTIN_DIR / info.name)
 
 
+@dataclass(frozen=True)
+class LoadedSkill:
+    name: str
+    body: str
+    files: tuple[str, ...]  # relative paths, SKILL.md excluded
+
+
+def _not_found(name, settings, reason='Unknown or disabled skill'):
+    available = ', '.join(s.name for s in list_skills(settings=settings) if s.enabled) or '(none)'
+    return SkillNotFound(f"{reason} {name!r}. Available skills: {available}")
+
+
+def _stored_row(name):
+    from agent.models import Skill
+    return Skill.objects.filter(name=name).first()
+
+
+def _builtin_folder(name, settings):
+    """The folder of an enabled built-in skill with no stored override, else None."""
+    from .parser import NAME_PATTERN
+    if not NAME_PATTERN.fullmatch(name) or name in settings.disabled_builtin_skills:
+        return None
+    folder = BUILTIN_DIR / name
+    return folder if folder.is_dir() else None
+
+
+def load_skill(name: str, *, settings: AgentSettings | None = None) -> LoadedSkill:
+    """Body and file names of one enabled skill; no metadata and no scan of the others."""
+    from .parser import SkillFormatError
+    from .importer import SkillImportError
+    settings = settings if settings is not None else AgentSettings.load()
+    row = _stored_row(name)  # a stored row, enabled or not, masks the built-in
+    if row is not None:
+        if not row.enabled:
+            raise _not_found(name, settings)
+        return LoadedSkill(row.name, row.body, tuple(sorted(row.files.values_list('path', flat=True))))
+    folder = _builtin_folder(name, settings)
+    if folder is not None:
+        try:
+            bundle = _builtin_bundle(folder)
+        except (OSError, UnicodeError, ValueError, SkillFormatError, SkillImportError) as error:
+            _log_broken_builtin(folder, error)
+        else:
+            return LoadedSkill(bundle.skill.name, bundle.skill.body, tuple(sorted(bundle.files)))
+    raise _not_found(name, settings)
+
+
 def load_body(name: str, *, settings: AgentSettings | None = None) -> str:
-    _info(name, settings)
-    return management_bundle(name).skill.body
+    return load_skill(name, settings=settings).body
+
+
+def _builtin_file_paths(folder):
+    from ._paths import reference_path
+    return sorted(reference_path(p.relative_to(folder).as_posix())
+                  for p in folder.rglob('*') if p.is_file() and p.name != 'SKILL.md')
 
 
 def read_file(name: str, path: str, *, settings: AgentSettings | None = None) -> str:
-    from ._paths import reference_path
-    info = _info(name, settings)
+    """Text of one reference file; a stored row is read by path, a built-in file by path."""
+    from ._paths import reference_path, contained
+    from agent.models import SkillFile
+    settings = settings if settings is not None else AgentSettings.load()
+    row = _stored_row(name)
+    folder = None
+    if row is not None and not row.enabled:
+        raise _not_found(name, settings)
+    if row is None:
+        folder = _builtin_folder(name, settings)
+        if folder is None:
+            raise _not_found(name, settings)
+
+    def available():
+        paths = (sorted(row.files.values_list('path', flat=True)) if row is not None
+                 else _builtin_file_paths(folder))
+        return ', '.join(paths) or '(none)'
     try:
         reference_path(path)
-        if path in info.files:
-            return management_bundle(name).files[path]
+    except ValueError as error:
+        raise SkillNotFound(f"Invalid reference path. Available files: {available()}") from error
+    try:
+        if row is not None:
+            found = SkillFile.objects.filter(skill=row, path=path).first()
+            if found is not None:
+                return found.content
+        elif path in _builtin_file_paths(folder):
+            return _read_text(contained(folder, path))
     except (ValueError, OSError, UnicodeError) as error:
-        raise SkillNotFound(f"Invalid reference path. Available files: {', '.join(info.files)}") from error
-    raise SkillNotFound(f"Missing reference {path!r}. Available files: {', '.join(info.files)}")
+        raise SkillNotFound(f"Invalid reference path. Available files: {available()}") from error
+    raise SkillNotFound(f"Missing reference {path!r}. Available files: {available()}")

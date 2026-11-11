@@ -1,6 +1,10 @@
 """Real tool declarations, validated input and real registry handlers."""
+import inspect
+from unittest.mock import patch
 from jsonschema import ValidationError
 from agent.tools.base import Risk, validate_arguments
+from agent.skills import registry
+from agent.tools import skill_tools
 from agent.tools.skill_tools import TOOLS
 from agent.tests.skills_support import SkillsCase
 
@@ -51,3 +55,35 @@ class SkillToolTests(SkillsCase):
                 self.assertIn(available, str(result.content))
                 self.assertNotIn('BODY-ORCHID-731', str(result.content))
                 self.assertNotIn('REFERENCE-AMBER-992', str(result.content))
+
+
+class SkillRuntimeReadCostTests(SkillsCase):
+    """Run-time reads need the body and file names only (SPEC 10.4)."""
+
+    def test_runtime_reads_do_not_parse_stored_metadata(self):
+        self.stored(metadata_yaml='tags: [unclosed')
+        with patch('agent.skills._yaml.load_mapping', side_effect=AssertionError('metadata parsed')):
+            loaded = self.call('skill_load', {'name': 'fixture-skill'})
+            read = self.call('skill_read_file', {'name': 'fixture-skill', 'path': 'reference.md'})
+        self.assertFalse(loaded.is_error)
+        self.assertFalse(read.is_error)
+
+    def test_stored_skill_never_scans_builtins_and_builtin_is_read_once(self):
+        self.builtin('builtin')
+        self.stored(name='stored')
+        with patch.object(registry, 'builtin_skills', wraps=registry.builtin_skills) as scan, \
+             patch.object(registry, '_builtin_bundle', wraps=registry._builtin_bundle) as read:
+            for name in ('skill_load', 'skill_read_file'):
+                args = {'name': 'stored'} | ({'path': 'reference.md'} if name == 'skill_read_file' else {})
+                self.assertFalse(self.call(name, args).is_error)
+            self.assertEqual((scan.call_count, read.call_count), (0, 0))
+            self.assertFalse(self.call('skill_load', {'name': 'builtin'}).is_error)
+            self.assertEqual((scan.call_count, read.call_count), (0, 1))
+            read.reset_mock()
+            self.assertFalse(self.call('skill_read_file', {'name': 'builtin', 'path': 'reference.md'}).is_error)
+            self.assertEqual(scan.call_count, 0)
+            self.assertLessEqual(read.call_count, 1)
+
+    def test_tool_module_uses_only_public_registry_names(self):
+        source = inspect.getsource(skill_tools)
+        self.assertNotRegex(source, r'registry\._\w')

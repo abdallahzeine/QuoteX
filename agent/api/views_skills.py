@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from agent.models import AgentSettings, Skill
 from agent.skills import registry, importer
+from agent.skills.parser import SkillFormatError
 from .common import AgentView, IsStaffOrReadOnly
 from .serializers_facilities import SkillSerializer
 
@@ -68,7 +69,11 @@ class SkillImport(AgentView):
 class SkillExport(AgentView):
     def get(self,request,pk):
         row=get_object_or_404(Skill,pk=pk)
-        response=HttpResponse(importer.export_zip(row.name),content_type='application/zip')
+        try:
+            archive=importer.export_zip(row.name)
+        except (importer.SkillImportError,SkillFormatError) as error:
+            raise serializers.ValidationError({'skill':[str(error)]}) from error
+        response=HttpResponse(archive,content_type='application/zip')
         response['Content-Disposition']=f'attachment; filename="{row.name}.zip"'
         return response
 

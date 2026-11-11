@@ -146,3 +146,14 @@ class SkillHttpTests(SkillsCase):
 
     def test_unknown_builtin_404(self):
         self.assertEqual(self.req('patch', 'builtin/unknown/', {'enabled': False}).status_code, 404)
+
+    def test_corrupt_stored_metadata_is_400_on_export_and_patch_not_500(self):
+        row = self.stored(metadata_yaml='tags: [unclosed')
+        for response in (self.req('get', f'{row.pk}/export/'),
+                         self.req('patch', f'{row.pk}/', {'body': 'edited'})):
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('metadata', str(response.json()).lower())
+        row.refresh_from_db()
+        self.assertEqual(row.body, 'BODY-ORCHID-731')
+        # ... and it never stops the run-time load.
+        self.assertEqual(registry.load_body(row.name), 'BODY-ORCHID-731')
