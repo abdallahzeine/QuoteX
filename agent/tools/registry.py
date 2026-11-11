@@ -9,9 +9,14 @@ from dataclasses import dataclass, field
 from typing import Mapping
 
 from agent.llm.types import ToolSpec
-from agent.models import AgentSettings, Conversation
+from agent.models import AgentSettings, Conversation, McpServer, ToolPolicy
+from agent.mcp import adapter
 from agent.models.choices import McpApproval, MemoryWriteMode, PolicyRule
 from agent.tools.base import Tool
+from agent.tools import memory_tools, skill_tools
+from agent.tools.erp import erp_tools
+from agent.tools.web import web_tools
+from agent.tools.web import search
 
 
 @dataclass(frozen=True)
@@ -34,11 +39,11 @@ class Catalogue:
     def get(self, name: str) -> Tool | None:
         """The offered tool with this name, or None (unknown, denied or unavailable; see
         ``denied`` for the denied ones)."""
-        raise NotImplementedError
+        return next((tool for tool in self.tools if tool.name == name), None)
 
     def specs(self) -> tuple[ToolSpec, ...]:
         """``tool.spec()`` for each tool, in catalogue order."""
-        raise NotImplementedError
+        return tuple(tool.spec() for tool in self.tools)
 
 
 @dataclass(frozen=True)
@@ -53,7 +58,7 @@ class CatalogueEntry:
 
 def static_tools() -> tuple[Tool, ...]:
     """Every built-in tool: erp, web, memory and skill toolsets, in that order."""
-    raise NotImplementedError
+    return erp_tools() + web_tools() + memory_tools.TOOLS + skill_tools.TOOLS
 
 
 def build_catalogue(conversation: Conversation, *,
@@ -67,10 +72,50 @@ def build_catalogue(conversation: Conversation, *,
     ``off``; MCP tools of servers that are disabled or whose status is ``error``, and
     the server's ``disabled_tools``. ``settings`` defaults to ``AgentSettings.load()``.
     """
-    raise NotImplementedError
+    settings = settings if settings is not None else AgentSettings.load()
+    entries, policies, approvals = _entries(settings)
+    eligible = [entry for entry in entries
+                if conversation.use_memory or entry.tool.source != 'memory']
+    denied = {entry.tool.name: entry.tool for entry in eligible
+              if entry.policy == PolicyRule.DENY and entry.reason == 'Denied by workspace policy.'}
+    return Catalogue(tuple(entry.tool for entry in eligible if entry.available),
+                     denied, policies, approvals, settings.memory_write_mode)
 
 
 def describe_catalogue(*, settings: AgentSettings | None = None) -> list[CatalogueEntry]:
     """Every static and MCP tool with its policy and availability, sorted like the
     catalogue, for the settings page. Denied tools are listed as not available."""
-    raise NotImplementedError
+    settings = settings if settings is not None else AgentSettings.load()
+    return _entries(settings)[0]
+
+
+def _missing(tool, settings, *, search_usable=True):
+    if tool.name == 'web_search' and not search_usable:
+        return 'No web search backend configured.'
+    if tool.name in memory_tools.WRITE_TOOL_NAMES and settings.memory_write_mode == 'off':
+        return 'Memory writes are turned off.'
+    return ''
+
+
+def _entries(settings):
+    policies = dict(ToolPolicy.objects.values_list('tool_name', 'rule'))
+    search_usable = search.backend_from_settings(settings) is not None
+    tools = [(tool, '') for tool in static_tools()]
+    approvals = {}
+    for server in McpServer.objects.all():
+        approvals[f'mcp:{server.slug}'] = server.approval
+        for tool in adapter.server_tools(server):
+            reason = ''
+            if not server.enabled or server.status == 'error':
+                reason = 'MCP server is disabled or unavailable.'
+            elif tool.name in server.disabled_tools:
+                reason = 'Tool is disabled on this MCP server.'
+            tools.append((tool, reason))
+    entries = []
+    for tool, reason in sorted(tools, key=lambda pair: (pair[0].source, pair[0].name)):
+        reason = reason or _missing(tool, settings, search_usable=search_usable)
+        policy = policies.get(tool.name)
+        if policy == PolicyRule.DENY:
+            reason = reason or 'Denied by workspace policy.'
+        entries.append(CatalogueEntry(tool, policy, not reason, reason))
+    return entries, policies, approvals
