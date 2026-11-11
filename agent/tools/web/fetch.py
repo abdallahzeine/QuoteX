@@ -14,7 +14,7 @@ from urllib.parse import urljoin
 from agent.conf import agent_conf
 from ._fetch_policy import FetchRefused, Budget, destination, positive
 from ._fetch_transport import DeadlineTransport
-from ._fetch_content import read_content, html_to_text as _html_to_text
+from ._fetch_content import read_content, html_to_text as _html_to_text, _bounded_html_to_text
 
 import httpx
 
@@ -71,7 +71,7 @@ def fetch_page(url: str, *, max_chars: int, resolver: Resolver = resolve_host,
                 except LookupError:
                     text = raw.decode("utf-8", errors="replace")
                 if kind == "text/html":
-                    text = html_to_text(text)
+                    text = _bounded_html_to_text(text, budget)
                 budget.remaining()
                 return FetchedPage(url, current, response.status_code, kind,
                                    text[:max_chars], len(text) > max_chars)

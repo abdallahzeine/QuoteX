@@ -7,34 +7,58 @@ from ._fetch_policy import FetchRefused
 
 class ReadableHTML(HTMLParser):
     blocks = set("address article aside blockquote br div dl dt dd footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table tr td th ul".split())
+    head_tags = set('html head title base basefont bgsound link meta noframes noscript script style template'.split())
+    # Recover an omitted </title> at body/content tags, including on Python
+    # versions whose HTMLParser otherwise treats title as escapable raw text.
+    RCDATA_CONTENT_ELEMENTS = ('textarea',)
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.hidden = []
+        self.in_head = False
+        self.hidden = None
         self.title = []
         self.body = []
         self.in_title = False
+        self.seen_title = False
+        self.keep_title = False
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style", "head"):
-            self.hidden.append(tag)
-        if tag == "title" and not any(t in self.hidden for t in ("script", "style")):
+        if self.hidden:
+            return
+        if tag not in self.head_tags:
+            self.in_head = False
+            self.in_title = False
+        if tag == 'head':
+            self.in_head = True
+        if tag in ('script', 'style'):
+            self.hidden = tag
+        if tag == 'title':
+            self.keep_title = not self.seen_title
+            self.seen_title = True
             self.in_title = True
-        if not self.hidden and tag in self.blocks:
+        if not self.hidden and not self.in_head and tag in self.blocks:
             self.body.append("\n")
 
     def handle_endtag(self, tag):
+        if self.hidden:
+            if tag == self.hidden:
+                self.hidden = None
+            return
         if tag == "title":
             self.in_title = False
-        if tag in self.hidden:
-            self.hidden = self.hidden[:self.hidden.index(tag)]
-        if not self.hidden and tag in self.blocks:
+        if tag == 'head':
+            self.in_head = False
+            self.in_title = False
+        if not self.in_head and tag in self.blocks:
             self.body.append("\n")
 
     def handle_data(self, data):
+        if self.hidden:
+            return
         if self.in_title:
-            self.title.append(data)
-        elif not self.hidden:
+            if self.keep_title:
+                self.title.append(data)
+        elif not self.in_head:
             self.body.append("".join(" " if c.isspace() else c for c in data))
 
     def text(self):
@@ -44,10 +68,30 @@ class ReadableHTML(HTMLParser):
 
 
 def html_to_text(html):
+    return _bounded_html_to_text(html)
+
+
+def _bounded_html_to_text(html, budget=None):
+    """Fixed-size feeds and capped pending tokens bound HTMLParser rescans.
+
+    Refuse an unfinished token/raw-text span above 64 KiB rather than repeatedly
+    rescanning an ever-growing rawdata buffer. This also bounds malformed input.
+    The public convenience function retains its one-argument contract.
+    """
     parser = ReadableHTML()
-    parser.feed(html)
+    for start in range(0, len(html), 4096):
+        if budget:
+            budget.remaining()
+        parser.feed(html[start:start + 4096])
+        if len(parser.rawdata) > 65536:
+            raise FetchRefused('Page HTML token exceeds the parsing limit.')
+    if budget:
+        budget.remaining()
     parser.close()
-    return parser.text()
+    text = parser.text()
+    if budget:
+        budget.remaining()
+    return text
 
 
 def read_content(response, limit, budget):
