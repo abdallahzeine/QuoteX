@@ -1,4 +1,4 @@
-"""skill_load and skill_read_file (SPEC 10.4). Contract stub.
+"""skill_load and skill_read_file (SPEC 10.4).
 
 Both read enabled skills through ``skills.registry`` (a stored skill replaces a built-in
 one of the same name). An unknown or disabled skill, or a missing file, is an error
@@ -13,12 +13,25 @@ _NAME = {"type": "string", "pattern": "^[a-z0-9-]{1,64}$",
 
 def _load(ctx: ToolContext, args: dict) -> ToolResult:
     """Content ``{"name", "body", "files": [paths]}``; summary ``'Loaded skill "<name>"'``."""
-    raise NotImplementedError
+    from agent.skills import registry
+    try:
+        body = registry.load_body(args['name'])
+        info = registry._info(args['name'])
+        return ToolResult({'name': info.name, 'body': body, 'files': list(info.files)},
+                          summary=f'Loaded skill "{info.name}"')
+    except registry.SkillNotFound as error:
+        return ToolResult.error(str(error))
 
 
 def _read_file(ctx: ToolContext, args: dict) -> ToolResult:
     """Content ``{"name", "path", "content"}``. ``path`` is relative to the skill folder."""
-    raise NotImplementedError
+    from agent.skills import registry
+    try:
+        content = registry.read_file(args['name'], args['path'])
+        return ToolResult({'name': args['name'], 'path': args['path'], 'content': content},
+                          summary=f'Read skill "{args["name"]}" file "{args["path"]}"')
+    except registry.SkillNotFound as error:
+        return ToolResult.error(str(error))
 
 
 TOOLS = (

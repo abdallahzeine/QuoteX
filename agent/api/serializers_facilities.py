@@ -75,8 +75,11 @@ class SkillFileInput(serializers.Serializer):
     content=serializers.CharField(allow_blank=True,trim_whitespace=False)
 
     def validate_path(self,value):
-        if value=='SKILL.md' or ':' in value or '\\' in value or value.startswith('/') or '..' in value.split('/'):
-            raise serializers.ValidationError('Expected a safe relative reference path.')
+        from agent.skills._paths import reference_path
+        try:
+            reference_path(value)
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from error
         return value
 
 
@@ -104,6 +107,24 @@ class SkillSerializer(StrictSerializer):
         if any('\x00' in f['content'] for f in value):
             raise serializers.ValidationError('Files must be text.')
         return value
+
+    def validate(self, attrs):
+        from agent.skills.importer import SkillBundle, validate_bundle, SkillImportError
+        from agent.skills.parser import ParsedSkill
+        from agent.skills._yaml import load_mapping
+        row = self.instance
+        values = {key: attrs.get(key, getattr(row, key, default))
+                  for key, default in [('name', ''), ('description', ''), ('body', '')]}
+        files = attrs.get('files')
+        if files is None:
+            files = list(row.files.values('path', 'content')) if row else []
+        metadata = load_mapping(row.metadata_yaml) if row and row.metadata_yaml else {}
+        try:
+            validate_bundle(SkillBundle(ParsedSkill(**values, metadata=metadata),
+                                       {f['path']: f['content'] for f in files}))
+        except SkillImportError as error:
+            raise serializers.ValidationError({'skill': [str(error)]}) from error
+        return attrs
 
     def create(self, data):
         files=data.pop('files',[])
