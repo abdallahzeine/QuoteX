@@ -19,8 +19,13 @@ Rules shared by ``send_message`` and ``resume``:
 
 from typing import Sequence
 
+from django.db import transaction
+from django.utils import timezone
+
 from agent.models import Conversation, LLMConnection, Run
 from agent.runtime.dispatcher import ApprovalDecision
+from agent.runtime import dispatcher, executor, _run_control
+from agent.runtime.events import EventWriter
 
 CONNECTION_REMOVED = "This conversation's connection was removed; choose a connection."
 CONNECTION_DISABLED = "The connection {name} is disabled; choose another connection."
@@ -78,7 +83,15 @@ def usable_connection(conversation: Conversation) -> LLMConnection:
     it is None, ``CONNECTION_DISABLED`` when not enabled, ``MODEL_CANNOT_CALL_TOOLS`` when
     ``connection.supports_tools(conversation.model)`` is False. A connection never tested
     for that model (None) is allowed."""
-    raise NotImplementedError
+    connection = conversation.connection
+    if connection is None:
+        raise ConnectionUnusable(CONNECTION_REMOVED)
+    if not connection.enabled:
+        raise ConnectionUnusable(CONNECTION_DISABLED.format(name=connection.name))
+    if connection.supports_tools(conversation.model) is False:
+        raise ConnectionUnusable(MODEL_CANNOT_CALL_TOOLS.format(
+            model=conversation.model or connection.default_model))
+    return connection
 
 
 def send_message(conversation: Conversation, text: str) -> Run:
@@ -98,7 +111,7 @@ def send_message(conversation: Conversation, text: str) -> Run:
 
     After commit, ``executor.submit(run.id)``. Returns the run (``202`` in the API).
     """
-    raise NotImplementedError
+    return _run_control.send_message(conversation, text)
 
 
 def approve(run: Run, decisions: Sequence[ApprovalDecision]) -> Run:
@@ -110,7 +123,18 @@ def approve(run: Run, decisions: Sequence[ApprovalDecision]) -> Run:
     worker's ``loop.advance`` claims the ``awaiting_approval`` run. Returns the run,
     reloaded.
     """
-    raise NotImplementedError
+    with transaction.atomic():
+        run = Run.objects.select_for_update().get(pk=run.pk)
+        if run.status != 'awaiting_approval':
+            raise NotAwaitingApproval('This run is not awaiting approval.')
+        try:
+            done = dispatcher.apply_decisions(run, decisions)
+        except ValueError as error:
+            raise InvalidDecision(str(error)) from error
+        if done:
+            transaction.on_commit(lambda: executor.submit(run.id))
+        run.refresh_from_db()
+    return run
 
 
 def cancel(run: Run) -> Run:
@@ -128,7 +152,14 @@ def cancel(run: Run) -> Run:
 
     Returns the run, reloaded.
     """
-    raise NotImplementedError
+    with transaction.atomic():
+        Run.objects.filter(pk=run.pk, status__in=['queued', 'running', 'awaiting_approval']).update(
+            cancel_requested=True)
+        changed = Run.objects.filter(pk=run.pk, status='awaiting_approval').update(
+            status='cancelled', finished_at=timezone.now())
+        if changed:
+            EventWriter(run.id).status('cancelled')
+        return Run.objects.get(pk=run.pk)
 
 
 def resume(run: Run) -> Run:
@@ -147,4 +178,4 @@ def resume(run: Run) -> Run:
     ``run.status`` "queued"; after commit, ``executor.submit(run.id)``. Returns the run,
     reloaded.
     """
-    raise NotImplementedError
+    return _run_control.resume(run)
