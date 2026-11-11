@@ -40,12 +40,19 @@ class ConnectFailed(Exception):
         self.cause = cause
 
 
+class RpcError(Exception):
+    """The server answered a request with a JSON-RPC error. The connection is fine: the call
+    failed, the session stays. Session implementations raise it; any other exception from
+    a call means the session is broken."""
+
+
 class CallTimeout(Exception):
     """The call did not answer in time (the call was cancelled, the session kept)."""
 
 
 class CallFailed(Exception):
-    """The session failed during the call and was discarded; ``cause`` is the error."""
+    """The call failed: the session was discarded, or kept after an ``RpcError``;
+    ``cause`` is the error."""
 
     def __init__(self, cause: BaseException):
         super().__init__(str(cause))
@@ -86,6 +93,8 @@ class SessionPool:
             if scope.expired():
                 raise CallTimeout from None
             self._discard(key, entry)
+            raise CallFailed(error) from None
+        except RpcError as error:
             raise CallFailed(error) from None
         except Exception as error:
             self._discard(key, entry)

@@ -263,3 +263,67 @@ class ChangedParametersTests(HubCase):
         self.hub.call_tool(self.reloaded(), "echo", {"text": "a"}, 5)
         self.hub.call_tool(self.reloaded(), "echo", {"text": "b"}, 5)
         self.assertEqual((self.factory.opened, self.factory.closed), (1, 0))
+
+
+class RpcErrorTests(HubCase):
+    """A JSON-RPC error answer is a failed call; the session is fine and stays."""
+
+    def test_an_rpc_error_fails_the_call_but_keeps_the_session(self):
+        from agent.mcp._sessions import RpcError
+
+        def refuse(arguments):
+            raise RpcError("bad params")
+
+        self.factory.on("echo", refuse)
+        with self.assertRaises(McpError) as raised:
+            self.hub.call_tool(self.server, "echo", {"text": "x"}, 5)
+        self.assertIn("bad params", str(raised.exception))
+        self.hub.call_tool(self.server, "add", {"a": 1, "b": 1}, 5)
+        self.assertEqual((self.factory.opened, self.factory.closed), (1, 0))
+        self.assertNotEqual(type(self.server).objects.get(pk=self.server.pk).status, "error")
+
+    def test_any_other_failure_still_discards_the_session(self):
+        def broken(arguments):
+            raise ConnectionResetError("reset")
+
+        self.factory.on("echo", broken)
+        with self.assertRaises(McpError):
+            self.hub.call_tool(self.server, "echo", {"text": "x"}, 5)
+        self.hub.call_tool(self.server, "add", {"a": 1, "b": 1}, 5)
+        self.assertEqual((self.factory.opened, self.factory.closed), (2, 1))
+
+
+class SdkErrorMappingTests(HubCase):
+    """``SdkSession`` tells a server's JSON-RPC error from a broken connection."""
+
+    def call(self, code):
+        import asyncio
+
+        from mcp.shared.exceptions import MCPError
+
+        from agent.mcp._sdk import SdkSession
+
+        class Stub:
+            async def call_tool(self, name, arguments):
+                raise MCPError(code, "from the server")
+
+        return asyncio.run(SdkSession(Stub()).call_tool("echo", {}))
+
+    def test_an_error_code_of_the_server_becomes_an_rpc_error(self):
+        from agent.mcp._sessions import RpcError
+
+        for code in (-32602, -32601, -32603, 1234):
+            with self.subTest(code):
+                with self.assertRaises(RpcError):
+                    self.call(code)
+
+    def test_a_closed_connection_or_a_timeout_stays_a_transport_failure(self):
+        from mcp.shared.exceptions import MCPError
+
+        from agent.mcp._sessions import RpcError
+
+        for code in (-32000, -32001):
+            with self.subTest(code):
+                with self.assertRaises(MCPError) as raised:
+                    self.call(code)
+                self.assertNotIsInstance(raised.exception, RpcError)

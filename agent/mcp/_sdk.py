@@ -7,6 +7,7 @@ runs each session in one owner task.
 """
 
 import contextlib
+import functools
 import json
 import os
 from typing import Any, AsyncIterator, Mapping
@@ -14,8 +15,10 @@ from typing import Any, AsyncIterator, Mapping
 import httpx2
 from mcp import ClientSession, StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
-from mcp_types import PaginatedRequestParams
+from mcp.shared.exceptions import MCPError
+from mcp_types import CONNECTION_CLOSED, REQUEST_TIMEOUT, PaginatedRequestParams
 
+from agent.mcp._sessions import RpcError
 from agent.mcp.adapter import McpCallResult, McpToolInfo
 from agent.mcp.transports import HttpParams, StdioParams
 
@@ -49,6 +52,22 @@ def _convert(result: Any) -> McpCallResult:
     return McpCallResult(tuple(parts), bool(result.is_error))
 
 
+def _rpc_errors(method):
+    """An error answer of the server becomes ``RpcError`` (the session is fine); a closed
+    connection or a request timeout stays what it was (the session is broken)."""
+
+    @functools.wraps(method)
+    async def wrapper(*args, **kwargs):
+        try:
+            return await method(*args, **kwargs)
+        except MCPError as error:
+            if error.code in (CONNECTION_CLOSED, REQUEST_TIMEOUT):
+                raise
+            raise RpcError(error.message) from None
+
+    return wrapper
+
+
 class SdkSession:
     """An initialised ``ClientSession`` seen as an ``McpSession``."""
 
@@ -58,6 +77,7 @@ class SdkSession:
     async def initialize(self) -> Any:
         return await self._session.initialize()
 
+    @_rpc_errors
     async def list_tools(self) -> list[McpToolInfo]:
         tools, cursor = [], None
         for _ in range(MAX_LIST_PAGES):
@@ -70,6 +90,7 @@ class SdkSession:
                 break
         return tools
 
+    @_rpc_errors
     async def call_tool(self, name: str, arguments: Mapping[str, Any]) -> McpCallResult:
         return _convert(await self._session.call_tool(name, dict(arguments)))
 
