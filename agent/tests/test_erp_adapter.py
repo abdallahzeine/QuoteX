@@ -1,5 +1,7 @@
 """ERP tool plumbing: names, errors and results (SPEC 8.3)."""
 
+from types import SimpleNamespace
+
 from django.test import SimpleTestCase
 
 from agent.tools.base import ObjectRef, Risk, ToolResult
@@ -84,3 +86,36 @@ class DeclarationTests(SimpleTestCase):
         self.assertEqual(adapter.record_ref("sales_order", 3, "SO").url, "/sales-orders/3/")
         self.assertEqual(adapter.record_ref("tax", 3, "VAT").url, "/taxes/")
         self.assertEqual(adapter.record_ref("unknown_kind", 3, "x").url, "")
+
+
+def _page(items):
+    """A one-page service page (the attributes ``page_envelope`` reads)."""
+    return SimpleNamespace(items=tuple(items), count=len(items), page=1, num_pages=1,
+                           page_size=10, has_next=False, has_previous=False, start_index=1,
+                           end_index=len(items))
+
+
+class ResultTests(SimpleTestCase):
+    COMPANY = {"id": 3, "name": "Acme", "add_no": "1234"}
+
+    def test_record_result_names_fields_for_the_tool(self):
+        result = adapter.record_result(self.COMPANY, ref=adapter.record_ref("company", 3, "Acme"),
+                                       summary="Created.", renames={"additional_number": "add_no"})
+        self.assertEqual(result.content, {"id": 3, "name": "Acme", "additional_number": "1234"})
+
+    def test_page_result_names_fields_and_uses_the_plural(self):
+        result = adapter.page_result(_page([self.COMPANY, {**self.COMPANY, "id": 4}]),
+                                     lambda row: row, kind="company", noun="company",
+                                     plural="companies", renames={"additional_number": "add_no"})
+        self.assertEqual(result.content["results"][0]["additional_number"], "1234")
+        self.assertNotIn("add_no", result.content["results"][0])
+        self.assertEqual(result.summary, "2 companies (page 1 of 1).")
+        self.assertEqual([ref.url for ref in result.refs], ["/companies/3/", "/companies/4/"])
+
+    def test_page_result_plural_defaults_to_an_s(self):
+        one = adapter.page_result(_page([{"id": 1, "name": "VAT"}]), lambda row: row,
+                                  kind="tax", noun="tax profile")
+        self.assertEqual(one.summary, "1 tax profile (page 1 of 1).")
+        none = adapter.page_result(_page([]), lambda row: row, kind="company", noun="company",
+                                   plural="companies")
+        self.assertEqual(none.summary, "0 companies (page 1 of 1).")

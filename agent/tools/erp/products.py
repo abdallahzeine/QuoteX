@@ -21,7 +21,9 @@ FIELDS = {
     "cost_price": text_arg(f"Cost price. {MONEY}"),
     "selling_price": text_arg(f"Selling price. {MONEY}"),
 }
-PRODUCT_SCHEMA = {"type": "object", "properties": FIELDS, "required": ["name"],
+# The product form requires both prices (> 0, selling not below cost).
+REQUIRED = ("name", "cost_price", "selling_price")
+PRODUCT_SCHEMA = {"type": "object", "properties": FIELDS, "required": list(REQUIRED),
                   "additionalProperties": False}
 
 
@@ -55,15 +57,16 @@ def _update(ctx, args):
 
 
 def _delete(ctx, args):
-    """``products.delete_products(product_ids)``; content ``bulk_delete_payload`` (deleted,
-    blocked, not_found); ``is_error`` only when nothing was deleted; summary counts each."""
+    """``products.delete_products(product_ids)``; content ``bulk_delete_payload``: the
+    counts ``deleted``, ``blocked`` and ``not_found`` (the service returns no ids);
+    ``is_error`` only when nothing was deleted; summary counts each."""
     raise NotImplementedError
 
 
 TOOLS = (
     erp_tool(
         "product_search",
-        "Search the product catalogue by name, model, manufacturer or type, 10 per page. "
+        "Search the product catalogue by name, model number or manufacturer, 10 per page. "
         "Returns a page envelope of products with prices and margins.",
         risk=Risk.READ, uses=("products.list_products",), handler=_search,
         properties={"search": text_arg("Text to look for."), "page": PAGE_ARG},
@@ -79,7 +82,7 @@ TOOLS = (
         "Create one product. Search first to avoid duplicates. For several products use "
         "product_bulk_create.",
         risk=Risk.WRITE, uses=("products.create_product",), handler=_create,
-        properties=FIELDS, required=("name",),
+        properties=FIELDS, required=REQUIRED,
     ),
     erp_tool(
         "product_bulk_create",
@@ -99,8 +102,9 @@ TOOLS = (
     ),
     erp_tool(
         "product_delete",
-        "Delete one or more products permanently. Products used on any document are not "
-        "deleted; the result lists them as blocked.",
+        "Delete one or more products permanently. Products used on any document are kept. "
+        "The result gives three counts: deleted, blocked (used on documents) and not_found; "
+        "search again to see which products remain.",
         risk=Risk.DESTRUCTIVE, uses=("products.delete_products",), handler=_delete,
         properties={"product_ids": {"type": "array", "minItems": 1, "maxItems": 100,
                                     "uniqueItems": True,

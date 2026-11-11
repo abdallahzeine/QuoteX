@@ -79,16 +79,21 @@ def to_tool_names(value: Any, renames: Mapping[str, str] | None = None) -> Any:
 
 # --------------------------------------------------------------------------- results
 
-def record_result(payload: Mapping, *, ref: ObjectRef, summary: str) -> ToolResult:
-    return ToolResult(content=to_tool_names(payload), summary=summary, refs=(ref,))
+def record_result(payload: Mapping, *, ref: ObjectRef, summary: str,
+                  renames: Mapping[str, str] | None = None) -> ToolResult:
+    """One record: the payload with wire names turned back (``renames`` and SPELLING)."""
+    return ToolResult(content=to_tool_names(payload, renames), summary=summary, refs=(ref,))
 
 
-def page_result(page, row: Callable, *, kind: str, noun: str,
-                label: Callable[[Mapping], str] = lambda item: item["name"]) -> ToolResult:
-    """A list tool's result: the service's page envelope, a count summary and row refs."""
-    envelope = to_tool_names(page_envelope(page, row))
-    plural = noun if envelope["count"] == 1 else f"{noun}s"
-    summary = (f"{envelope['count']} {plural} "
+def page_result(page, row: Callable, *, kind: str, noun: str, plural: str | None = None,
+                label: Callable[[Mapping], str] = lambda item: item["name"],
+                renames: Mapping[str, str] | None = None) -> ToolResult:
+    """A list tool's result: the service's page envelope with wire names turned back, a
+    count summary ("1 company", "3 companies"; ``plural`` defaults to ``noun + "s"``) and
+    one ref per row."""
+    envelope = to_tool_names(page_envelope(page, row), renames)
+    word = noun if envelope["count"] == 1 else (plural or f"{noun}s")
+    summary = (f"{envelope['count']} {word} "
                f"(page {envelope['page']} of {envelope['num_pages']}).")
     refs = [record_ref(kind, item["id"], label(item)) for item in envelope["results"]]
     return ToolResult(content=envelope, summary=summary, refs=refs)

@@ -2,7 +2,10 @@
 declarations are final, the handlers are not written yet. Follow ``taxes.py``.
 
 No logo: the agent has no file channel (SPEC 1.2); ``files`` is never passed.
-Wire names: ``additional_number`` is ``add_no`` (RENAMES). Refs: ``record_ref("company",
+Wire names: ``additional_number`` is ``add_no`` (RENAMES), in both directions: arguments go
+through ``to_wire(args, RENAMES)`` and every result through ``record_result(...,
+renames=RENAMES)`` or ``page_result(..., renames=RENAMES)``, so output never says
+``add_no``. Refs: ``record_ref("company",
 id, name)``. Payloads: ``payloads.companies.company_payload``, ``company_stats_payload``.
 """
 
@@ -13,7 +16,7 @@ from ._adapter import PAGE_ARG, erp_tool, id_arg, text_arg
 RENAMES = {"additional_number": "add_no"}
 COMPANY_ID = id_arg("company")
 FIELDS = {
-    "name": text_arg("Company name.", max_length=100),
+    "name": text_arg("Company name.", max_length=200),
     "email": text_arg("Email address."),
     "phone": text_arg("Phone number."),
     "tax_code": text_arg("Tax registration number."),
@@ -34,7 +37,8 @@ FIELDS = {
 
 def _list(ctx, args):
     """``companies.list_companies(search, status, page)``; ``page_result(page,
-    company_payload, kind="company", noun="company")`` (plural "companies")."""
+    company_payload, kind="company", noun="company", plural="companies",
+    renames=RENAMES)``."""
     raise NotImplementedError
 
 

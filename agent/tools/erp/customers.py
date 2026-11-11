@@ -9,7 +9,7 @@ Payloads: ``payloads.common.customer_brief`` (list rows, create, update),
 
 from agent.tools.base import Risk
 
-from ._adapter import DATE_ARG, PAGE_ARG, erp_tool, id_arg, text_arg
+from ._adapter import PAGE_ARG, erp_tool, id_arg, text_arg
 
 CUSTOMER_ID = id_arg("customer")
 ACTION_ID = id_arg("customer action")
@@ -18,7 +18,9 @@ PHONE_ARG = text_arg("Phone number.", max_length=15)
 ACTION_FIELDS = {
     "title": text_arg("What to do.", max_length=200),
     "note": text_arg("Details."),
-    "due_date": DATE_ARG,
+    # null clears the date (the service merges omitted fields, and None empties this one).
+    "due_date": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}],
+                 "description": "Due date as YYYY-MM-DD, or null to remove it."},
     "done": {"type": "boolean", "description": "Whether the action is completed."},
 }
 

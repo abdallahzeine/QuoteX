@@ -1,0 +1,45 @@
+"""ERP tool schemas agree with what the services accept and return (SPEC 8.3)."""
+
+from django.test import SimpleTestCase
+from jsonschema import ValidationError
+
+from agent.tests.support import find_tool
+from agent.tools.base import validate_arguments
+
+
+class ProductSchemaTests(SimpleTestCase):
+    REQUIRED = {"name", "cost_price", "selling_price"}
+
+    def test_create_requires_both_prices_like_the_product_form(self):
+        self.assertEqual(set(find_tool("product_create").input_schema["required"]), self.REQUIRED)
+        items = find_tool("product_bulk_create").input_schema["properties"]["products"]["items"]
+        self.assertEqual(set(items["required"]), self.REQUIRED)
+        self.assertEqual(find_tool("product_update").input_schema["required"], ["product_id"])
+
+    def test_descriptions_promise_only_what_the_service_does(self):
+        # list_products matches name, manufacturer and model number, not the type.
+        self.assertNotIn("type", find_tool("product_search").description.lower())
+        # delete_products returns counts (deleted, blocked, not_found), not a list.
+        description = find_tool("product_delete").description.lower()
+        self.assertNotIn("lists", description)
+        self.assertIn("not_found", description)
+
+
+class CompanySchemaTests(SimpleTestCase):
+    def test_name_length_matches_the_company_model(self):
+        for name in ("company_create", "company_update"):
+            with self.subTest(tool=name):
+                schema = find_tool(name).input_schema["properties"]["name"]
+                self.assertEqual(schema["maxLength"], 200)
+
+
+class CustomerActionSchemaTests(SimpleTestCase):
+    def test_due_date_can_be_cleared_with_null(self):
+        tool = find_tool("customer_action_update")
+        validate_arguments(tool.input_schema,
+                           {"customer_id": 1, "action_id": 2, "due_date": None})
+        validate_arguments(tool.input_schema,
+                           {"customer_id": 1, "action_id": 2, "due_date": "2026-12-31"})
+        with self.assertRaises(ValidationError):
+            validate_arguments(tool.input_schema,
+                               {"customer_id": 1, "action_id": 2, "due_date": "31/12/2026"})
