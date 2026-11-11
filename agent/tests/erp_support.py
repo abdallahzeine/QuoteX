@@ -40,8 +40,8 @@ class ErpTestCase(TestCase):
     def setUpTestData(cls):
         cls.user = make_user()
 
-    def call(self, name, args=None, *, user=None):
-        return call_tool(name, args or {}, user=user or self.user)
+    def call(self, name, args=None, *, user=None, validate=True):
+        return call_tool(name, args or {}, user=user or self.user, validate=validate)
 
     def assert_success(self, result, *summary_parts):
         self.assertFalse(result.is_error, result.content)
