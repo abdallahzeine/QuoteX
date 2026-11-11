@@ -157,3 +157,60 @@ class ToolsEndpointTests(McpApiCase, TestCase):
         self.assertEqual(response.status_code, 200)
         entry = self.entries()["mcp__files__echo"]
         self.assertEqual((entry["policy"], entry["available"]), ("deny", False))
+
+
+class EditKeepsTestResultTests(McpApiCase, TestCase):
+    """Only a connection setting invalidates the last test result and the session."""
+
+    def setUp(self):
+        super().setUp()
+        self.connect_server()
+
+    def connect_server(self, slug="files"):
+        self.pk = self.create(slug=slug, name=slug.title(),
+                              headers={"Authorization": "Bearer abc-123-def"})["id"]
+        self.assertTrue(self.req("post", f"mcp-servers/{self.pk}/test/", {}).json()["ok"])
+        self.factory.exited.clear()
+
+    def patch(self, **body):
+        response = self.req("patch", f"mcp-servers/{self.pk}/", body)
+        self.assertEqual(response.status_code, 200, response.content)
+        return McpServer.objects.get(pk=self.pk)
+
+    def assert_kept(self, row):
+        self.assertEqual(row.status, "ok")
+        self.assertEqual([tool["name"] for tool in row.tools_cache], ["echo", "lookup"])
+        self.assertIsNotNone(row.tools_fetched_at)
+        self.assertEqual(self.factory.closed, 0)
+
+    def assert_reset(self, row):
+        self.assertEqual((row.status, row.tools_cache, row.last_error), ("unknown", [], ""))
+        self.assertIsNone(row.tools_fetched_at)
+        self.assertEqual(self.factory.closed, 1)
+
+    def test_approval_disabled_tools_and_name_keep_the_cache_status_and_session(self):
+        self.assert_kept(self.patch(approval="auto"))
+        self.assert_kept(self.patch(disabled_tools=["echo"]))
+        self.assert_kept(self.patch(name="Renamed"))
+
+    def test_enabling_keeps_the_cache_and_status(self):
+        self.patch(enabled=False)
+        row = self.patch(enabled=True)
+        self.assertEqual((row.status, len(row.tools_cache)), ("ok", 2))
+
+    def test_disabling_keeps_the_cache_but_closes_the_session(self):
+        row = self.patch(enabled=False)
+        self.assertEqual((row.status, len(row.tools_cache)), ("ok", 2))
+        self.assertEqual(self.factory.closed, 1)
+
+    def test_each_connection_field_resets_the_result_and_closes_the_session(self):
+        for number, body in enumerate(({"url": "http://127.0.0.1:9/v2"}, {"timeout_s": 5},
+                     {"headers": {"Authorization": "Bearer other-999"}}, {"env": {"A_KEY": "xyz"}},
+                     {"transport": "stdio", "command": "npx"})):
+            with self.subTest(body=body):
+                self.connect_server(f"fresh{number}")
+                self.assert_reset(self.patch(**body))
+
+    def test_the_same_values_again_change_nothing(self):
+        self.assert_kept(self.patch(url="http://127.0.0.1:9/mcp", timeout_s=60))
+        self.assert_kept(self.patch(headers={"Authorization": "Bearer abc-123-def"}))
