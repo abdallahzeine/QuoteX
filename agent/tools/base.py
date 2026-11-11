@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
 from django.db import models
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import best_match
 
 from agent.llm.types import ToolSpec
 
@@ -104,6 +106,16 @@ class Tool:
 
     def spec(self) -> ToolSpec:
         return ToolSpec(self.name, self.description, self.input_schema)
+
+
+def validate_arguments(schema: Mapping[str, Any], args: Any) -> None:
+    """Check ``args`` against a tool's ``input_schema`` the way the dispatcher does: JSON
+    Schema draft 2020-12 with format checking (``date``, ``email``, ``uri`` ...). Raises
+    ``jsonschema.ValidationError`` (the best match) for the first problem."""
+    validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    error = best_match(validator.iter_errors(args))
+    if error is not None:
+        raise error
 
 
 def render_content(content: Any) -> str:

@@ -5,7 +5,7 @@ Lifecycle of the ``tool_use`` blocks of one assistant message (``message_seq``):
 
 1. ``resolve`` first decides every block that has no ``ToolCall`` row yet and records it:
    - unknown name, ``invalid_arguments`` set, or arguments failing ``input_schema``
-     (jsonschema with format checking): status ``failed``, decided_by VALIDATION, and an
+     (``tools.base.validate_arguments``: draft 2020-12 with format checking): status ``failed``, decided_by VALIDATION, and an
      error result telling the model what to fix. For ``invalid_arguments`` that is
      ``INVALID_ARGUMENTS`` with the raw text (cut to 500 characters): the adapters replay
      such a call with ``{}``, so this result is the only place the model sees what it sent;

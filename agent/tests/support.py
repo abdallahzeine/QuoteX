@@ -29,7 +29,6 @@ import itertools
 from collections import deque
 from typing import Callable, Iterable
 
-import jsonschema
 from django.contrib.auth import get_user_model
 
 from agent.llm import registry
@@ -40,7 +39,7 @@ from agent.models import Conversation, LLMConnection, Run
 from agent.models import Message as MessageRow
 from agent.models.choices import RunStatus
 from agent.security import crypto
-from agent.tools.base import ToolContext, ToolResult
+from agent.tools.base import ToolContext, ToolResult, validate_arguments
 
 FAKE_KIND = "fake"
 FAKE_MODEL = "fake-model"
@@ -119,12 +118,13 @@ def find_tool(name: str):
 def call_tool(name: str, args: dict, *, user=None, validate: bool = True) -> ToolResult:
     """Run an ERP tool's handler as the dispatcher would after validation.
 
-    With ``validate`` the arguments are first checked against the tool's input_schema,
-    so a test cannot pass arguments the model would never be allowed to send.
+    With ``validate`` the arguments are first checked against the tool's input_schema with
+    ``tools.base.validate_arguments`` (format checking included, as in the dispatcher), so
+    a test cannot pass arguments the model would never be allowed to send.
     """
     tool = find_tool(name)
     if validate:
-        jsonschema.validate(args, tool.input_schema)
+        validate_arguments(tool.input_schema, args)
     return tool.handler(tool_context(user or make_user()), args)
 
 

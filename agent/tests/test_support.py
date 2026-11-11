@@ -2,6 +2,8 @@
 
 import unittest
 
+import jsonschema
+
 from django.test import TestCase
 
 from agent.llm import registry
@@ -11,6 +13,7 @@ from agent.llm.types import (Completed, Message, ModelRequest, StopReason, Syste
                              content_from_json)
 from agent.security import crypto
 from agent.tests.support import (FAKE_KIND, FakeProvider, ScriptExhausted, add_message,
+                                 call_tool,
                                  install_fake_provider, make_connection, make_conversation,
                                  make_run, make_staff_user, make_user)
 
@@ -119,3 +122,13 @@ class FakeProviderTests(TestCase):
         Inner("test_swallows").run(result)
         self.assertEqual(len(result.errors) + len(result.failures), 1, result.errors)
         self.assertIn("no scripted turn left", str(result.errors + result.failures))
+
+
+class CallToolTests(TestCase):
+    def test_arguments_are_validated_with_format_checking_like_the_dispatcher(self):
+        args = {"customer_id": 1, "title": "Call back", "due_date": "31/12/2026"}
+        with self.assertRaises(jsonschema.ValidationError) as caught:
+            call_tool("customer_action_create", args)
+        self.assertEqual(caught.exception.validator, "format")
+        with self.assertRaises(jsonschema.ValidationError):
+            call_tool("tax_list", {"page": 0})

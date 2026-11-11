@@ -143,6 +143,30 @@ class RequestTranslationTests(SimpleTestCase):
         self.assertEqual(sent[3], {"role": "tool", "tool_call_id": "bad",
                                    "content": "Error: Not JSON: {'page': 1"})
 
+    def test_tool_results_go_before_the_text_of_the_same_user_message(self):
+        # Chat Completions needs every tool message right after the assistant's tool calls.
+        recorder = Recorder(sse("text_stream.sse"))
+        messages = [Message("user", [TextBlock("go")]),
+                    Message("assistant", [ToolUseBlock("c1", "tax_list", {}),
+                                          ToolUseBlock("c2", "tax_list", {"page": 2})]),
+                    Message("user", [TextBlock("Also check VAT."), ToolResultBlock("c1", "[]"),
+                                     TextBlock(" Thanks."), ToolResultBlock("c2", "[1]")])]
+        list(provider(recorder).stream(simple_request(messages=messages)))
+        sent = recorder.body()["messages"][3:]
+        self.assertEqual([message["role"] for message in sent], ["tool", "tool", "user"])
+        self.assertEqual([message.get("tool_call_id") for message in sent[:2]], ["c1", "c2"])
+        self.assertEqual(sent[2]["content"], "Also check VAT. Thanks.")
+
+    def test_the_request_timeout_reaches_the_http_client(self):
+        recorder = Recorder(sse("text_stream.sse"), httpx.Response(200, json=json.loads(
+            (FIXTURES / "models.json").read_text())))
+        adapter = provider(recorder, timeout_s=42)
+        list(adapter.stream(simple_request()))
+        adapter.list_models()
+        for request in recorder.requests:
+            self.assertEqual(request.extensions["timeout"],
+                             {"connect": 42, "read": 42, "write": 42, "pool": 42})
+
     def test_assistant_tool_call_without_text_sends_null_content(self):
         recorder = Recorder(sse("text_stream.sse"))
         messages = [Message("user", [TextBlock("go")]),
@@ -188,6 +212,33 @@ class ResponseTranslationTests(SimpleTestCase):
         ))
         self.assertEqual(completed.stop_reason, StopReason.TOOL_USE)
         self.assertEqual(completed.usage, Usage())
+
+    def test_missing_and_duplicate_tool_call_ids_are_made_unique(self):
+        # Some servers send no id, or the same id for every call of a message.
+        def chunk(index, call_id, args):
+            call = {"index": index, "type": "function",
+                    "function": {"name": "tax_list", "arguments": args}}
+            if call_id is not None:
+                call["id"] = call_id
+            return ('data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m",'
+                    '"choices":[{"index":0,"delta":{"tool_calls":[%s]},"finish_reason":null}]}'
+                    '\n\n' % json.dumps(call))
+        body = (chunk(0, "call_0", "{}") + chunk(1, "call_0", '{"page": 2}')
+                + chunk(2, None, '{"page": 3}') + chunk(3, "", "{}")
+                + 'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m",'
+                  '"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n'
+                + "data: [DONE]\n\n")
+        recorder = Recorder(httpx.Response(200, headers={"content-type": "text/event-stream"},
+                                           content=body.encode()))
+        events = list(provider(recorder).stream(simple_request(tools=[TAX_LIST])))
+        uses = events[-1].message.content
+        ids = [use.id for use in uses]
+        self.assertEqual(ids[0], "call_0")
+        self.assertEqual(len(set(ids)), 4)
+        self.assertTrue(all(ids))
+        self.assertEqual([use.input for use in uses], [{}, {"page": 2}, {"page": 3}, {}])
+        started = [event.id for event in events if isinstance(event, ToolUseStarted)]
+        self.assertEqual(started, ids)
 
     def test_empty_arguments_are_an_empty_object(self):
         completed = self.events("empty_args_tool_stream.sse")[-1]

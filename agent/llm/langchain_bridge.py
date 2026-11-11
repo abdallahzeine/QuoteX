@@ -59,19 +59,50 @@ def translate_stream(chunks: Iterable, finish_reasons: Mapping[str, StopReason]
                      ) -> Iterator[StreamEvent]:
     """Events for a stream of AIMessageChunks. ``finish_reasons`` maps the provider's
     finish reason to a stop reason; unmapped reasons give TOOL_USE when the message has
-    tool uses, else END."""
-    aggregate, started = None, set()
+    tool uses, else END. Tool-call ids are unique within the message (``_CallIds``)."""
+    aggregate, ids = None, _CallIds()
     for chunk in chunks:
         aggregate = chunk if aggregate is None else aggregate + chunk
         text = _text(chunk.content)
         if text:
             yield TextDelta(text)
         for part in chunk.tool_call_chunks:
-            key = part.get("index") if part.get("index") is not None else part.get("id")
-            if part.get("id") and part.get("name") and key not in started:
-                started.add(key)
-                yield ToolUseStarted(part["id"], part["name"])
-    yield _completed(aggregate, finish_reasons)
+            key = _key(part)
+            if part.get("name") and key is not None and key not in ids:
+                yield ToolUseStarted(ids.assign(key, part.get("id")), part["name"])
+    yield _completed(aggregate, finish_reasons, ids)
+
+
+class _CallIds:
+    """One id per tool call of a message. A missing id, or one an earlier call of the same
+    message already uses, is replaced by a generated ``call_<12 hex>`` id; some servers send
+    no id or the same id for every call."""
+
+    def __init__(self):
+        self._by_key, self._used = {}, set()
+
+    def __contains__(self, key) -> bool:
+        return key in self._by_key
+
+    def assign(self, key, wanted: str | None) -> str:
+        if key not in self._by_key:
+            call_id = wanted if wanted and wanted not in self._used else _new_id()
+            self._by_key[key] = call_id
+            self._used.add(call_id)
+        return self._by_key[key]
+
+
+def _new_id() -> str:
+    return f"call_{uuid.uuid4().hex[:12]}"
+
+
+def _key(part, position: int | None = None):
+    """Chunks of one call share an index; without one, its id; else its position."""
+    if part.get("index") is not None:
+        return ("index", part["index"])
+    if part.get("id"):
+        return ("id", part["id"])
+    return None if position is None else ("position", position)
 
 
 def _text(content) -> str:
@@ -81,21 +112,21 @@ def _text(content) -> str:
                    if isinstance(part, dict) and part.get("type") == "text")
 
 
-def _completed(aggregate, finish_reasons) -> Completed:
+def _completed(aggregate, finish_reasons, ids: _CallIds) -> Completed:
     if aggregate is None:
         return Completed(Message("assistant", ()), StopReason.END, Usage())
     text = _text(aggregate.content)
     blocks = ([TextBlock(text)] if text else []) + [
-        _tool_use(part) for part in aggregate.tool_call_chunks]
+        _tool_use(part, ids.assign(_key(part, position), part.get("id")))
+        for position, part in enumerate(aggregate.tool_call_chunks)]
     finish = aggregate.response_metadata.get("finish_reason")
     has_tools = any(isinstance(block, ToolUseBlock) for block in blocks)
     stop = finish_reasons.get(finish) or (StopReason.TOOL_USE if has_tools else StopReason.END)
     return Completed(Message("assistant", blocks), stop, _usage(aggregate.usage_metadata))
 
 
-def _tool_use(part) -> ToolUseBlock:
+def _tool_use(part, call_id: str) -> ToolUseBlock:
     raw = part.get("args") or ""
-    call_id = part.get("id") or f"call_{uuid.uuid4().hex[:12]}"
     try:
         parsed = json.loads(raw) if raw.strip() else {}
     except ValueError:
