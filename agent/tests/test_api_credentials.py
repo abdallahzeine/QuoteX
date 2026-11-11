@@ -19,6 +19,8 @@ class ConfigurationCredentialTests(TestCase):
             {'base_url': 'https://example.test/v1#access_token='+SECRET},
             {'params': {'extra': {'auth': {'value': SECRET}}}},
             {'params': {'extra': {'headers': {'X-Custom': SECRET}}}},
+            {'params': {'extra': {'request_headers': {'X-Custom': SECRET}}}},
+            {'params': {'extra': {'http_auth': {'value': SECRET}}}},
             {'params': {'extra': {'items': [{'name': 'Authorization', 'value': SECRET}]}}},
             {'params': {'extra': {'pairs': [['Authorization', SECRET]]}}},
             {'params': {'extra': {'endpoint': 'https://example.test/?token='+SECRET}}},
@@ -42,6 +44,8 @@ class ConfigurationCredentialTests(TestCase):
                         {'args':['--header','X-Custom: '+SECRET]},
                         {'args':['-H','X-Custom: '+SECRET]},
                         {'args':['-u','user:'+SECRET]},
+                        {'args':['-uuser:'+SECRET]},
+                        {'args':['-HX-Custom:'+SECRET]},
                         {'args':['--accessToken',SECRET]},
                         {'args':['https://example.test/?password='+SECRET]},
                         {'command':'server --password='+SECRET},
@@ -53,7 +57,7 @@ class ConfigurationCredentialTests(TestCase):
                 self.assertEqual(response.status_code,400)
                 self.assertNotIn(SECRET,str(response.json()))
         self.assertEqual(self.req('patch', f'mcp-servers/{row.pk}/',
-            {'args':['--port','8080','--verbose','document.txt']}).status_code,200)
+            {'args':['-u','-m','server.module','--port','8080','--verbose','document.txt']}).status_code,200)
         response = self.req('patch','settings/',{'search_base_url':'https://example.test/?key='+SECRET})
         self.assertEqual(response.status_code,400)
         self.assertNotIn(SECRET,str(response.json()))

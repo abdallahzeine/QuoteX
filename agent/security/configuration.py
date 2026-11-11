@@ -7,7 +7,7 @@ import re
 from urllib.parse import parse_qsl, unquote, urlsplit
 from agent.security.redact import contains_secret, MASK
 
-_CONTEXT = re.compile(r'(?i)^(auth|authentication|headers?|extra_headers|env|key|pwd|access_key|accesskey)$')
+_CONTEXT = re.compile(r'(?i)(?:^|_)(auth|authentication|headers?|env|key|pwd|accesskey)(?:$|_)')
 _OPTION = re.compile(r'(?i)(?:^|\s)(?:--?)([^\s=]+)')
 
 
@@ -34,11 +34,15 @@ def unsafe(value):
                    unsafe(v) for k, v in value.items())
     if isinstance(value, (list, tuple)):
         named_pair = len(value) == 2 and isinstance(value[0], str) and credential_name(value[0])
-        return named_pair or any(unsafe(v) for v in value)
+        user_credentials = any(v in ('-u', '--user') and isinstance(value[i+1], str)
+                               and ':' in value[i+1]
+                               for i, v in enumerate(value[:-1]) if isinstance(v, str))
+        return named_pair or user_credentials or any(unsafe(v) for v in value)
     if isinstance(value, str):
         decoded = unquote(value)
         return (contains_secret(decoded) or
-                any(credential_name(m.group(1)) or m.group(0).strip() in ('-H', '-u')
+                bool(re.search(r'(?:^|\s)(?:-u|--user)(?:=|\s*)[^\s:]+:[^\s]+', decoded)) or
+                any(credential_name(m.group(1)) or m.group(0).strip().startswith('-H')
                     for m in _OPTION.finditer(decoded)) or
                 ('://' in decoded and credential_url(decoded)))
     return False
