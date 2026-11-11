@@ -1,17 +1,19 @@
-"""The dashboard tool (SPEC 8.3). Contract stub: the declaration is final, the handler is
-not written yet. Follow ``taxes.py``.
-"""
+"""The dashboard tool (SPEC 8.3)."""
+
+from backend.payloads.dashboard import dashboard_payload
+from backend.services import dashboard
 
 from agent.tools.base import Risk
 
-from ._adapter import erp_tool
+from ._adapter import erp_tool, record_ref, record_result
 
 
 def _get(ctx, args):
-    """``dashboard.get_dashboard()``; ``payloads.dashboard.dashboard_payload``; ref
-    ``record_ref("dashboard", 0, "Dashboard")``; summary gives the three totals."""
-    raise NotImplementedError
-
+    data = dashboard.get_dashboard()
+    summary = (f"Dashboard: {data.total_quotes} quotes, {data.total_products} products, "
+               f"{data.total_customers} customers, revenue {data.total_revenue:.2f}.")
+    return record_result(dashboard_payload(data), ref=record_ref("dashboard", 0, "Dashboard"),
+                         summary=summary)
 
 TOOLS = (
     erp_tool(
