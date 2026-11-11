@@ -10,6 +10,7 @@ was marked meanwhile (several marks make one extra call). So two workers never r
 run, and a
 submit that arrives while a job is finishing (an approval just after the run paused) is not
 lost. ``loop.advance`` also claims the run atomically, which covers a second process.
+Every background Future is observed; uncaught job exceptions are logged with the run id.
 
 Tests: with ``AGENT={"RUN_INLINE": True}`` (``override_settings``), ``submit`` calls
 ``loop.advance(run_id)`` in the calling thread and returns after it, so the test's
@@ -18,6 +19,7 @@ transaction sees everything the run wrote. Tests of the loop itself may call
 """
 
 import atexit
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -34,6 +36,7 @@ _recovery_lock = threading.Lock()
 _pool = None
 _jobs = {}  # run id -> marked for another pass
 _recovered = False
+logger = logging.getLogger('agent')
 
 
 def submit(run_id: int) -> None:
@@ -52,7 +55,8 @@ def submit(run_id: int) -> None:
                 if _pool is None:
                     _pool = ThreadPoolExecutor(max_workers=effective_limits().max_concurrent_runs,
                                                thread_name_prefix='agent')
-                _pool.submit(_job, run_id)
+                future = _pool.submit(_job, run_id)
+                future.add_done_callback(lambda job: _observe(job, run_id))
             except BaseException:
                 _jobs.pop(run_id, None)
                 raise
@@ -116,6 +120,13 @@ def _job(run_id, *, inline=False):
                 _jobs.pop(run_id, None)
         if not inline:
             connections.close_all()
+
+
+def _observe(future, run_id):
+    try:
+        future.result()
+    except BaseException:
+        logger.exception('Worker job for run %s failed', run_id)
 
 
 atexit.register(shutdown)

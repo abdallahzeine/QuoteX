@@ -58,6 +58,11 @@ an UnknownProviderKind finishes the run as failed with a message the user can ac
 step. Any other ProviderError finishes failed (``run.error`` event with the message and
 ``retryable``). RunCancelled finishes cancelled. An unexpected exception is logged and
 finishes failed with "internal error".
+The guard covers claiming, writer setup and final writes. Short database transactions
+retry SQLite lock errors up to four attempts (50/100/200 ms backoff); tool/model work is
+never replayed by these retries. If failure events cannot be recorded, a conditional
+fallback marks the run ``interrupted`` without an event. If even that database write
+fails, queued/running are left for startup recovery and the executor logs the exception.
 """
 
 import logging
@@ -72,6 +77,7 @@ from agent.llm.types import StopReason, tool_uses
 from agent.models import Run
 from agent.models.choices import RunStatus
 from agent.runtime.events import EventWriter
+from agent.runtime._db import retry_locked
 from agent.runtime import compaction, context, dispatcher, limits, model_step
 from agent.security.crypto import DecryptionError
 from agent.security.url_policy import UrlPolicyError
@@ -94,28 +100,72 @@ RESUMABLE_STATUSES = (RunStatus.FAILED, RunStatus.INTERRUPTED)
 def advance(run_id: int) -> str:
     """Claim the run and advance it as far as it can go; return its status afterwards.
     When the claim fails, return the current status without changing anything."""
-    now = timezone.now()
-    with transaction.atomic():
-        claimed = Run.objects.filter(pk=run_id, status__in=CLAIMABLE_STATUSES).update(
-            status=RunStatus.RUNNING, active_since=now, started_at=Coalesce('started_at', now))
-        events = EventWriter(run_id)
-        if claimed:
-            events.status(RunStatus.RUNNING)
-    run = Run.objects.select_related('conversation__connection', 'conversation__owner').get(pk=run_id)
-    if not claimed:
-        return run.status
+    claimed = False
     try:
-        _advance(run, events)
-    except model_step.RunCancelled:
-        finish(run, RunStatus.CANCELLED, events=events)
-    except ProviderError as error:
-        finish(run, RunStatus.FAILED, events=events, error=error.message, retryable=error.retryable)
-    except (DecryptionError, UrlPolicyError, registry.UnknownProviderKind) as error:
-        finish(run, RunStatus.FAILED, events=events, error=str(error))
+        claimed, run, events = _claim(run_id)
+        if not claimed:
+            return run.status
+        try:
+            _advance(run, events)
+        except model_step.RunCancelled:
+            finish(run, RunStatus.CANCELLED, events=events)
+        except ProviderError as error:
+            finish(run, RunStatus.FAILED, events=events, error=error.message, retryable=error.retryable)
+        except (DecryptionError, UrlPolicyError, registry.UnknownProviderKind) as error:
+            finish(run, RunStatus.FAILED, events=events, error=str(error))
+        return run.status
     except Exception:
         logger.exception('Run %s failed', run_id)
-        finish(run, RunStatus.FAILED, events=events, error='internal error')
+        return _worker_failed(run_id, claimed)
+
+
+@retry_locked
+@transaction.atomic
+def _claim(run_id):
+    now = timezone.now()
+    claimed = Run.objects.filter(pk=run_id, status__in=CLAIMABLE_STATUSES).update(
+        status=RunStatus.RUNNING, active_since=now, started_at=Coalesce('started_at', now))
+    run = Run.objects.select_related('conversation__connection', 'conversation__owner').get(pk=run_id)
+    events = EventWriter(run_id) if claimed else None
+    if claimed:
+        events.status(RunStatus.RUNNING)
+    return claimed, run, events
+
+
+def _worker_failed(run_id, claimed):
+    """Persist failure even if writer construction failed; never steal another claim."""
+    statuses = (RunStatus.RUNNING,) if claimed else CLAIMABLE_STATUSES
+    try:
+        return _record_worker_failure(run_id, statuses)
+    except Exception:
+        logger.exception('Could not record failure events for run %s', run_id)
+        # A broken event store must not keep the conversation active. If the database
+        # itself stays unavailable this also raises: queued/running remain recoverable
+        # at process startup, and the executor observes/logs the exception.
+        return _interrupt_worker(run_id, statuses)
+
+
+@retry_locked
+@transaction.atomic
+def _record_worker_failure(run_id, statuses):
+    run = Run.objects.select_for_update().get(pk=run_id)
+    if run.status not in statuses:
+        return run.status
+    run.active_seconds = limits.active_seconds(run)
+    run.status, run.error = RunStatus.FAILED, 'internal error'
+    run.active_since, run.finished_at = None, timezone.now()
+    run.save(update_fields=['status', 'error', 'active_since', 'active_seconds', 'finished_at'])
+    events = EventWriter(run_id)
+    events.emit('run.error', message=run.error, retryable=False)
+    events.status(run.status)
     return run.status
+
+
+@retry_locked
+def _interrupt_worker(run_id, statuses):
+    Run.objects.filter(pk=run_id, status__in=statuses).update(
+        status=RunStatus.INTERRUPTED, active_since=None, error='internal error')
+    return Run.objects.get(pk=run_id).status
 
 
 def finish(run: Run, status: str, *, events: EventWriter, error: str = "",
@@ -178,6 +228,7 @@ def _step(run, provider, catalogue, context_window, events):
         return model_step.run(run, request, provider=provider, events=events)
 
 
+@retry_locked
 def _leave_running(run, status, *, events, retryable=False, **fields):
     with transaction.atomic():
         run.refresh_from_db(from_queryset=Run.objects.select_for_update())

@@ -24,6 +24,7 @@ from agent.models import Run, RunEvent
 from django.utils import timezone
 
 from agent.conf import agent_conf
+from agent.runtime._db import retry_locked
 from agent.models.choices import EventType, FINAL_RUN_STATUSES
 
 EVENT_VERSION = 1
@@ -43,8 +44,7 @@ class EventWriter:
         """``flush_ms`` and ``flush_chars`` default to ``agent_conf.DELTA_FLUSH_MS`` (100)
         and ``DELTA_FLUSH_CHARS`` (200). ``clock`` returns seconds; tests pass a fake."""
         self.run_id = run_id
-        self.seq = (RunEvent.objects.filter(run_id=run_id).order_by('-seq')
-                    .values_list('seq', flat=True).first() or 0)
+        self.seq = 0  # refreshed under the run lock for each append
         self.flush_ms = agent_conf.DELTA_FLUSH_MS if flush_ms is None else flush_ms
         self.flush_chars = agent_conf.DELTA_FLUSH_CHARS if flush_chars is None else flush_chars
         self.clock = clock
@@ -75,6 +75,7 @@ class EventWriter:
         """Shorthand for ``emit(EventType.RUN_STATUS, status=status)``."""
         return self.emit(EventType.RUN_STATUS, status=status)
 
+    @retry_locked
     def _append(self, type, payload):
         with transaction.atomic():
             Run.objects.select_for_update().get(pk=self.run_id)
