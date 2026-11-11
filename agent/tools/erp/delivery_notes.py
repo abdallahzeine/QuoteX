@@ -1,47 +1,63 @@
-"""Delivery note tools (SPEC 8.3). Contract stub: the declarations are final, the
-handlers are not written yet. Follow ``taxes.py``.
+"""Delivery note tools (SPEC 8.3).
 
-Refs: ``record_ref("delivery_note", id, delivery_number)``. Payloads:
-``payloads.delivery_notes.delivery_note_list_payload``, ``delivery_note_detail_payload``.
+Refs: ``record_ref("delivery_note", id, delivery_number)``.
 """
+
+from backend.payloads.delivery_notes import (delivery_note_detail_payload,
+                                             delivery_note_list_payload)
+from backend.services import delivery_notes
 
 from agent.tools.base import Risk
 
-from ._adapter import DATE_ARG, PAGE_ARG, erp_tool, id_arg, text_arg
+from ._adapter import (DATE_ARG, PAGE_ARG, deleted_result, erp_tool, id_arg, page_result,
+                       record_ref, record_result, text_arg)
 
 NOTE_ID = id_arg("delivery note")
 
 
+def _ref(note):
+    return record_ref("delivery_note", note.id, note.delivery_number)
+
+
+def _detail(note, summary):
+    return record_result(delivery_note_detail_payload(note), ref=_ref(note), summary=summary)
+
+
 def _list(ctx, args):
-    """``delivery_notes.list_delivery_notes(customer=customer_name, status, date_from,
-    date_to, page)``; ``page_result(..., kind="delivery_note", noun="delivery note",
-    label=lambda row: row["delivery_number"])``."""
-    raise NotImplementedError
+    page = delivery_notes.list_delivery_notes(
+        customer=args.get("customer_name", "").strip(), status=args.get("status", ""),
+        date_from=args.get("date_from"), date_to=args.get("date_to"), page=args.get("page", 1))
+    return page_result(page, delivery_note_list_payload, kind="delivery_note",
+                       noun="delivery note", label=lambda row: row["delivery_number"])
 
 
 def _get(ctx, args):
-    """``delivery_notes.get_delivery_note(delivery_note_id)``."""
-    raise NotImplementedError
+    note = delivery_notes.get_delivery_note(args["delivery_note_id"])
+    return _detail(note, f"Delivery note {note.delivery_number} ({note.status}).")
 
 
 def _create(ctx, args):
-    """``source`` "sales_order": ``create_delivery_note_from_sales_order(source_id)``;
-    "quote": ``create_delivery_note_from_quote(source_id)``; ``delivery_note_detail_payload``."""
-    raise NotImplementedError
+    create = (delivery_notes.create_delivery_note_from_sales_order
+              if args["source"] == "sales_order"
+              else delivery_notes.create_delivery_note_from_quote)
+    note = create(args["source_id"])
+    return _detail(note, f"Created delivery note {note.delivery_number} from "
+                         f"{args['source'].replace('_', ' ')} {args['source_id']}.")
 
 
 def _set_status(ctx, args):
-    """"delivered": ``mark_delivered(delivery_note_id, received_by)`` (received_by
-    defaults to ""); "pending": ``mark_undelivered(delivery_note_id)`` (received_by is
-    ignored)."""
-    raise NotImplementedError
+    if args["status"] == "delivered":
+        note = delivery_notes.mark_delivered(args["delivery_note_id"],
+                                             args.get("received_by", ""))
+    else:
+        note = delivery_notes.mark_undelivered(args["delivery_note_id"])
+    return _detail(note, f"Delivery note {note.delivery_number} is now {note.status}.")
 
 
 def _revert(ctx, args):
-    """``get_delivery_note`` for the label, then ``revert_delivery_note``;
-    ``deleted_result``."""
-    raise NotImplementedError
-
+    ref = _ref(delivery_notes.get_delivery_note(args["delivery_note_id"]))
+    delivery_notes.revert_delivery_note(args["delivery_note_id"])
+    return deleted_result(ref, f"Reverted delivery note {ref.label}.")
 
 TOOLS = (
     erp_tool(
