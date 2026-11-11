@@ -68,7 +68,6 @@ class ConfTests(SimpleTestCase):
         self.assertEqual(limits["max_concurrent_runs"], 2)
         self.assertEqual(limits["model_timeout_s"], 120)
         self.assertEqual(agent_conf.EVENT_RETENTION_DAYS, 7)
-        self.assertEqual(agent_conf.EXECUTOR_WORKERS, 2)
         self.assertFalse(agent_conf.RUN_INLINE)
         memory = agent_conf.MEMORY
         self.assertEqual(memory["title_max_chars"], 120)

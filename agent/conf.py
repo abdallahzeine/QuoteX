@@ -20,8 +20,7 @@ DEFAULTS = {
         "max_concurrent_runs": 2,
         "model_timeout_s": 120,
     },
-    # SPEC 7.2: thread pool size. SPEC 5: RunEvent pruning.
-    "EXECUTOR_WORKERS": 2,
+    # SPEC 5: RunEvent pruning. The executor's pool size is LIMITS["max_concurrent_runs"].
     "EVENT_RETENTION_DAYS": 7,
     # Run advance(run_id) in the calling thread instead of the pool. Tests set this.
     "RUN_INLINE": False,
