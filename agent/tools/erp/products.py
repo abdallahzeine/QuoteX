@@ -101,7 +101,8 @@ TOOLS = (
     ),
     erp_tool(
         "product_bulk_create",
-        "Create several products at once (all or nothing). Errors name the row index.",
+        "Create several products at once (all or nothing). Errors name the row by its index, "
+        "which is 0-based: index 0 is the first product in the list.",
         risk=Risk.WRITE, uses=("products.create_products",), handler=_bulk_create,
         properties={"products": {"type": "array", "minItems": 1, "maxItems": 100,
                                  "items": PRODUCT_SCHEMA}},

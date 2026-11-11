@@ -88,3 +88,9 @@ class DocumentDescriptionTests(SimpleTestCase):
         self.assertIn("paid=false", description)
         self.assertIn("ignored", description)
         self.assertIn("paid date", description)
+
+    def test_product_bulk_create_says_error_indexes_start_at_zero(self):
+        # The rows are indexed from 0 (test_bulk_create_invalid_row_is_atomic...), unlike
+        # quote item errors, which say "Item 1" for the first line.
+        self.assertIn("0-based", self.text("product_bulk_create"))
+
