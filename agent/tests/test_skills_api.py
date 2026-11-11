@@ -157,3 +157,10 @@ class SkillHttpTests(SkillsCase):
         self.assertEqual(row.body, 'BODY-ORCHID-731')
         # ... and it never stops the run-time load.
         self.assertEqual(registry.load_body(row.name), 'BODY-ORCHID-731')
+
+    def test_post_to_a_skill_detail_is_405_for_staff(self):
+        row = self.stored()
+        response = self.req('post', f'{row.pk}/', {'name': 'other', 'description': 'x'})
+        self.assertEqual(response.status_code, 405)
+        self.assertNotIn('POST', response['Allow'])
+        self.assertEqual(Skill.objects.count(), 1)

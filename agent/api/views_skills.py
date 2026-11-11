@@ -28,6 +28,8 @@ class Skills(AgentView):
 
 
 class SkillDetail(Skills):
+    http_method_names=['get','patch','delete','head','options']
+
     def get(self,request,pk):
         return Response(SkillSerializer(get_object_or_404(Skill,pk=pk)).data)
 
@@ -41,8 +43,6 @@ class SkillDetail(Skills):
     def delete(self,request,pk):
         get_object_or_404(Skill,pk=pk).delete()
         return Response(status=204)
-
-    post=None
 
 
 class SkillImport(AgentView):
