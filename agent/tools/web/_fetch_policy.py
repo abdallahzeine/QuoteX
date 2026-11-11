@@ -48,7 +48,11 @@ class Budget:
             finally:
                 _DNS_SLOTS.release()
 
-        threading.Thread(target=work, daemon=True).start()
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except Exception as error:
+            _DNS_SLOTS.release()
+            raise FetchRefused("Could not start DNS resolution; try later.") from error
         try:
             addresses, error = result.get(timeout=self.remaining())
         except queue.Empty as error:
