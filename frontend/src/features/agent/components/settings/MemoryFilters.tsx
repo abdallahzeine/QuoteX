@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { inputClass, selectClass } from "../../../../components/ui/classes";
 type Setter = Dispatch<SetStateAction<string>>;
 export default function MemoryFilters({
   search,
@@ -24,7 +25,7 @@ export default function MemoryFilters({
   return <div className="agent-filters">
                     <label>
                       Search memory
-                      <input className="input" value={search} onChange={e => {
+                      <input className={inputClass} value={search} onChange={e => {
         setSearch(e.target.value);
         setPage(1);
       }} />
@@ -46,7 +47,7 @@ export default function MemoryFilters({
       values: ["user", "agent"]
     }].map(f => <label key={f.name}>
                         {f.name}
-                        <select className="select" value={f.value} onChange={e => {
+                        <select className={selectClass} value={f.value} onChange={e => {
         f.set(e.target.value);
         setPage(1);
       }}>

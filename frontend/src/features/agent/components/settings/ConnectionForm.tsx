@@ -3,6 +3,7 @@ import type { Providers } from "../../api";
 import EntityForm from "./EntityForm";
 import { text, select, type Data, type Editor } from "./fields";
 import type { Field } from "./EntityForm";
+import { selectClass } from "../../../../components/ui/classes";
 export default function ConnectionForm({
   editor,
   busy,
@@ -30,7 +31,7 @@ export default function ConnectionForm({
                         </p>
                         <label>
                           Preset
-                          <select className="select w-full" value={preset} onChange={ev => {
+                          <select className={selectClass} value={preset} onChange={ev => {
             const p = providers?.presets.find(p => p.name === ev.target.value);
             setPreset(ev.target.value);
             if (p) setEditor(e => e ? {

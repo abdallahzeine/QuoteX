@@ -1,4 +1,5 @@
 import type { Conversation, Connection, Run } from "../api";
+import { selectClass, textareaClass } from "../../../components/ui/classes";
 export default function Composer({
   conversation,
   connections,
@@ -29,12 +30,12 @@ export default function Composer({
   }}>
           <label>
             Message
-            <textarea className="textarea w-full" rows={3} value={draft} disabled={!conversation || busy} onChange={e => onDraft(e.target.value)} />
+            <textarea className={textareaClass} rows={3} value={draft} disabled={!conversation || busy} onChange={e => onDraft(e.target.value)} />
           </label>
           <div className="agent-composer-options">
             <label>
               Connection
-              <select className="select" disabled={busy || active || !conversation} value={conversation?.connection ?? ""} onChange={e => {
+              <select className={selectClass} disabled={busy || active || !conversation} value={conversation?.connection ?? ""} onChange={e => {
           const c = connections.find(c => c.enabled && (e.target.value === "__default" ? c.is_default : c.id === Number(e.target.value)));
           if (!c) return;
           void patch({
@@ -55,7 +56,7 @@ export default function Composer({
             </label>
             <label>
               Model
-              <select className="select" disabled={busy || active || !conversation} value={conversation?.model || chosen?.default_model || ""} onChange={e => void patch({
+              <select className={selectClass} disabled={busy || active || !conversation} value={conversation?.model || chosen?.default_model || ""} onChange={e => void patch({
           model: e.target.value
         })}>
                 {[...new Set([conversation?.model || chosen?.default_model || "", ...(chosen?.models_cache ?? []).map(m => m.id)])].map(m => <option key={m} value={m}>
@@ -65,7 +66,7 @@ export default function Composer({
             </label>
             <label>
               Permission mode
-              <select className="select" disabled={busy || active || !conversation} value={conversation?.permission_mode ?? "auto"} onChange={e => void patch({
+              <select className={selectClass} disabled={busy || active || !conversation} value={conversation?.permission_mode ?? "auto"} onChange={e => void patch({
           permission_mode: e.target.value
         })}>
                 {["ask", "auto", "full_auto"].map(m => <option key={m} value={m}>

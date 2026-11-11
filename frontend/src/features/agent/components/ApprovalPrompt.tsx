@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ToolCall } from "../api";
+import { inputClass } from "../../../components/ui/classes";
 export default function ApprovalPrompt({
   call,
   busy,
@@ -20,7 +21,7 @@ export default function ApprovalPrompt({
       <p>{call.risk} action. Review the arguments before continuing.</p>
       <label>
         Reason (optional)
-        <input className="input w-full" value={reason} onChange={e => setReason(e.target.value)} />
+        <input className={inputClass} value={reason} onChange={e => setReason(e.target.value)} />
       </label>
       <label className="agent-check">
         <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />

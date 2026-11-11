@@ -2,6 +2,7 @@ import type { SkillDetail } from "../../api";
 import EntityForm from "./EntityForm";
 import { text, type Data, type Editor } from "./fields";
 import type { Field } from "./EntityForm";
+import { inputClass, textareaClass } from "../../../../components/ui/classes";
 export default function SkillEditor({
   editor,
   busy,
@@ -23,14 +24,14 @@ export default function SkillEditor({
                         {refs.map((f, i) => <div key={i} className="agent-reference">
                             <label>
                               File path
-                              <input className="input w-full" value={f.path} onChange={e => setRefs(r => r.map((x, j) => j === i ? {
+                              <input className={inputClass} value={f.path} onChange={e => setRefs(r => r.map((x, j) => j === i ? {
               ...x,
               path: e.target.value
             } : x))} />
                             </label>
                             <label>
                               {f.path || "File content"}
-                              <textarea className="textarea w-full" rows={4} value={f.content} onChange={e => setRefs(r => r.map((x, j) => j === i ? {
+                              <textarea className={textareaClass} rows={4} value={f.content} onChange={e => setRefs(r => r.map((x, j) => j === i ? {
               ...x,
               content: e.target.value
             } : x))} />

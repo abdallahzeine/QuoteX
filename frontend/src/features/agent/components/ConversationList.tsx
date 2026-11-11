@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { useConversationDiscovery } from "../state/useConversationDiscovery";
+import { inputClass } from "../../../components/ui/classes";
 export default function ConversationList({
   discovery,
   selected,
@@ -43,7 +44,7 @@ export default function ConversationList({
         <div id="agent-rail-list" className="agent-rail-list" data-open={open}>
         <label>
           Search conversations
-          <input className="input w-full" value={search} onChange={e => {
+          <input className={inputClass} value={search} onChange={e => {
         setSearch(e.target.value);
         setPage(1);
       }} />

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Conversation } from "../api";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
+import { inputClass } from "../../../components/ui/classes";
 export default function ConversationManagement({
   conversation,
   busy,
@@ -46,7 +47,7 @@ export default function ConversationManagement({
     }}>
             <label>
               Conversation title
-              <input autoFocus className="input" value={title} onChange={e => setTitle(e.target.value)} />
+              <input autoFocus className={inputClass} value={title} onChange={e => setTitle(e.target.value)} />
             </label>
             <button className="btn" disabled={busy || !title.trim()}>
               Save

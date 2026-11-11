@@ -4,6 +4,7 @@ import { useSettingsDomain } from "../../state/useSettingsDomain";
 import DomainFeedback from "./DomainFeedback";
 import { type Data, type Editor } from "./fields";
 import WorkspaceForm from "./WorkspaceForm";
+import { selectClass } from "../../../../components/ui/classes";
 export default function ToolPolicyTable({
   providers
 }: {
@@ -88,7 +89,7 @@ export default function ToolPolicyTable({
                       </div>
                       {staff ? <label>
                           Policy for {t.name}
-                          <select className="select" disabled={busy} value={t.policy ?? ""} onChange={e => {
+                          <select className={selectClass} disabled={busy} value={t.policy ?? ""} onChange={e => {
             const rule = e.target.value;
             void act(async () => {
               await api.setToolPolicies([{

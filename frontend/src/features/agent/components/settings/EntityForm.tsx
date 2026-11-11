@@ -80,7 +80,22 @@ export default function EntityForm({
     >
       <fieldset disabled={busy} className="agent-form-fields">
         {extra}
-        {fields.map((f) => (
+        {fields.map((f) => f.type === "check" ? (
+          <div key={f.key} className="space-y-2">
+            <label className="agent-check" htmlFor={`agent-field-${f.key}`}>
+              <input
+                id={`agent-field-${f.key}`}
+                type="checkbox"
+                checked={Boolean(draft[f.key])}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, [f.key]: e.target.checked }))
+                }
+              />
+              {f.label}
+            </label>
+            {f.hint && <p className="text-xs text-quotex-text-muted">{f.hint}</p>}
+          </div>
+        ) : (
           <FormField
             key={f.key}
             label={f.label}
@@ -88,16 +103,7 @@ export default function EntityForm({
             hint={f.hint}
           >
             <>
-              {f.type === "check" ? (
-                <input
-                  id={`agent-field-${f.key}`}
-                  type="checkbox"
-                  checked={Boolean(draft[f.key])}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, [f.key]: e.target.checked }))
-                  }
-                />
-              ) : f.options ? (
+              {f.options ? (
                 <select
                   id={`agent-field-${f.key}`}
                   className={selectClass}
