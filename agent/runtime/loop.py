@@ -56,9 +56,23 @@ step. Any other ProviderError finishes failed (``run.error`` event with the mess
 finishes failed with "internal error".
 """
 
+import logging
+
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from agent.llm import registry
+from agent.llm.base import ProviderError
+from agent.llm.types import StopReason, tool_uses
 from agent.models import Run
 from agent.models.choices import RunStatus
 from agent.runtime.events import EventWriter
+from agent.runtime import compaction, context, dispatcher, limits, model_step
+from agent.security.crypto import DecryptionError
+from agent.security.url_policy import UrlPolicyError
+from agent.tools.registry import build_catalogue
+
+logger = logging.getLogger('agent')
 
 MAX_TOKENS_MESSAGE = ("The reply was cut off at the output token limit. Raise the "
                       "connection's max output tokens, or ask for a shorter answer.")
@@ -75,7 +89,26 @@ RESUMABLE_STATUSES = (RunStatus.FAILED, RunStatus.INTERRUPTED)
 def advance(run_id: int) -> str:
     """Claim the run and advance it as far as it can go; return its status afterwards.
     When the claim fails, return the current status without changing anything."""
-    raise NotImplementedError
+    now = timezone.now()
+    claimed = Run.objects.filter(pk=run_id, status__in=CLAIMABLE_STATUSES).update(
+        status=RunStatus.RUNNING, active_since=now, started_at=Coalesce('started_at', now))
+    run = Run.objects.select_related('conversation__connection', 'conversation__owner').get(pk=run_id)
+    if not claimed:
+        return run.status
+    events = EventWriter(run_id)
+    events.status(RunStatus.RUNNING)
+    try:
+        _advance(run, events)
+    except model_step.RunCancelled:
+        finish(run, RunStatus.CANCELLED, events=events)
+    except ProviderError as error:
+        finish(run, RunStatus.FAILED, events=events, error=error.message, retryable=error.retryable)
+    except (DecryptionError, UrlPolicyError, registry.UnknownProviderKind) as error:
+        finish(run, RunStatus.FAILED, events=events, error=str(error))
+    except Exception:
+        logger.exception('Run %s failed', run_id)
+        finish(run, RunStatus.FAILED, events=events, error='internal error')
+    return run.status
 
 
 def finish(run: Run, status: str, *, events: EventWriter, error: str = "",
@@ -83,4 +116,66 @@ def finish(run: Run, status: str, *, events: EventWriter, error: str = "",
     """Set a final status with ``finished_at`` and ``error``, add the active stretch to
     ``active_seconds`` and clear ``active_since``, emit ``run.error`` (for failed, with
     ``retryable``) and then ``run.status``."""
-    raise NotImplementedError
+    _leave_running(run, status, finished_at=timezone.now(), error=error)
+    if status == RunStatus.FAILED:
+        events.emit('run.error', message=error, retryable=retryable)
+    events.status(status)
+
+
+def _advance(run, events):
+    from agent.runtime.runs import ConnectionUnusable, usable_connection
+
+    budget = limits.effective_limits()
+    try:
+        connection = usable_connection(run.conversation)
+    except ConnectionUnusable as error:
+        finish(run, RunStatus.FAILED, events=events, error=error.message)
+        return
+    config = registry.connection_config(connection, timeout_s=budget.model_timeout_s)
+    provider = registry.provider_factory(config.kind)(config)
+    catalogue = build_catalogue(run.conversation)
+    while True:
+        run.refresh_from_db()
+        if run.cancel_requested:
+            raise model_step.RunCancelled
+        pending = dispatcher.pending_tool_uses(run.conversation)
+        if pending:
+            if dispatcher.resolve(run, pending, catalogue=catalogue, events=events) == dispatcher.Outcome.NEEDS_APPROVAL:
+                _leave_running(run, RunStatus.AWAITING_APPROVAL)
+                events.status(run.status)
+                return
+            continue
+        breach = limits.breached_limit(run, budget)
+        if breach:
+            finish(run, RunStatus.FAILED, events=events, error=breach)
+            return
+        step = _step(run, provider, catalogue, config.context_window, events)
+        if step.stop_reason == StopReason.REFUSED:
+            finish(run, RunStatus.FAILED, events=events, error=REFUSED_MESSAGE)
+            return
+        if not tool_uses(step.message):
+            error = MAX_TOKENS_MESSAGE if step.stop_reason == StopReason.MAX_TOKENS else ''
+            finish(run, RunStatus.FAILED if error else RunStatus.COMPLETED,
+                   events=events, error=error)
+            return
+
+
+def _step(run, provider, catalogue, context_window, events):
+    compaction.compact(run, provider, context_window=context_window, events=events)
+    request = context.build(run, catalogue=catalogue)
+    try:
+        return model_step.run(run, request, provider=provider, events=events)
+    except ProviderError as error:
+        if error.kind != 'context_too_long':
+            raise
+        compaction.compact(run, provider, context_window=context_window, events=events, force=True)
+        request = context.build(run, catalogue=catalogue)
+        return model_step.run(run, request, provider=provider, events=events)
+
+
+def _leave_running(run, status, **fields):
+    run.active_seconds = limits.active_seconds(run)
+    run.active_since, run.status = None, status
+    for key, value in fields.items():
+        setattr(run, key, value)
+    run.save(update_fields=['active_seconds', 'active_since', 'status', *fields])
