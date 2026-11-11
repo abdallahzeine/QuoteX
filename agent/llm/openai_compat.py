@@ -1,32 +1,26 @@
 """Adapter for OpenAI-compatible Chat Completions endpoints, over ``ChatOpenAI`` (SPEC 6.4).
 
-Covers OpenAI, OpenRouter, Ollama, LM Studio and similar. Canonical messages are translated
-to LangChain messages here and back; no LangChain type leaves this module. The adapter
-does not retry (``max_retries=0``); ``runtime.model_step`` owns retries (SPEC 6.5).
-
-Tool arguments are parsed strictly with ``json.loads``. Arguments that are not a JSON
-object become ``ToolUseBlock(input={}, invalid_arguments=<raw text>)``, which the
-dispatcher answers with an error result. Tool results flagged ``is_error`` are sent with
-an ``Error:`` prefix, since Chat Completions has no error flag for tool messages.
+Covers OpenAI, OpenRouter, Ollama, LM Studio and similar. Messages and streams are
+translated by ``langchain_bridge``; no LangChain type leaves ``llm/``. The adapter does
+not retry (``max_retries=0``); ``runtime.model_step`` owns retries (SPEC 6.5). Requests
+always ask for usage in the stream (``stream_options.include_usage``) and send the output
+limit as ``max_completion_tokens``; a server that needs ``max_tokens`` can be given it in
+the connection's ``params.extra``.
 """
 
-import json
 import time
-import uuid
 
 import httpx
 import openai
 from langchain_core.exceptions import ContextOverflowError
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 
 from agent.security.redact import redact
 
 from .base import ConnectionCheck, ModelInfo, ProviderCapabilities, ProviderError
 from .base import ProviderErrorKind as Kind
-from .types import (Completed, Message, ModelRequest, StopReason, SystemPart, TextBlock,
-                    TextDelta, ToolResultBlock, ToolSpec, ToolUseBlock, ToolUseStarted, Usage,
-                    text_of, tool_uses)
+from .langchain_bridge import to_langchain, translate_stream
+from .types import Message, ModelRequest, StopReason, SystemPart, TextBlock, ToolSpec, tool_uses
 
 NO_KEY = "not-needed"  # the openai client insists on a key; local servers ignore it
 _FINISH = {"length": StopReason.MAX_TOKENS, "content_filter": StopReason.REFUSED}
@@ -49,7 +43,7 @@ class OpenAICompatibleProvider:
         if request.tools:
             model = model.bind_tools([_tool_to_openai(tool) for tool in request.tools])
         try:
-            yield from _translate_stream(model.stream(to_langchain(request)))
+            yield from translate_stream(model.stream(to_langchain(request)), _FINISH)
         except Exception as error:
             raise _as_provider_error(error) from error
 
@@ -121,91 +115,6 @@ def _ms(started: float) -> int:
 def _tool_to_openai(tool: ToolSpec) -> dict:
     return {"type": "function", "function": {
         "name": tool.name, "description": tool.description, "parameters": dict(tool.input_schema)}}
-
-
-def to_langchain(request: ModelRequest) -> list:
-    """Canonical request to LangChain messages: one system message, then the history."""
-    messages = []
-    system = "\n\n".join(part.text for part in request.system if part.text)
-    if system:
-        messages.append(SystemMessage(system))
-    for message in request.messages:
-        messages.extend(_assistant(message) if message.role == "assistant" else _user(message))
-    return messages
-
-
-def _user(message: Message) -> list:
-    out = [ToolMessage(content=("Error: " if block.is_error else "") + block.content,
-                       tool_call_id=block.tool_use_id)
-           for block in message.content if isinstance(block, ToolResultBlock)]
-    text = text_of(message)
-    return out + [HumanMessage(text)] if text else out
-
-
-def _assistant(message: Message) -> list:
-    uses = tool_uses(message)
-    return [AIMessage(
-        content=text_of(message),
-        tool_calls=[{"type": "tool_call", "id": use.id, "name": use.name, "args": dict(use.input)}
-                    for use in uses if use.invalid_arguments is None],
-        invalid_tool_calls=[{"type": "invalid_tool_call", "id": use.id, "name": use.name,
-                             "args": use.invalid_arguments, "error": None}
-                            for use in uses if use.invalid_arguments is not None],
-    )]
-
-
-def _translate_stream(chunks):
-    aggregate, started = None, set()
-    for chunk in chunks:
-        aggregate = chunk if aggregate is None else aggregate + chunk
-        text = _text(chunk.content)
-        if text:
-            yield TextDelta(text)
-        for part in chunk.tool_call_chunks:
-            key = part.get("index") if part.get("index") is not None else part.get("id")
-            if part.get("id") and part.get("name") and key not in started:
-                started.add(key)
-                yield ToolUseStarted(part["id"], part["name"])
-    yield _completed(aggregate)
-
-
-def _text(content) -> str:
-    if isinstance(content, str):
-        return content
-    return "".join(part.get("text", "") for part in content
-                   if isinstance(part, dict) and part.get("type") == "text")
-
-
-def _completed(aggregate) -> Completed:
-    if aggregate is None:
-        return Completed(Message("assistant", ()), StopReason.END, Usage())
-    text = _text(aggregate.content)
-    blocks = ([TextBlock(text)] if text else []) + [
-        _tool_use(part) for part in aggregate.tool_call_chunks]
-    finish = aggregate.response_metadata.get("finish_reason")
-    has_tools = any(isinstance(block, ToolUseBlock) for block in blocks)
-    stop = _FINISH.get(finish) or (StopReason.TOOL_USE if has_tools else StopReason.END)
-    return Completed(Message("assistant", blocks), stop, _usage(aggregate.usage_metadata))
-
-
-def _tool_use(part) -> ToolUseBlock:
-    raw = part.get("args") or ""
-    call_id = part.get("id") or f"call_{uuid.uuid4().hex[:12]}"
-    try:
-        parsed = json.loads(raw) if raw.strip() else {}
-    except ValueError:
-        parsed = None
-    if isinstance(parsed, dict):
-        return ToolUseBlock(call_id, part.get("name") or "", parsed)
-    return ToolUseBlock(call_id, part.get("name") or "", {}, invalid_arguments=raw)
-
-
-def _usage(metadata) -> Usage:
-    if not metadata:
-        return Usage()
-    details = metadata.get("input_token_details") or {}
-    return Usage(metadata.get("input_tokens") or 0, metadata.get("output_tokens") or 0,
-                 details.get("cache_read") or 0, details.get("cache_creation") or 0)
 
 
 def _as_provider_error(error: Exception) -> Exception:

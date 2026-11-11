@@ -1,0 +1,113 @@
+"""Canonical types to and from LangChain messages, for adapters built on LangChain chat
+models (SPEC 6.3, 6.4). Nothing here is specific to one provider.
+
+``to_langchain`` turns a request into one system message and the history. Tool results
+become ``ToolMessage``s placed before any text of the same user message; a result flagged
+``is_error`` gets ``status="error"`` and an ``Error:`` prefix, for providers that have no
+error flag. ``translate_stream`` turns ``AIMessageChunk``s into TextDelta and
+ToolUseStarted events and one final Completed.
+
+Tool arguments are parsed strictly with ``json.loads`` (LangChain's own parsing accepts
+partial JSON). Arguments that are not a JSON object become
+``ToolUseBlock(input={}, invalid_arguments=<raw text>)``; they are replayed verbatim.
+"""
+
+import json
+import uuid
+from typing import Iterable, Iterator, Mapping
+
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+
+from .types import (Completed, Message, ModelRequest, StopReason, StreamEvent, TextBlock,
+                    TextDelta, ToolResultBlock, ToolUseBlock, ToolUseStarted, Usage, text_of,
+                    tool_uses)
+
+
+def to_langchain(request: ModelRequest) -> list:
+    """One system message (the parts joined by blank lines), then the history."""
+    messages = []
+    system = "\n\n".join(part.text for part in request.system if part.text)
+    if system:
+        messages.append(SystemMessage(system))
+    for message in request.messages:
+        messages.extend(_assistant(message) if message.role == "assistant" else _user(message))
+    return messages
+
+
+def _user(message: Message) -> list:
+    out = [ToolMessage(content=("Error: " if block.is_error else "") + block.content,
+                       tool_call_id=block.tool_use_id,
+                       status="error" if block.is_error else "success")
+           for block in message.content if isinstance(block, ToolResultBlock)]
+    text = text_of(message)
+    return out + [HumanMessage(text)] if text else out
+
+
+def _assistant(message: Message) -> list:
+    uses = tool_uses(message)
+    return [AIMessage(
+        content=text_of(message),
+        tool_calls=[{"type": "tool_call", "id": use.id, "name": use.name, "args": dict(use.input)}
+                    for use in uses if use.invalid_arguments is None],
+        invalid_tool_calls=[{"type": "invalid_tool_call", "id": use.id, "name": use.name,
+                             "args": use.invalid_arguments, "error": None}
+                            for use in uses if use.invalid_arguments is not None],
+    )]
+
+
+def translate_stream(chunks: Iterable, finish_reasons: Mapping[str, StopReason]
+                     ) -> Iterator[StreamEvent]:
+    """Events for a stream of AIMessageChunks. ``finish_reasons`` maps the provider's
+    finish reason to a stop reason; unmapped reasons give TOOL_USE when the message has
+    tool uses, else END."""
+    aggregate, started = None, set()
+    for chunk in chunks:
+        aggregate = chunk if aggregate is None else aggregate + chunk
+        text = _text(chunk.content)
+        if text:
+            yield TextDelta(text)
+        for part in chunk.tool_call_chunks:
+            key = part.get("index") if part.get("index") is not None else part.get("id")
+            if part.get("id") and part.get("name") and key not in started:
+                started.add(key)
+                yield ToolUseStarted(part["id"], part["name"])
+    yield _completed(aggregate, finish_reasons)
+
+
+def _text(content) -> str:
+    if isinstance(content, str):
+        return content
+    return "".join(part.get("text", "") for part in content
+                   if isinstance(part, dict) and part.get("type") == "text")
+
+
+def _completed(aggregate, finish_reasons) -> Completed:
+    if aggregate is None:
+        return Completed(Message("assistant", ()), StopReason.END, Usage())
+    text = _text(aggregate.content)
+    blocks = ([TextBlock(text)] if text else []) + [
+        _tool_use(part) for part in aggregate.tool_call_chunks]
+    finish = aggregate.response_metadata.get("finish_reason")
+    has_tools = any(isinstance(block, ToolUseBlock) for block in blocks)
+    stop = finish_reasons.get(finish) or (StopReason.TOOL_USE if has_tools else StopReason.END)
+    return Completed(Message("assistant", blocks), stop, _usage(aggregate.usage_metadata))
+
+
+def _tool_use(part) -> ToolUseBlock:
+    raw = part.get("args") or ""
+    call_id = part.get("id") or f"call_{uuid.uuid4().hex[:12]}"
+    try:
+        parsed = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        return ToolUseBlock(call_id, part.get("name") or "", parsed)
+    return ToolUseBlock(call_id, part.get("name") or "", {}, invalid_arguments=raw)
+
+
+def _usage(metadata) -> Usage:
+    if not metadata:
+        return Usage()
+    details = metadata.get("input_token_details") or {}
+    return Usage(metadata.get("input_tokens") or 0, metadata.get("output_tokens") or 0,
+                 details.get("cache_read") or 0, details.get("cache_creation") or 0)
