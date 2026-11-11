@@ -27,6 +27,11 @@
   outline: 2px solid #852221;
   outline-offset: 3px;
 }
+.agent-tabs button:focus-visible,
+.agent-tool-toggle:focus-visible,
+.agent-rail nav a:focus-visible {
+  outline-offset: -2px;
+}
 .agent-root input,
 .agent-root textarea {
   caret-color: #852221;
