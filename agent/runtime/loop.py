@@ -5,7 +5,7 @@ time: after an approval, after a restart, after a resume. It calls no provider o
 directly; it orders the other runtime parts::
 
     load the run; return its status unless queued, running, awaiting_approval or interrupted
-    if interrupted: dispatcher.close_gaps(run)
+    if interrupted: dispatcher.close_gaps(conversation)
     set running (started_at on first start), emit run.status
     limits    = limits.effective_limits()
     provider  = llm.registry.build_provider(conversation.connection,

@@ -5,10 +5,11 @@ Lifecycle of the ``tool_use`` blocks of one assistant message (``message_seq``):
 
 1. ``resolve`` first decides every block that has no ``ToolCall`` row yet and records it:
    - unknown name, ``invalid_arguments`` set, or arguments failing ``input_schema``
-     (``tools.base.validate_arguments``: draft 2020-12 with format checking): status ``failed``, decided_by VALIDATION, and an
-     error result telling the model what to fix. For ``invalid_arguments`` that is
-     ``INVALID_ARGUMENTS`` with the raw text (cut to 500 characters): the adapters replay
-     such a call with ``{}``, so this result is the only place the model sees what it sent;
+     (``tools.base.validate_arguments``: draft 2020-12 with format checking): status
+     ``failed``, decided_by VALIDATION, and an error result telling the model what to
+     fix. For ``invalid_arguments`` that is ``INVALID_ARGUMENTS`` with the raw text (cut
+     to 500 characters): the adapters replay such a call with ``{}``, so this result is
+     the only place the model sees what it sent;
    - ``permissions.decide`` DENY: ``denied``; ASK: ``pending_approval`` plus a
      ``tool.approval_required`` event; ALLOW: ``approved``.
 2. If any call of the message is ``pending_approval``, ``resolve`` returns
@@ -18,14 +19,16 @@ Lifecycle of the ``tool_use`` blocks of one assistant message (``message_seq``):
    ``Run.cancel_requested``), then ``succeeded``/``failed``, ``tool.end``. A handler
    exception is logged with the ToolCall id and becomes the error result "internal error".
    A call by a tool whose ``taints`` is true, or a result with ``tainted=True``, sets
-   ``run.tainted``.
+   ``run.tainted``. Each call's outcome is saved on its row as soon as it is known, so a
+   crash between calls loses nothing (``close_gaps`` rebuilds the answers from the rows).
 4. One ``user`` message is appended holding a ``tool_result`` block for every block of the
    assistant message, in order. Result text is ``format_result`` of the ToolResult.
-   Denied calls get an error result: "The user declined this call: <reason>" or
-   "Denied by workspace policy."
+   Denied calls get an error result: ``DECLINED`` with the reason, or ``POLICY_DENIED``.
 
-``ToolCall.result`` stores the truncated content, ``refs`` the ``ObjectRef.to_json()``
-list, ``result_summary`` the summary.
+``ToolCall.result`` stores the content when its rendered text fits
+``max_tool_result_chars``, otherwise the truncated text (a string); ``refs`` holds the
+``ObjectRef.to_json()`` list, ``result_summary`` the summary. ``result_block(row)``
+rebuilds from a row the exact block the model received.
 """
 
 from dataclasses import dataclass
@@ -33,7 +36,7 @@ from enum import Enum
 from typing import Sequence
 
 from agent.llm.types import ToolResultBlock, ToolUseBlock
-from agent.models import Conversation, Run
+from agent.models import Conversation, Run, ToolCall
 from agent.runtime.events import EventWriter
 from agent.tools.base import ToolResult
 from agent.tools.registry import Catalogue
@@ -43,6 +46,8 @@ INVALID_ARGUMENTS = ("The arguments were not a valid JSON object: {raw}\n"
                      "Call the tool again with the arguments as one JSON object.")
 OUTCOME_UNKNOWN = "Outcome unknown: the run stopped while this call was running. " \
                   "Verify the record before retrying."
+DECLINED = "The user declined this call: {reason}"  # reason "" gives "no reason given"
+POLICY_DENIED = "Denied by workspace policy."
 
 
 class Outcome(str, Enum):
@@ -88,15 +93,39 @@ def apply_decisions(run: Run, decisions: Sequence[ApprovalDecision]) -> bool:
     raise NotImplementedError
 
 
-def close_gaps(run: Run) -> int:
-    """Answer the unanswered tool uses of the conversation's last assistant message so the
-    history is valid for every provider (SPEC 7.6).
+def result_block(row: ToolCall) -> ToolResultBlock:
+    """The block the model received (or would receive) for a decided or finished call:
 
-    A call whose ToolCall is ``running`` becomes ``failed`` with OUTCOME_UNKNOWN; every
-    other unanswered block gets an error result NOT_EXECUTED (its ToolCall, if any, becomes
-    ``failed``). Appends one ``user`` message with those results and returns the number of
-    blocks answered (0 and no message when there is no gap). Called by ``loop.advance`` when
-    it resumes an ``interrupted`` run, and before a new user message is stored.
+    - ``succeeded`` or ``failed``: the stored ``result`` wrapped as ``format_result`` does,
+      without cutting it again (it was cut when stored); ``is_error`` for ``failed``.
+    - ``denied``: an error result, ``POLICY_DENIED`` when decided_by POLICY, else
+      ``DECLINED`` with ``decision_reason``.
+
+    Raises ValueError for any other status (the call has no outcome yet).
+    """
+    raise NotImplementedError
+
+
+def close_gaps(conversation: Conversation) -> int:
+    """Answer the unanswered tool uses of the conversation's last assistant message so the
+    history is valid for every provider (SPEC 7.6), keeping every real outcome.
+
+    The ToolCall rows are found by conversation, the message's ``message_seq`` and
+    ``tool_use_id`` (they may belong to an earlier run than the one now starting). For each
+    unanswered block, in block order:
+
+    - row ``succeeded``, ``failed`` or ``denied``: ``result_block(row)``; the row is
+      unchanged. A write that finished before a crash keeps its result, so the model does
+      not repeat it.
+    - row ``running``: the row becomes ``failed`` with ``error`` and result
+      ``OUTCOME_UNKNOWN`` and ``finished_at``; the block is that error result.
+    - row ``pending_approval`` or ``approved``, or no row (never started): the row, if any,
+      becomes ``failed`` with ``NOT_EXECUTED``; the block is that error result.
+
+    Appends one ``user`` message with those blocks and returns how many blocks it answered
+    (0 and no message when there is no gap). Emits no events: it may run outside any
+    worker. Called by ``runs.send_message`` before the new user message is stored, by
+    ``runs.resume`` before the run is queued again.
     """
     raise NotImplementedError
 
