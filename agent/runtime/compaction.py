@@ -31,10 +31,13 @@ def safe_boundary(messages: Sequence[Message], keep_last: int = 4) -> int | None
     raise NotImplementedError
 
 
-def compact(run: Run, provider: LLMProvider, *, events: EventWriter,
+def compact(run: Run, provider: LLMProvider, *, context_window: int, events: EventWriter,
             force: bool = False) -> int | None:
     """Summarise up to ``safe_boundary`` with one model call (the existing summary and the
-    messages up to the boundary, plus SUMMARY_INSTRUCTIONS, no tools). Stores
+    messages up to the boundary, plus SUMMARY_INSTRUCTIONS, no tools).
+    ``context_window`` is the run's ``ConnectionConfig.context_window`` (the connection's
+    ``params``, else ``agent_conf.DEFAULT_CONTEXT_WINDOW``, filled in by
+    ``llm.registry.connection_config``); it is passed to ``needs_compaction``. Stores
     ``conversation.summary`` and ``summary_upto_seq``, adds the call's usage to
     ``run.usage``, emits ``context.compacted`` and returns the new ``summary_upto_seq``.
     Without ``force`` it does nothing (returns None) unless ``needs_compaction``.

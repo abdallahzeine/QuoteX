@@ -53,7 +53,9 @@ def build(run: Run, *, catalogue: Catalogue, settings: AgentSettings | None = No
           now: datetime | None = None) -> ModelRequest:
     """The request for the next model call of ``run``: ``conversation.model`` (empty means
     the connection default), system parts, window, tools, and ``max_output_tokens`` /
-    ``params`` left to the connection (None / {})."""
+    ``params`` left to the connection (None / {}). The adapter then uses
+    ``ConnectionConfig.max_output_tokens``, which ``llm.registry.connection_config`` fills
+    from the connection's ``params`` or ``agent_conf.DEFAULT_MAX_OUTPUT_TOKENS``."""
     raise NotImplementedError
 
 

@@ -31,7 +31,8 @@ DEFAULTS = {
     "DELTA_FLUSH_CHARS": 200,
     # SPEC 7.4: compact when the estimated input passes this share of the context window.
     "COMPACTION_THRESHOLD": 0.75,
-    # Used when a connection's params give no context_window or max_output_tokens.
+    # Used when a connection's params give no context_window or max_output_tokens; applied
+    # only by llm.registry.connection_config, so the runtime always gets numbers.
     "DEFAULT_CONTEXT_WINDOW": 32_000,
     "DEFAULT_MAX_OUTPUT_TOKENS": 4_096,
     # SPEC 7.3 and 8.5 defaults for a new AgentSettings row.

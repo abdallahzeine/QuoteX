@@ -25,6 +25,9 @@ Lifecycle of the ``tool_use`` blocks of one assistant message (``message_seq``):
    A call by a tool whose ``taints`` is true, or a result with ``tainted=True``, sets
    ``run.tainted``. Each call's outcome is saved on its row as soon as it is known, so a
    crash between calls loses nothing (``close_gaps`` rebuilds the answers from the rows).
+   Before each call it re-reads ``Run.cancel_requested``; when set, it runs no further
+   call, answers the message with ``close_gaps(conversation)`` (calls that finished keep
+   their results, the rest get NOT_EXECUTED) and raises ``model_step.RunCancelled``.
 4. One ``user`` message is appended holding a ``tool_result`` block for every block of the
    assistant message, in order. Result text is ``format_result`` of the ToolResult.
    Denied calls get an error result: ``DECLINED`` with the reason, or ``POLICY_DENIED``.
@@ -129,7 +132,8 @@ def close_gaps(conversation: Conversation) -> int:
     Appends one ``user`` message with those blocks and returns how many blocks it answered
     (0 and no message when there is no gap). Emits no events: it may run outside any
     worker. Called by ``runs.send_message`` before the new user message is stored, by
-    ``runs.resume`` before the run is queued again.
+    ``runs.resume`` before the run is queued again, and by ``resolve`` when it stops for a
+    cancellation.
     """
     raise NotImplementedError
 

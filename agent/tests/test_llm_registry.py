@@ -87,11 +87,17 @@ class ConnectionConfigTests(TestCase):
         self.assertEqual(registry.connection_config(connection).timeout_s, 300)
         self.assertEqual(registry.connection_config(connection, timeout_s=5).timeout_s, 5)
 
-    def test_missing_params_are_none_and_no_key_is_empty(self):
+    def test_missing_params_take_the_module_defaults_and_no_key_is_empty(self):
+        # DEFAULT_CONTEXT_WINDOW and DEFAULT_MAX_OUTPUT_TOKENS apply here and only here, so
+        # the runtime (compaction, model calls) always has numbers to work with.
         connection = LLMConnection.objects.create(name="L", base_url="http://localhost:1/v1")
         config = registry.connection_config(connection)
         self.assertEqual((config.api_key, config.max_output_tokens, config.context_window,
-                          config.temperature, dict(config.extra)), ("", None, None, None, {}))
+                          config.temperature, dict(config.extra)), ("", 4_096, 32_000, None, {}))
+        with override_settings(AGENT={"DEFAULT_CONTEXT_WINDOW": 8_000,
+                                      "DEFAULT_MAX_OUTPUT_TOKENS": 512}):
+            config = registry.connection_config(connection)
+        self.assertEqual((config.max_output_tokens, config.context_window), (512, 8_000))
 
     def test_url_policy_runs_before_each_use(self):
         for url in ("", "http://8.8.8.8/v1", "https://user:pw@host/v1"):

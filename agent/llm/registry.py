@@ -78,7 +78,10 @@ def _optional(value, cast):
 def connection_config(connection, *, timeout_s: float | None = None) -> ConnectionConfig:
     """A ConnectionConfig for the row: URL policy checked, API key decrypted.
 
-    Raises UrlPolicyError and crypto.DecryptionError.
+    ``max_output_tokens`` and ``context_window`` fall back to
+    ``agent_conf.DEFAULT_MAX_OUTPUT_TOKENS`` and ``DEFAULT_CONTEXT_WINDOW`` (the only place
+    those defaults apply), so they are never None. Raises UrlPolicyError and
+    crypto.DecryptionError.
     """
     base_url = connection.base_url
     if base_url or connection.provider == OpenAICompatibleProvider.kind:
@@ -89,8 +92,10 @@ def connection_config(connection, *, timeout_s: float | None = None) -> Connecti
         base_url=base_url,
         api_key=crypto.decrypt(connection.encrypted_api_key),
         default_model=connection.default_model,
-        max_output_tokens=_optional(params.get("max_output_tokens"), int),
-        context_window=_optional(params.get("context_window"), int),
+        max_output_tokens=(_optional(params.get("max_output_tokens"), int)
+                           or agent_conf.DEFAULT_MAX_OUTPUT_TOKENS),
+        context_window=(_optional(params.get("context_window"), int)
+                        or agent_conf.DEFAULT_CONTEXT_WINDOW),
         temperature=_optional(params.get("temperature"), float),
         extra=dict(params.get("extra") or {}),
         timeout_s=timeout_s if timeout_s is not None else agent_conf.LIMITS["model_timeout_s"],
