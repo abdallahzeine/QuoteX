@@ -8,7 +8,7 @@ from agent.models import AgentSettings, ToolCall, ToolPolicy
 from agent.runtime import loop
 from agent.runtime.dispatcher import ApprovalDecision, apply_decisions
 from agent.tests.support import (add_message, install_fake_provider, make_conversation, make_run)
-from agent.tests.web_support import isolate_future_phases
+from agent.tests.web_support import block_network, isolate_future_phases
 from agent.tools.web import search
 from agent.tools.web.fetch import FetchedPage
 from backend.services import taxes
@@ -16,6 +16,7 @@ from backend.services import taxes
 
 class WebTaintTests(TestCase):
     def setUp(self):
+        block_network(self)
         isolate_future_phases(self)
         self.fake = install_fake_provider(self)
         backend = Mock()

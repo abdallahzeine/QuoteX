@@ -8,11 +8,15 @@ from django.test import TestCase, override_settings
 from agent.models import AgentSettings
 from agent.security import crypto
 from agent.tests.support import make_conversation, tool_context
+from agent.tests.web_support import block_network
 from agent.tools.registry import build_catalogue, describe_catalogue
 from agent.tools.web import search
 
 
 class SearchSelectionTests(TestCase):
+    def setUp(self):
+        block_network(self)
+
     def register(self, kind, factory):
         restore = search.register_backend(kind, factory)
         self.addCleanup(restore)
@@ -98,6 +102,7 @@ class SearchSelectionTests(TestCase):
 
 class SearchHandlerTests(TestCase):
     def setUp(self):
+        block_network(self)
         self.backend = Mock()
         self.backend.search.return_value = [search.SearchHit(str(i), f"https://example.org/{i}", "snippet")
                                             for i in range(10)]

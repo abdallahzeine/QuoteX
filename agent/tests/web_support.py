@@ -6,6 +6,13 @@ from unittest.mock import patch
 import httpx
 
 
+def block_network(testcase):
+    for name in ("getaddrinfo", "create_connection"):
+        guard = patch(f"socket.{name}", side_effect=AssertionError("real network forbidden"))
+        guard.start()
+        testcase.addCleanup(guard.stop)
+
+
 def isolate_future_phases(testcase):
     """Keep the real phase-4 selector; replace only memory, skills and compaction."""
     from agent.tests.support import CompactionSpy, StaticMemoryStore, replace_function

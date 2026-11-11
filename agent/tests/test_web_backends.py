@@ -12,12 +12,16 @@ from unittest.mock import MagicMock, patch
 import httpx
 from django.test import SimpleTestCase
 
+from agent.tests.web_support import block_network
 from agent.tools.web.backends.brave import BraveBackend, ENDPOINT
 from agent.tools.web.backends.searxng import SearxngBackend
 from agent.tools.web.search import SearchError, SearchHit
 
 
 class HttpBackendTests(SimpleTestCase):
+    def setUp(self):
+        block_network(self)
+
     def client(self, handler):
         client = httpx.Client(transport=httpx.MockTransport(handler), trust_env=False)
         self.addCleanup(client.close)
@@ -124,6 +128,9 @@ class HttpBackendTests(SimpleTestCase):
 
 
 class DuckDuckGoTests(SimpleTestCase):
+    def setUp(self):
+        block_network(self)
+
     def dependency(self):
         factory = MagicMock()
         factory.return_value.__enter__.return_value = factory.return_value
