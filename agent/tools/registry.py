@@ -19,16 +19,21 @@ class Catalogue:
     """The tools offered to the model in one run, plus what ``permissions.decide`` needs.
 
     ``tools`` is sorted by (source, name) so the request prefix stays stable (SPEC 7.3).
-    ``server_approval`` maps a tool's source ("mcp:<slug>") to the server's approval.
+    ``denied`` holds, by name, the tools that would be offered but for a ``deny``
+    ToolPolicy: they are not offered, but a call to one (a model may still name it) is
+    recorded as denied by policy, not as an unknown tool. ``server_approval`` maps a tool's
+    source ("mcp:<slug>") to the server's approval.
     """
 
     tools: tuple[Tool, ...]
+    denied: Mapping[str, Tool] = field(default_factory=dict)
     policies: Mapping[str, PolicyRule] = field(default_factory=dict)
     server_approval: Mapping[str, McpApproval] = field(default_factory=dict)
     memory_write_mode: MemoryWriteMode = MemoryWriteMode.AUTO
 
     def get(self, name: str) -> Tool | None:
-        """The offered tool with this name, or None (unknown, denied or unavailable)."""
+        """The offered tool with this name, or None (unknown, denied or unavailable; see
+        ``denied`` for the denied ones)."""
         raise NotImplementedError
 
     def specs(self) -> tuple[ToolSpec, ...]:
@@ -55,7 +60,8 @@ def build_catalogue(conversation: Conversation, *,
                     settings: AgentSettings | None = None) -> Catalogue:
     """The catalogue for a run in ``conversation`` (owner = acting user).
 
-    Removes: tools with a ``deny`` ToolPolicy; ``web_search`` when no backend is usable
+    Removes: tools with a ``deny`` ToolPolicy (kept, by name, in ``Catalogue.denied``);
+    ``web_search`` when no backend is usable
     (``tools.web.search.backend_from_settings`` returns None); all memory tools when
     ``conversation.use_memory`` is off; memory write tools when ``memory_write_mode`` is
     ``off``; MCP tools of servers that are disabled or whose status is ``error``, and

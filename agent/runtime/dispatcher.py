@@ -4,7 +4,11 @@
 Lifecycle of the ``tool_use`` blocks of one assistant message (``message_seq``):
 
 1. ``resolve`` first decides every block that has no ``ToolCall`` row yet and records it:
-   - unknown name, ``invalid_arguments`` set, or arguments failing ``input_schema``
+   - a name in ``catalogue.denied`` (removed for a ``deny`` ToolPolicy): status
+     ``denied``, decided_by POLICY, ``decision_reason`` "Tool policy: deny", source and
+     risk from that Tool, and the error result ``POLICY_DENIED``; nothing is validated;
+   - a name neither offered nor in ``catalogue.denied`` (source and risk stored as ""),
+     ``invalid_arguments`` set, or arguments failing ``input_schema``
      (``tools.base.validate_arguments``: draft 2020-12 with format checking): status
      ``failed``, decided_by VALIDATION, and an error result telling the model what to
      fix. For ``invalid_arguments`` that is ``INVALID_ARGUMENTS`` with the raw text (cut
