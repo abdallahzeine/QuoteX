@@ -14,3 +14,12 @@ if (
     this.dispatchEvent(new Event('close'))
   }
 }
+// jsdom has no ResizeObserver, which assistant-ui's thread viewport uses to follow
+// streamed content. A no-op observer is enough: tests do not measure layout.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
