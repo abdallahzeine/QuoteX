@@ -51,3 +51,10 @@ it('shows only a styled retryable error when the settings request fails', async 
   expect(screen.queryByText(/loading settings/i)).toBeNull()
   expect(screen.getByRole('button', { name: /retry/i })).toBeVisible()
 })
+
+it('does not show the empty-conversation prompt when messages fail to load', async () => {
+  transport = wire({ ...chatHandlers(), 'GET /api/agent/conversations/7/messages/': c => { throw httpError(c, { detail: 'History unavailable' }) } })
+  renderPage(<AgentChatPage />)
+  expect(await screen.findByText(/History unavailable/i)).toBeVisible()
+  expect(screen.queryByText(/what would you like to work on/i)).toBeNull()
+})

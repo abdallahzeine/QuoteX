@@ -126,9 +126,9 @@ export default function AgentChatPage() {
               Retry
             </button>
           </div>}
-        {stream.error && <div role="alert">
+        {stream.error && <div className="agent-error" role="alert">
             {stream.error}
-            <button className="btn" onClick={stream.retry}>
+            <button className="btn btn-sm" onClick={stream.retry}>
               Retry updates
             </button>
           </div>}
@@ -146,6 +146,7 @@ export default function AgentChatPage() {
         audit,
         usage,
         loading,
+        error,
         busy,
         run
       }} stream={stream.state} onDecide={(id, decision, remember, reason) => void act(async () => {

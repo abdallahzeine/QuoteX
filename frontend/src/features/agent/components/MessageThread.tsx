@@ -8,6 +8,7 @@ export default function MessageThread({
   display,
   audit,
   loading,
+  error,
   busy,
   run,
   stream,
@@ -15,6 +16,7 @@ export default function MessageThread({
   onResume
 }: ReturnType<typeof threadModel> & {
   loading: boolean;
+  error: string;
   busy: boolean;
   run: Run | null;
   stream: RunState;
@@ -23,7 +25,7 @@ export default function MessageThread({
 }) {
   const status = run?.status;
   return <div className="agent-thread" aria-label="Messages">
-          {!loading && !display.length && <div className="agent-empty">
+          {!loading && !error && !display.length && <div className="agent-empty">
               <h3>What would you like to work on?</h3>
               <p>
                 Ask about quotes, customers or products. Actions that need your
@@ -38,8 +40,8 @@ export default function MessageThread({
               <ToolCallCard call={call} />
               {status === "awaiting_approval" && call.status === "pending_approval" && run?.pending_approvals?.some(p => p.id === call.id) && <ApprovalPrompt call={call} busy={busy} onDecide={(decision, remember, reason) => onDecide(call.id, decision, remember, reason)} />}
             </div>)}
-          {run?.error && <p role="alert">{run.error}</p>}
-          {stream.error && stream.error !== run?.error && <p role="alert">{stream.error}</p>}
+          {run?.error && <p role="alert" className="agent-error">{run.error}</p>}
+          {stream.error && stream.error !== run?.error && <p role="alert" className="agent-error">{stream.error}</p>}
           {["failed", "interrupted"].includes(status ?? "") && <button className="btn" disabled={busy} onClick={onResume}>
               Resume
             </button>}
