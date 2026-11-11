@@ -146,3 +146,42 @@ class OutputDelimiterTests(TestCase):
                 result = wrap("call", tag, False)
                 self.assertNotIn(tag, result.content)
                 self.assertIn("&lt;", result.content)
+
+
+class LifecyclePinTests(TestCase):
+    def test_windowed_stdio_always_passes_an_explicit_errlog(self):
+        import sys
+        import importlib
+        stdio = importlib.import_module("mcp.client.stdio")
+        from agent.tests.mcp_support import stdio_server
+        real_spawn = stdio._create_platform_compatible_process
+        console = sys.stderr
+        async def guarded(*args, **kwargs):
+            self.assertIsNotNone(kwargs.get("errlog"))
+            self.assertIsNot(kwargs["errlog"], console)
+            self.assertIsInstance(kwargs["errlog"].fileno(), int)
+            return await real_spawn(*args, **kwargs)
+        hub = new_hub(self)
+        with mock.patch.object(sys, "stderr", None), mock.patch.object(
+                stdio, "_create_platform_compatible_process", side_effect=guarded):
+            self.assertTrue(hub.refresh(stdio_server()).ok)
+
+    def test_call_timeout_keeps_and_reuses_its_session(self):
+        from agent.tests.mcp_support import wait_until
+        factory = FakeSessionFactory().hang("echo", hang_s=2)
+        hub = new_hub(self, factory)
+        server = make_mcp_server()
+        with self.assertRaises(McpError):
+            hub.call_tool(server, "echo", {}, .3)
+        self.assertTrue(factory.cancelled.wait(1))
+        self.assertFalse(wait_until(lambda: factory.closed > 0, .2))
+        factory.handlers.clear()
+        hub.call_tool(server, "echo", {}, 1)
+        self.assertEqual((factory.opened, factory.closed), (1, 0))
+
+    def test_reaper_keeps_a_long_call_in_use(self):
+        factory = FakeSessionFactory().hang("echo", hang_s=2)
+        hub = new_hub(self, factory, idle_close_s=.5)
+        result = hub.call_tool(make_mcp_server(), "echo", {}, 4)
+        self.assertFalse(result.is_error)
+        self.assertEqual((factory.opened, factory.closed), (1, 0))
