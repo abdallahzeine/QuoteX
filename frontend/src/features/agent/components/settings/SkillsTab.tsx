@@ -97,7 +97,7 @@ export default function SkillsTab({
                         </button>
                         <label className="btn">
                           Import skill file
-                          <input className="max-w-48" disabled={busy} type="file" accept=".md,.zip" onChange={e => {
+                          <input className="sr-only" disabled={busy} type="file" accept=".md,.zip" onChange={e => {
               const f = e.target.files?.[0];
               if (f) void act(async () => {
                 await api.importSkill(f);

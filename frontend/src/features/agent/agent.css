@@ -19,6 +19,16 @@
   gap: 0.4rem;
   font-size: 0.875rem;
 }
+.agent-root label.btn {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.agent-root label.btn:has(:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
 .agent-root a {
   color: #852221;
   text-underline-offset: 3px;
