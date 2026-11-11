@@ -417,6 +417,14 @@
   .agent-row {
     gap: 1rem;
   }
+  .agent-tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    scroll-padding-inline: 1rem;
+  }
+  .agent-tabs::after {
+    content: "";
+    flex: 0 0 28px;
+  }
   .agent-tabs button {
     padding: 0.75rem;
   }
