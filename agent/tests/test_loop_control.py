@@ -224,7 +224,7 @@ class FailureTests(LoopTestCase, TestCase):
         self.assertIn("Busy.", run.error)
         self.assertEqual(event_rows(run, "run.error")[-1][1],
                          {"message": run.error, "retryable": True, "v": 1})
-        self.assertEqual(self.sleep.call_count, 2)
+        self.assertAlmostEqual(sum(c.args[0] for c in self.sleep.call_args_list), 8)
         self.fake.assert_exhausted()
 
     def test_context_too_long_compacts_once_and_retries(self):

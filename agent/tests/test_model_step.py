@@ -1,8 +1,7 @@
 """model_step.run: one model call, its events, the stored message, retries and
 cancellation while streaming (SPEC 6.5, 7.2, 7.6).
 
-``time.sleep`` is replaced so retries do not wait; the docstring says the backoff waits
-through ``time.sleep``.
+``time.sleep`` is replaced so interruptible retry waits do not delay tests.
 """
 
 from unittest import mock
@@ -112,7 +111,8 @@ class RetryTests(StepCase):
         self.fake.fail("rate_limit", "Slow down.").reply("Done.")
         result = self.step()
         self.assertEqual(result.message, Message("assistant", [TextBlock("Done.")]))
-        self.assertEqual([c.args for c in self.sleep.call_args_list], [(2,)])
+        self.assertAlmostEqual(sum(c.args[0] for c in self.sleep.call_args_list), 2)
+        self.assertTrue(all(c.args[0] <= .1 for c in self.sleep.call_args_list))
         self.assertEqual(self.types(), ["message.start", "run.error", "message.start",
                                         "text.delta", "message.end"])
         starts = [p["seq"] for _, p in event_rows(self.run_row, "message.start")]
@@ -139,7 +139,7 @@ class RetryTests(StepCase):
             self.step()
         self.assertEqual((caught.exception.kind, caught.exception.message),
                          (ProviderErrorKind.RATE_LIMIT, "Still busy."))
-        self.assertEqual([c.args for c in self.sleep.call_args_list], [(2,), (6,)])
+        self.assertAlmostEqual(sum(c.args[0] for c in self.sleep.call_args_list), 8)
         self.assertEqual(len(event_rows(self.run_row, "run.error")), 2)
         self.assertEqual(self.stored(), [])
         self.assertEqual(self.reloaded().steps, 1)
@@ -149,12 +149,12 @@ class RetryTests(StepCase):
     def test_backoff_comes_from_the_settings(self):
         self.fake.fail("rate_limit").fail("rate_limit").reply("ok")
         self.step()
-        self.assertEqual([c.args for c in self.sleep.call_args_list], [(0.5,), (0.25,)])
+        self.assertAlmostEqual(sum(c.args[0] for c in self.sleep.call_args_list), .75)
 
     def test_the_error_flag_decides_what_is_retried(self):
         self.fake.fail("bad_request", "Try again.", retryable=True).reply("ok")
         self.step()
-        self.assertEqual(self.sleep.call_count, 1)
+        self.assertAlmostEqual(sum(c.args[0] for c in self.sleep.call_args_list), 2)
         self.fake.assert_exhausted()
 
     def test_other_errors_propagate_at_once(self):

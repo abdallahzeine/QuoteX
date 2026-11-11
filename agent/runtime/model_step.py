@@ -11,6 +11,7 @@ collected for that seq and starts over; after a cancellation with no text
 """
 
 from dataclasses import dataclass
+from math import ceil
 import time
 
 from agent.conf import agent_conf
@@ -22,7 +23,7 @@ from agent.runtime._messages import append, next_seq
 
 
 class RunCancelled(Exception):
-    """Raised when ``run.cancel_requested`` is seen between stream events."""
+    """Raised when cancellation is seen before attempts, during waits or streaming."""
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,8 @@ def run(run: Run, request: ModelRequest, *, provider: LLMProvider,
       usage) and emits ``message.end``; with no text it stores nothing (never an empty
       assistant message) and emits no ``message.end``. Then raises RunCancelled.
     - A retryable ProviderError is retried twice, waiting ``agent_conf.RETRY_BACKOFF_S``
-      (2 s, then 6 s) via ``time.sleep``. A retry discards the partial attempt (nothing is
+      (2 s, then 6 s) in sleeps of at most 100 ms, checking Stop before and after each
+      sleep and before every attempt, including the first. A retry discards the partial attempt (nothing is
       stored), flushes, emits ``run.error`` with ``retryable: true``, and the next attempt
       emits ``message.start`` again with the same seq. Any other ProviderError, or the
       third failure, propagates unchanged (``context_too_long`` is handled by the loop).
@@ -61,13 +63,26 @@ def run(run: Run, request: ModelRequest, *, provider: LLMProvider,
     seq = next_seq(run.conversation)
     waits = agent_conf.RETRY_BACKOFF_S
     for attempt in range(3):
+        _check_cancelled(run)
         try:
             return _attempt(run, request, provider, events, seq)
         except ProviderError as error:
             if not error.retryable or attempt == 2:
                 raise
             events.emit('run.error', message=error.message, retryable=True)
-            time.sleep(waits[attempt])
+            _backoff(run, waits[attempt])
+
+
+def _check_cancelled(run):
+    if Run.objects.filter(pk=run.pk, cancel_requested=True).exists():
+        raise RunCancelled
+
+
+def _backoff(run, seconds):
+    for tick in range(ceil(seconds / .1)):
+        _check_cancelled(run)
+        time.sleep(min(.1, seconds - tick * .1))
+        _check_cancelled(run)
 
 
 def _attempt(run, request, provider, events, seq):
