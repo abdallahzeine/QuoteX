@@ -5,7 +5,7 @@ Opaque secrets are recognized by their credential context, not by entropy. Heade
 """
 import re
 from urllib.parse import parse_qsl, unquote, urlsplit
-from agent.security.redact import contains_secret, SENSITIVE_KEY_RE, MASK
+from agent.security.redact import contains_secret, MASK
 
 _CONTEXT = re.compile(r'(?i)^(auth|authentication|headers?|extra_headers|env|key|pwd|access_key|accesskey)$')
 _OPTION = re.compile(r'(?i)(?:^|\s)(?:--?)([^\s=]+)')
@@ -13,7 +13,7 @@ _OPTION = re.compile(r'(?i)(?:^|\s)(?:--?)([^\s=]+)')
 
 def credential_name(name):
     name = str(name).replace('-', '_')
-    return bool(SENSITIVE_KEY_RE.search(name) or _CONTEXT.search(name))
+    return bool(re.search(r'(?i)(authorization|api_?key|secret|(?:^|_)(?:token|password|passwd|cookie|credential)(?:$|_))', name) or _CONTEXT.search(name))
 
 
 def credential_url(value):

@@ -32,7 +32,7 @@ class ConfigurationCredentialTests(TestCase):
                     self.assertEqual(response.status_code, 400)
                     self.assertNotIn(SECRET, str(response.json()))
         self.assertEqual(self.req('patch', f'connections/{self.connection.pk}/',
-            {'params': {'extra': {'top_p': .9, 'reasoning': {'effort': 'high'}}}}).status_code, 200)
+            {'params': {'max_output_tokens':1024, 'context_window':32000, 'extra': {'top_p': .9, 'reasoning': {'effort': 'high'}}}}).status_code, 200)
 
     def test_mcp_and_search_reject_credentials(self):
         self.client.force_authenticate(self.other)
