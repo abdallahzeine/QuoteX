@@ -114,7 +114,7 @@ TOOLS = (
     ),
     erp_tool(
         "invoice_revert",
-        "Revert (delete) an invoice. Irreversible.",
+        "Revert (delete) an invoice, even if paid. Irreversible.",
         risk=Risk.DESTRUCTIVE, uses=("invoices.get_invoice", "invoices.revert_invoice"),
         handler=_revert, properties={"invoice_id": INVOICE_ID}, required=("invoice_id",),
     ),

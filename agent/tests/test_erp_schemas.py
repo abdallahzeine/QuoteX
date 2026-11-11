@@ -58,3 +58,16 @@ class DocumentDescriptionTests(SimpleTestCase):
         self.assertIn("sales order", description)
         self.assertIn("directly from the quote", description)
         self.assertIn("sales_order_get", description)
+
+    def test_destructive_descriptions_state_their_consequences(self):
+        self.assertIn("follow-up actions", self.text("customer_delete"))
+        self.assertIn("paid invoices", self.text("sales_order_revert"))
+        self.assertIn("paid", self.text("delivery_note_revert"))
+        self.assertIn("even if paid", self.text("invoice_revert"))
+
+    def test_delivery_note_revert_names_exactly_the_invoices_it_deletes(self):
+        # revert_delivery_note deletes invoices whose delivery_note is the note: made from
+        # the note, or from its order naming it. An order invoice naming no note stays.
+        description = self.text("delivery_note_revert")
+        self.assertIn("linked to it", description)
+        self.assertIn("names no delivery note", description)

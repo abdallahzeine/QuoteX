@@ -103,7 +103,10 @@ TOOLS = (
     ),
     erp_tool(
         "delivery_note_revert",
-        "Revert a delivery note: deletes it and the invoices created from it. Irreversible.",
+        "Revert a delivery note: deletes it and every invoice linked to it, paid or not. "
+        "Those are the invoices made from this delivery note, or from its sales order for "
+        "this delivery note. An invoice made from the sales order that names no delivery "
+        "note is kept. Irreversible.",
         risk=Risk.DESTRUCTIVE,
         uses=("delivery_notes.get_delivery_note", "delivery_notes.revert_delivery_note"),
         handler=_revert, properties={"delivery_note_id": NOTE_ID},

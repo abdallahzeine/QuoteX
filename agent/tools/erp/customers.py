@@ -130,8 +130,8 @@ TOOLS = (
     ),
     erp_tool(
         "customer_delete",
-        "Delete a customer permanently. Refused while quotes, sales orders or invoices "
-        "belong to the customer.",
+        "Delete a customer permanently, together with all of the customer's follow-up "
+        "actions. Refused while quotes, sales orders or invoices belong to the customer.",
         risk=Risk.DESTRUCTIVE, uses=("customers.get_customer", "customers.delete_customer"),
         handler=_delete, properties={"customer_id": CUSTOMER_ID}, required=("customer_id",),
     ),

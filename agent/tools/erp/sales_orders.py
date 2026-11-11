@@ -93,8 +93,8 @@ TOOLS = (
     ),
     erp_tool(
         "sales_order_revert",
-        "Revert a sales order: deletes it together with its delivery notes and invoices, "
-        "and unlocks the quote. Irreversible.",
+        "Revert a sales order: deletes it together with its delivery notes and its invoices, "
+        "paid invoices included, and unlocks the quote. Irreversible.",
         risk=Risk.DESTRUCTIVE,
         uses=("sales_orders.get_sales_order", "sales_orders.revert_sales_order"),
         handler=_revert, properties={"sales_order_id": ORDER_ID},

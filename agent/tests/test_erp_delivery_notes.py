@@ -197,6 +197,20 @@ class DeliveryNoteRevertTests(DocumentTestCase):
         self.assert_uses({"delivery_note_revert": ("delivery_notes.get_delivery_note",
                                                    "delivery_notes.revert_delivery_note")})
 
+    def test_revert_deletes_a_paid_invoice_linked_to_the_note(self):
+        note = self.create_note()
+        invoice = invoices.create_invoice_from_delivery_note(note.id)
+        invoices.mark_invoice_paid(invoice.id)
+        self.call("delivery_note_revert", {"delivery_note_id": note.id})
+        self.assert_gone(invoices.get_invoice, invoice.id)
+
+    def test_revert_keeps_the_order_invoice_that_names_no_delivery_note(self):
+        order = self.create_order()
+        note = self.create_note(order)
+        invoice = invoices.create_invoice_from_sales_order(order.id)
+        self.call("delivery_note_revert", {"delivery_note_id": note.id})
+        self.assertEqual(invoices.get_invoice(invoice.id).id, invoice.id)
+
     def test_revert_a_delivered_note_created_from_a_quote(self):
         quote = self.create_quote()
         note = delivery_notes.create_delivery_note_from_quote(quote.id)
