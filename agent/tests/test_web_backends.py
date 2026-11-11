@@ -134,7 +134,9 @@ class DuckDuckGoTests(SimpleTestCase):
     def dependency(self):
         factory = MagicMock()
         factory.return_value.__enter__.return_value = factory.return_value
-        patcher = patch.dict(sys.modules, {"ddgs": SimpleNamespace(DDGS=factory)})
+        from ddgs.exceptions import DDGSException
+        patcher = patch.dict(sys.modules, {"ddgs": SimpleNamespace(DDGS=factory),
+                                          "ddgs.exceptions": SimpleNamespace(DDGSException=DDGSException)})
         patcher.start()
         self.addCleanup(patcher.stop)
         from agent.tools.web.backends import duckduckgo

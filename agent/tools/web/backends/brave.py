@@ -1,22 +1,21 @@
-"""Brave Search API backend (API key). Contract stub."""
-
+"""Brave Search API backend; key sent only in its subscription header."""
 import httpx
-
-from agent.tools.web.search import SearchHit
+from agent.tools.web.search import SearchHit, SearchError
+from ._http import search_json, map_hits
 
 ENDPOINT = "https://api.search.brave.com/res/v1/web/search"
 
 
 class BraveBackend:
-    """SearchBackend over the Brave Search API."""
-
     def __init__(self, api_key: str, *, http_client: httpx.Client | None = None,
                  timeout_s: float = 10.0):
-        """``http_client`` is the test seam (an httpx.MockTransport client)."""
-        raise NotImplementedError
+        self.api_key, self.client, self.timeout = api_key, http_client, timeout_s
 
     def search(self, query: str, max_results: int) -> list[SearchHit]:
-        """GET ENDPOINT with ``q`` and ``count`` and the ``X-Subscription-Token`` header;
-        ``web.results[]`` (title, url, description) mapped to hits. HTTP errors and bad
-        JSON become SearchError (401/403 say the key was refused)."""
-        raise NotImplementedError
+        data = search_json(self.client, ENDPOINT, params={"q": query, "count": min(max_results, 20)},
+                           headers={"X-Subscription-Token": self.api_key},
+                           timeout=self.timeout, kind="Brave")
+        web = data.get("web", {})
+        if not isinstance(web, dict):
+            raise SearchError("Brave returned invalid web results.")
+        return map_hits(web.get("results", []), max_results, "description")
