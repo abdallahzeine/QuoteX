@@ -11,11 +11,14 @@ collected for that seq and starts over; after a cancellation with no text
 """
 
 from dataclasses import dataclass
+import time
 
-from agent.llm.base import LLMProvider
-from agent.llm.types import Message, ModelRequest, StopReason, Usage
+from agent.conf import agent_conf
+from agent.llm.base import LLMProvider, ProviderError
+from agent.llm.types import Completed, Message, ModelRequest, StopReason, TextBlock, TextDelta, Usage
 from agent.models import Run
 from agent.runtime.events import EventWriter
+from agent.runtime._messages import append, next_seq
 
 
 class RunCancelled(Exception):
@@ -53,4 +56,48 @@ def run(run: Run, request: ModelRequest, *, provider: LLMProvider,
       emits ``message.start`` again with the same seq. Any other ProviderError, or the
       third failure, propagates unchanged (``context_too_long`` is handled by the loop).
     """
-    raise NotImplementedError
+    run.steps += 1
+    run.save(update_fields=['steps'])
+    seq = next_seq(run.conversation)
+    waits = agent_conf.RETRY_BACKOFF_S
+    for attempt in range(3):
+        try:
+            return _attempt(run, request, provider, events, seq)
+        except ProviderError as error:
+            if not error.retryable or attempt == 2:
+                raise
+            events.emit('run.error', message=error.message, retryable=True)
+            time.sleep(waits[attempt])
+
+
+def _attempt(run, request, provider, events, seq):
+    events.emit('message.start', seq=seq, role='assistant')
+    text = []
+    stream = provider.stream(request)
+    try:
+        for event in stream:
+            if Run.objects.filter(pk=run.pk, cancel_requested=True).exists():
+                if text:
+                    _persist(run, Message('assistant', [TextBlock(''.join(text))]),
+                             {}, events, seq)
+                raise RunCancelled
+            if isinstance(event, TextDelta):
+                text.append(event.text)
+                events.text(event.text)
+            elif isinstance(event, Completed):
+                usage = event.usage.to_json()
+                _persist(run, event.message, usage, events, seq)
+                return StepResult(event.message, seq, event.stop_reason, event.usage)
+        raise ProviderError('bad_request', 'The provider stream ended without a completed response.')
+    finally:
+        if hasattr(stream, 'close'):
+            stream.close()
+        events.flush()
+
+
+def _persist(run, message, usage, events, seq):
+    append(run.conversation, 'assistant', message.content, usage=usage, seq=seq)
+    if usage:
+        run.usage = (Usage.from_json(run.usage) + Usage.from_json(usage)).to_json()
+        run.save(update_fields=['usage'])
+    events.emit('message.end', seq=seq, usage=usage)
