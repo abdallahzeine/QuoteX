@@ -1,0 +1,124 @@
+"""Real HTTP adapters plus real skill services; no service return values are faked."""
+from unittest.mock import patch
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError
+from rest_framework.test import APIClient
+from agent.models import AgentSettings, Skill
+from agent.skills import registry
+from agent.tests.skills_support import SkillsCase, markdown
+
+
+class SkillHttpTests(SkillsCase):
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+
+    def req(self, method, path='', data=None):
+        return getattr(self.client, method)('/api/agent/skills/'+path, data, format='json')
+
+    def create(self):
+        response = self.req('post', data={'name': 'fixture-skill', 'description': 'Fixture instructions',
+            'body': 'BODY-ORCHID-731', 'files': [{'path': 'reference.md', 'content': 'REFERENCE-AMBER-992'}]})
+        self.assertEqual(response.status_code, 201)
+        return Skill.objects.get(pk=response.json()['id'])
+
+    def upload(self, text=None):
+        return self.client.post('/api/agent/skills/import/',
+            {'file': SimpleUploadedFile('SKILL.md', (text or markdown()).encode(), content_type='text/plain')},
+            format='multipart')
+
+    def test_staff_crud_preserves_author_and_replaces_files(self):
+        row = self.create()
+        self.assertEqual(row.created_by, self.staff)
+        response = self.req('patch', f'{row.pk}/', {'body': 'edited', 'enabled': False,
+                      'files': [{'path': 'new.md', 'content': 'new'}]})
+        self.assertEqual(response.status_code, 200)
+        row.refresh_from_db()
+        self.assertEqual((row.body, row.enabled), ('edited', False))
+        self.assertEqual(list(row.files.values_list('path', flat=True)), ['new.md'])
+        self.assertEqual(self.req('patch', f'{row.pk}/', {'enabled': True}).status_code, 200)
+        self.assertEqual(self.req('delete', f'{row.pk}/').status_code, 204)
+        self.assertFalse(Skill.objects.exists())
+        self.assertFalse(row.files.exists())
+
+    def test_read_user_can_detail_list_export_disabled_but_runtime_cannot_load(self):
+        row = self.stored(enabled=False)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.req('get', f'{row.pk}/').status_code, 200)
+        listing = self.req('get')
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.json()[0]['enabled'], False)
+        response = self.req('get', f'{row.pk}/export/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/zip')
+        self.assertIn('fixture-skill.zip', response['Content-Disposition'])
+        with self.assertRaises(registry.SkillNotFound):
+            registry.load_body(row.name)
+
+    def test_anonymous_and_nonstaff_boundaries(self):
+        row = self.stored()
+        for actor in (None, self.user):
+            self.client.force_authenticate(actor)
+            for method, path, data in [('post', '', {}), ('patch', f'{row.pk}/', {'enabled': False}),
+                ('delete', f'{row.pk}/', None), ('patch', 'builtin/fixture-skill/', {'enabled': False}),
+                ('post', 'import/', {})]:
+                with self.subTest(actor=bool(actor), method=method, path=path):
+                    self.assertEqual(self.req(method, path, data).status_code, 403)
+            if actor is None:
+                for path in ('', f'{row.pk}/', f'{row.pk}/export/'):
+                    self.assertEqual(self.req('get', path).status_code, 403)
+        row.refresh_from_db()
+        self.assertTrue(row.enabled)
+
+    def test_validation_failure_preserves_existing_body_and_files(self):
+        row = self.stored()
+        for files in ([{'path': '../outside', 'content': 'bad'}],
+                      [{'path': 'same', 'content': 'one'}, {'path': 'same', 'content': 'two'}],
+                      [{'path': 'text', 'content': 'bad\x00binary'}]):
+            response = self.req('patch', f'{row.pk}/', {'body': 'changed', 'files': files})
+            self.assertEqual(response.status_code, 400)
+            row.refresh_from_db()
+            self.assertEqual(row.body, 'BODY-ORCHID-731')
+            self.assertEqual(list(row.files.values_list('path', flat=True)), ['reference.md'])
+
+    def test_edit_database_failure_rolls_back_body_and_deleted_files(self):
+        row = self.stored()
+        with patch('agent.api.serializers_facilities.SkillSerializer.store_files',
+                   side_effect=DatabaseError('fixture failure')):
+            with self.assertRaises(DatabaseError):
+                self.req('patch', f'{row.pk}/', {'body': 'changed', 'files': []})
+        row.refresh_from_db()
+        self.assertEqual(row.body, 'BODY-ORCHID-731')
+        self.assertEqual(row.files.count(), 1)
+
+    def test_import_and_duplicate_import_validation(self):
+        self.assertEqual(self.upload().status_code, 201)
+        self.assertEqual(self.upload().status_code, 400)
+        self.assertEqual(Skill.objects.get().created_by, self.staff)
+        self.assertEqual(Skill.objects.count(), 1)
+
+    def test_bad_import_is_400_without_rows(self):
+        response = self.upload('invalid SKILL.md')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('file', response.json())
+        self.assertFalse(Skill.objects.exists())
+
+    def test_missing_upload_already_validated(self):
+        self.assertEqual(self.req('post', 'import/', {}).status_code, 400)
+
+    def test_builtin_disable_and_stored_override_management(self):
+        self.builtin()
+        self.assertEqual(self.req('patch', 'builtin/fixture-skill/', {'enabled': False}).status_code, 200)
+        self.assertIn('fixture-skill', AgentSettings.load().disabled_builtin_skills)
+        self.assertEqual(registry.skill_index(), '')
+        row = self.create()
+        self.assertEqual(registry.load_body(row.name), row.body)
+        self.assertEqual(self.req('patch', f'{row.pk}/', {'enabled': False}).status_code, 200)
+        self.assertEqual(self.req('patch', 'builtin/fixture-skill/', {'enabled': True}).status_code, 200)
+        self.assertEqual(registry.skill_index(), '')  # disabled stored override still masks builtin
+        self.assertEqual(self.req('delete', f'{row.pk}/').status_code, 204)
+        self.assertIn('fixture-skill:', registry.skill_index())
+
+    def test_unknown_builtin_404(self):
+        self.assertEqual(self.req('patch', 'builtin/unknown/', {'enabled': False}).status_code, 404)
