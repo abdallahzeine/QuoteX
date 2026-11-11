@@ -326,7 +326,7 @@ class SkillZipRealWorldTests(SimpleTestCase):
                            *[('__MACOSX/' + p, '') for p in {'', prefix}],
                            ('__MACOSX/' + prefix + '._SKILL.md', self.APPLE_DOUBLE),
                            ('__MACOSX/' + prefix + 'refs/._a.md', self.APPLE_DOUBLE),
-                           ('.DS_Store', b'\x00\x00\x00\x01Bud1')]
+                           (prefix + 'refs/deeper/.DS_Store', b'\x00\x00\x00\x01Bud1')]
                 bundle = read_upload('fixture.zip', archive(entries))
                 self.assertEqual(dict(bundle.files), {'refs/a.md': 'text'})
                 self.assertEqual(bundle.skill.body, 'BODY-ORCHID-731')
