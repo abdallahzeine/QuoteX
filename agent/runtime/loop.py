@@ -208,7 +208,9 @@ def _advance(run, events):
         if breach:
             finish(run, RunStatus.FAILED, events=events, error=breach)
             return
-        step = _step(run, provider, catalogue, config.context_window, events)
+        step = _step(run, provider, catalogue, config.context_window, events, budget)
+        if step is None:  # Compaction or the failed attempt consumed the remaining budget.
+            return
         if step.stop_reason == StopReason.REFUSED:
             finish(run, RunStatus.FAILED, events=events, error=REFUSED_MESSAGE)
             return
@@ -219,17 +221,34 @@ def _advance(run, events):
             return
 
 
-def _step(run, provider, catalogue, context_window, events):
+def _step(run, provider, catalogue, context_window, events, budget):
     compaction.compact(run, provider, context_window=context_window, events=events)
-    request = context.build(run, catalogue=catalogue)
     try:
-        return model_step.run(run, request, provider=provider, events=events)
+        return _model_call(run, provider, catalogue, events, budget)
     except ProviderError as error:
         if error.kind != 'context_too_long':
             raise
+        if not _budget_available(run, budget, events):
+            return None
         compaction.compact(run, provider, context_window=context_window, events=events, force=True)
-        request = context.build(run, catalogue=catalogue)
-        return model_step.run(run, request, provider=provider, events=events)
+        return _model_call(run, provider, catalogue, events, budget)
+
+
+def _budget_available(run, budget, events):
+    run.refresh_from_db()
+    if run.cancel_requested:
+        raise model_step.RunCancelled
+    breach = limits.breached_limit(run, budget)
+    if breach:
+        finish(run, RunStatus.FAILED, events=events, error=breach)
+    return not breach
+
+
+def _model_call(run, provider, catalogue, events, budget):
+    if not _budget_available(run, budget, events):
+        return None
+    request = context.build(run, catalogue=catalogue)
+    return model_step.run(run, request, provider=provider, events=events)
 
 
 @retry_locked
