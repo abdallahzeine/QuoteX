@@ -248,3 +248,114 @@ def install_fake_provider(testcase, fake: FakeProvider | None = None, *,
     testcase.addCleanup(registry.register_kind(kind, factory))
     testcase.addCleanup(fake.assert_not_overrun)
     return fake
+
+
+# --------------------------------------------------------------------------- later phases
+
+class StaticMemory:
+    """What ``memory.store.get_store().for_prompt(user)`` returns in runtime tests."""
+
+    def __init__(self, text: str):
+        self.text = text
+
+    def render(self) -> str:
+        return self.text
+
+
+class StaticMemoryStore:
+    """A memory store whose prompt part is fixed text; records whom it was asked about."""
+
+    def __init__(self, text: str = ""):
+        self.text = text
+        self.users = []
+
+    def search(self, user, query: str, limit: int = 8):
+        return []
+
+    def for_prompt(self, user):
+        self.users.append(user)
+        return StaticMemory(self.text)
+
+
+class FakeSearchBackend:
+    """A usable search backend that never touches the network."""
+
+    def search(self, query: str, max_results: int):
+        return []
+
+
+class CompactionSpy:
+    """Stands in for ``runtime.compaction.compact`` (phase 8): records each call and does
+    nothing. ``model_calls_before`` is how many model calls ``fake`` had received when the
+    loop called it, which shows where in the step the call happened."""
+
+    def __init__(self, fake: FakeProvider | None = None, error: BaseException | None = None):
+        self.fake = fake
+        self.error = error
+        self.calls: list[dict] = []
+
+    def __call__(self, run, provider, *args, **kwargs):
+        self.calls.append({
+            "run_id": run.pk, "context_window": kwargs.get("context_window"),
+            "force": bool(kwargs.get("force", False)), "provider": provider,
+            "model_calls_before": len(self.fake.requests) if self.fake else None,
+        })
+        if self.error is not None:
+            raise self.error
+        return None
+
+    @property
+    def points(self) -> list[tuple[int | None, bool]]:
+        return [(call["model_calls_before"], call["force"]) for call in self.calls]
+
+
+def replace_function(testcase, module_name: str, name: str, replacement) -> None:
+    """Replace ``<module_name>.<name>`` until the test ends: in its own module and in every
+    loaded ``agent.*`` module that imported it by name, so the replacement holds whether
+    the caller writes ``module.name(...)`` or ``from module import name``."""
+    import importlib
+    import sys
+    from unittest import mock
+
+    for runtime_module in ("agent.runtime.loop", "agent.runtime.context",
+                           "agent.runtime.dispatcher", "agent.runtime.executor",
+                           "agent.runtime.runs", "agent.runtime.model_step",
+                           "agent.tools.registry"):
+        importlib.import_module(runtime_module)
+    module = importlib.import_module(module_name)
+    original = getattr(module, name)
+    targets = [module] + [
+        loaded for loaded_name, loaded in list(sys.modules.items())
+        if loaded is not None and loaded is not module and loaded_name.startswith("agent.")
+        and getattr(loaded, name, None) is original]
+    for target in targets:
+        patcher = mock.patch.object(target, name, replacement)
+        patcher.start()
+        testcase.addCleanup(patcher.stop)
+
+
+def stand_in_for_later_phases(testcase, *, fake: FakeProvider | None = None,
+                              search_backend=None, skill_index: str = "",
+                              memory: str = "", compaction_error: BaseException | None = None
+                              ) -> CompactionSpy:
+    """Replace the later-phase functions the harness calls, until the test ends:
+
+    - ``tools.web.search.backend_from_settings`` returns ``search_backend`` (None: no
+      usable backend, so the registry drops ``web_search``);
+    - ``skills.registry.skill_index`` returns ``skill_index`` ("" : no enabled skill);
+    - ``memory.store.get_store`` returns a ``StaticMemoryStore(memory)``;
+    - ``runtime.compaction.compact`` is a ``CompactionSpy`` (returned) that does nothing,
+      or raises ``compaction_error``.
+
+    Only what these functions return is fixed; the phase-1 code under test is real.
+    """
+    replace_function(testcase, "agent.tools.web.search", "backend_from_settings",
+                     lambda *args, **kwargs: search_backend)
+    replace_function(testcase, "agent.skills.registry", "skill_index",
+                     lambda *args, **kwargs: skill_index)
+    store = StaticMemoryStore(memory)
+    replace_function(testcase, "agent.memory.store", "get_store", lambda *args, **kwargs: store)
+    spy = CompactionSpy(fake, compaction_error)
+    replace_function(testcase, "agent.runtime.compaction", "compact", spy)
+    spy.memory_store = store
+    return spy
