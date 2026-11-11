@@ -144,3 +144,55 @@ for label, path in {'parent': '../outside', 'nested_parent': 'refs/../../outside
                     'absolute': '/outside', 'drive': 'C:/outside',
                     'backslash': '..\\outside', 'nul': 'ref\x00.md'}.items():
     setattr(SkillRegistryTests, 'test_unsafe_' + label, unsafe_read(path))
+
+
+class SkillIndexBudgetTests(SkillsCase):
+    def many(self, count, description='Describes when to use this skill.'):
+        from agent.models import Skill
+        Skill.objects.bulk_create([Skill(name=f'skill-{i:03d}', description=description,
+                                         created_by=self.staff) for i in range(count)])
+
+    def test_index_is_capped_by_count_and_says_how_many_were_left_out(self):
+        self.many(130)
+        lines = registry.skill_index().splitlines()
+        self.assertEqual(lines[:100], [f'skill-{i:03d}: Describes when to use this skill.'
+                                       for i in range(100)])
+        self.assertEqual(len(lines), 101)
+        self.assertIn('30 more', lines[100])
+        self.assertIn('skill_load', lines[100])
+
+    def test_index_is_capped_by_characters(self):
+        from django.test import override_settings
+        self.many(50, description='d' * 200)
+        with override_settings(AGENT={'SKILLS': {'max_index_chars': 1000}}):
+            text = registry.skill_index()
+        listed = [line for line in text.splitlines() if line.startswith('skill-')]
+        self.assertTrue(0 < len(listed) < 10)
+        self.assertLessEqual(sum(len(line) + 1 for line in listed), 1000)
+        self.assertIn(f'{50 - len(listed)} more', text.splitlines()[-1])
+
+    def test_limits_come_from_agent_conf_and_exact_fit_has_no_note(self):
+        from django.test import override_settings
+        self.many(3)
+        with override_settings(AGENT={'SKILLS': {'max_index_skills': 3}}):
+            self.assertNotIn('more', registry.skill_index())
+        with override_settings(AGENT={'SKILLS': {'max_index_skills': 2}}):
+            lines = registry.skill_index().splitlines()
+            self.assertEqual(len(lines), 3)
+            self.assertIn('1 more', lines[2])
+
+    def test_disabled_and_masked_skills_do_not_use_the_budget(self):
+        self.many(5)
+        self.builtin('skill-000')  # masked by the stored row of the same name
+        self.stored(name='skill-hidden', enabled=False)
+        self.assertEqual(len(registry.skill_index().splitlines()), 5)
+
+    def test_index_does_not_load_reference_files(self):
+        self.many(20)
+        settings = AgentSettings.load()
+        with self.assertNumQueries(1):
+            registry.skill_index(settings=settings)
+
+    def test_listing_for_management_is_not_capped(self):
+        self.many(130)
+        self.assertEqual(len(registry.list_skills()), 130)

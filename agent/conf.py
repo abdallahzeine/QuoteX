@@ -68,6 +68,10 @@ DEFAULTS = {
         "max_file_bytes": 200 * 1024,
         "max_total_bytes": 2 * 1024 * 1024,
         "max_description_chars": 1_024,
+        # The system prompt lists enabled skills as "name: description". It stops at the
+        # first limit reached and says how many were left out.
+        "max_index_skills": 100,
+        "max_index_chars": 12_000,
     },
     # SPEC 14. ENCRYPTION_KEY overrides the AGENT_ENCRYPTION_KEY environment variable.
     # ENV_FILE is where a generated key is appended; None means BASE_DIR / ".env".

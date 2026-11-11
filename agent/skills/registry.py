@@ -103,8 +103,29 @@ def list_skills(*, settings: AgentSettings | None = None) -> list[SkillInfo]:
 
 
 def skill_index(*, settings: AgentSettings | None = None) -> str:
-    return "\n".join(f"{s.name}: {' '.join(s.description.splitlines())}"
-                     for s in list_skills(settings=settings) if s.enabled)
+    """``name: description`` of each enabled skill for the system prompt, by name, within
+    ``max_index_skills`` and ``max_index_chars``; a last line counts the skills left out.
+    One query of three columns: no reference files, no body."""
+    from agent.conf import agent_conf
+    from agent.models import Skill
+    settings = settings if settings is not None else AgentSettings.load()
+    limits = agent_conf.SKILLS
+    stored = list(Skill.objects.values_list('name', 'description', 'enabled'))
+    masked = {name for name, _, _ in stored}  # a stored row, enabled or not, masks a built-in
+    entries = {b.name: b.description for b in builtin_skills()
+               if b.name not in masked and b.name not in settings.disabled_builtin_skills}
+    entries.update({name: description for name, description, enabled in stored if enabled})
+    lines, used = [], 0
+    for name in sorted(entries):
+        line = f"{name}: {' '.join(entries[name].splitlines())}"
+        if len(lines) >= limits['max_index_skills'] or used + len(line) + 1 > limits['max_index_chars']:
+            break
+        lines.append(line)
+        used += len(line) + 1
+    if len(lines) < len(entries):
+        lines.append(f"[{len(entries) - len(lines)} more skills are not listed to keep this "
+                     "index short. If the user names one, you can still call skill_load with it.]")
+    return "\n".join(lines)
 
 
 def _info(name, settings=None, *, include_disabled=False):
