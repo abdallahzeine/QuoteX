@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import AgentChatPage from './pages/AgentChatPage'
+import AgentSettingsPage from './pages/AgentSettingsPage'
 import ConversationList from './components/ConversationList'
-import { chatHandlers, conversation, renderPage, run, wire } from './testSupport'
+import { chatHandlers, conversation, httpError, renderPage, run, wire } from './testSupport'
 
 let transport: ReturnType<typeof wire> | undefined
 afterEach(() => { cleanup(); transport?.restore(); transport = undefined; vi.restoreAllMocks() })
@@ -39,4 +40,14 @@ it('collapses the conversation list on a selected conversation and lets the user
 it('keeps the conversation list open when no conversation is selected', () => {
   rail(null)
   expect(screen.getByRole('button', { name: /^conversations$/i })).toHaveAttribute('aria-expanded', 'true')
+})
+
+it('shows only a styled retryable error when the settings request fails', async () => {
+  transport = wire({ 'GET /api/agent/providers/': c => { throw httpError(c, { detail: 'Server unavailable' }) } })
+  renderPage(<AgentSettingsPage />, '/agent/settings/')
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveClass('agent-error')
+  expect(alert).toHaveTextContent('Server unavailable')
+  expect(screen.queryByText(/loading settings/i)).toBeNull()
+  expect(screen.getByRole('button', { name: /retry/i })).toBeVisible()
 })

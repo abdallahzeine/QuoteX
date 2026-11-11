@@ -40,8 +40,8 @@ export default function AgentSettingsPage() {
         setTab(next);
         document.getElementById(`agent-tab-${next}`)?.focus();
       }}>{name}</button>)}</div>
- {!providers && <p role="status" className="agent-loading">Loading settings...</p>}
- {error && <div role="alert">{error}<button className="btn" onClick={() => setVersion(v => v + 1)}>Retry</button></div>}
- <section id="agent-tabpanel" role="tabpanel" aria-labelledby={`agent-tab-${tab}`}><Panel padded>{providers && <Domain key={tab} providers={providers} />}</Panel></section>
+ {!providers && !error && <p role="status" className="agent-loading">Loading settings...</p>}
+ {error && <div role="alert" className="agent-error">{error}<button className="btn btn-sm" onClick={() => setVersion(v => v + 1)}>Retry</button></div>}
+ <section id="agent-tabpanel" role="tabpanel" aria-labelledby={`agent-tab-${tab}`}>{providers && <Panel padded><Domain key={tab} providers={providers} /></Panel>}</section>
  </div>;
 }
