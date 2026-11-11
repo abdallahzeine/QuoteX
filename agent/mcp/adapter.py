@@ -1,19 +1,25 @@
-"""MCP tools as agent tools: naming, schema, result conversion (SPEC 9.3). Contract stub.
+"""MCP tools as agent tools: naming, schema, result conversion (SPEC 9.3).
 
 ``McpServer.tools_cache`` holds ``[McpToolInfo.to_json(), ...]`` from the last successful
 list; the catalogue is built from it without connecting.
 """
 
+import hashlib
+import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
+from agent.mcp._schema import usable_schema
 from agent.models import McpServer
-from agent.tools.base import Tool, ToolResult
+from agent.tools.base import Risk, Tool, ToolContext, ToolResult, mcp_source
 
 NAME_PREFIX = "mcp__"
 MAX_NAME_LENGTH = 64
 IMAGE_PLACEHOLDER = "[image omitted]"
 RESOURCE_PLACEHOLDER = "[resource omitted: {uri}]"
+SUMMARY_CHARS = 120
+_HASH_CHARS = 8
+_OTHER = re.compile(r"[^a-z0-9_]")
 
 
 @dataclass(frozen=True)
@@ -25,11 +31,14 @@ class McpToolInfo:
     input_schema: Mapping[str, Any] = field(default_factory=lambda: {"type": "object"})
 
     def to_json(self) -> dict:
-        raise NotImplementedError
+        return {"name": self.name, "description": self.description,
+                "input_schema": dict(self.input_schema)}
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "McpToolInfo":
-        raise NotImplementedError
+        schema = data.get("input_schema")
+        return cls(data["name"], data.get("description") or "",
+                   dict(schema) if isinstance(schema, Mapping) else {"type": "object"})
 
 
 @dataclass(frozen=True)
@@ -41,28 +50,88 @@ class McpCallResult:
     is_error: bool = False
 
 
+def _hash(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:_HASH_CHARS]
+
+
 def tool_name(server_slug: str, mcp_name: str) -> str:
     """``mcp__<slug>__<name>``, lower-cased, characters outside ``[a-z0-9_]`` replaced by
     ``_``; when longer than 64, cut and ended with ``_`` plus the first 8 hex characters of
     the sha1 of the full name, so names stay unique and match TOOL_NAME_PATTERN."""
-    raise NotImplementedError
+    full = _OTHER.sub("_", f"{NAME_PREFIX}{server_slug}__{mcp_name}".lower())
+    if len(full) <= MAX_NAME_LENGTH:
+        return full
+    return full[:MAX_NAME_LENGTH - _HASH_CHARS - 1] + "_" + _hash(full)
+
+
+def _part_text(part: Mapping[str, Any]) -> str:
+    kind = part.get("type")
+    if kind == "text":
+        return str(part.get("text", ""))
+    if kind == "image":
+        return IMAGE_PLACEHOLDER
+    if kind == "resource":
+        return RESOURCE_PLACEHOLDER.format(uri=part.get("uri", ""))
+    return f"[{kind or 'content'} omitted]"
 
 
 def convert_result(result: McpCallResult) -> ToolResult:
     """Text parts joined with blank lines; image and resource parts replaced by the
-    placeholders; ``is_error`` copied; ``tainted=True``; summary is the first line, cut to
-    120 characters."""
-    raise NotImplementedError
+    placeholders (any other part by ``[<type> omitted]``); ``is_error`` copied;
+    ``tainted=True``; summary is the first line, cut to 120 characters."""
+    content = "\n\n".join(_part_text(part) for part in result.parts)
+    first = next((line for line in content.splitlines() if line), "")
+    return ToolResult(content, result.is_error, first[:SUMMARY_CHARS], tainted=True)
 
 
-def to_tool(server: McpServer, info: McpToolInfo) -> Tool:
-    """An EXTERNAL tool with source ``mcp:<slug>``: name from ``tool_name``, description
-    ``"[<server name>] <description>"``, the input schema passed through, and a handler that
-    calls ``hub.get_hub().call_tool(server, info.name, args, server.timeout_s)`` and returns
-    ``convert_result`` (McpError becomes an error result)."""
-    raise NotImplementedError
+def to_tool(server: McpServer, info: McpToolInfo, *, name: str | None = None) -> Tool:
+    """An EXTERNAL tool with source ``mcp:<slug>``: name from ``tool_name`` (or ``name``,
+    when the catalogue had to tell alike names apart), description
+    ``"[<server name>] <description>"``, the input schema passed through when the
+    dispatcher's validator can use it (a permissive object schema otherwise), and a handler
+    that calls ``hub.get_hub().call_tool(server, info.name, args, server.timeout_s)`` and
+    returns ``convert_result`` (McpError becomes an error result)."""
+
+    def handler(ctx: ToolContext, args: dict) -> ToolResult:
+        from agent.mcp import hub  # the hub imports this module
+
+        try:
+            return convert_result(hub.get_hub().call_tool(server, info.name, args,
+                                                          server.timeout_s))
+        except hub.McpError as error:
+            return ToolResult.error(str(error))
+
+    return Tool(name or tool_name(server.slug, info.name), f"[{server.name}] {info.description}",
+                usable_schema(info.input_schema), Risk.EXTERNAL, mcp_source(server.slug), handler)
+
+
+def _unique_name(slug: str, mcp_name: str, taken: set[str]) -> str:
+    name = tool_name(slug, mcp_name)
+    counter = 1
+    while name in taken:
+        suffix = "_" + _hash(mcp_name if counter == 1 else f"{mcp_name}#{counter}")
+        name = name[:MAX_NAME_LENGTH - len(suffix)] + suffix
+        counter += 1
+    return name
 
 
 def server_tools(server: McpServer) -> tuple[Tool, ...]:
-    """The server's cached tools minus ``disabled_tools`` (MCP names), as agent tools."""
-    raise NotImplementedError
+    """The server's cached tools minus ``disabled_tools`` (MCP names), as agent tools. A
+    damaged cache entry is skipped; names that sanitise alike stay unique (the first keeps
+    the plain name) and each tool still calls its own MCP name."""
+    disabled = set(server.disabled_tools or [])
+    taken: set[str] = set()
+    seen: set[str] = set()
+    tools = []
+    for item in server.tools_cache or []:
+        try:
+            info = McpToolInfo.from_json(item)
+        except (KeyError, TypeError, AttributeError):
+            continue
+        if not isinstance(info.name, str) or info.name in disabled or info.name in seen:
+            continue
+        seen.add(info.name)
+        name = _unique_name(server.slug, info.name, taken)
+        taken.add(name)
+        tools.append(to_tool(server, info, name=name))
+    return tuple(tools)
