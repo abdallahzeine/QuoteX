@@ -5,6 +5,8 @@ No proxies, retries, UDS, HTTP/2 coalescing, or hostname connection fallback.
 """
 from contextlib import contextmanager
 import ipaddress
+import socket
+import ssl
 
 import httpcore
 import httpx
@@ -28,8 +30,36 @@ class DeadlineStream(httpcore.NetworkStream):
         return self.stream.read(min(max_bytes, 65536), timeout=self.budget.remaining())
 
     def write(self, buffer, timeout=None):
-        for start in range(0, len(buffer), 16384):
-            self.stream.write(buffer[start:start + 16384], timeout=self.budget.remaining())
+        if not buffer:
+            return
+        try:
+            # SyncStream.write resets its timeout in an internal partial-send
+            # loop (httpcore 1.0.9). Use the exposed socket, never that loop.
+            # A TLS-in-TLS SSLObject would expose the *unencrypted* outer socket;
+            # refuse it. This backend supports direct TCP and socket TLS only.
+            sock = self.stream.get_extra_info('socket')
+            tls = self.stream.get_extra_info('ssl_object')
+            if (not callable(getattr(sock, 'send', None)) or
+                    not callable(getattr(sock, 'settimeout', None)) or
+                    (tls is not None and not isinstance(sock, ssl.SSLSocket))):
+                raise httpcore.WriteError('Bounded socket writes are unavailable.')
+            view = memoryview(buffer)
+            while view:
+                sock.settimeout(self.budget.remaining())
+                sent = sock.send(view[:16384])
+                if sent <= 0:
+                    raise httpcore.WriteError('Socket write made no progress.')
+                view = view[sent:]
+                self.budget.remaining()
+        except socket.timeout as error:
+            self.close()
+            raise httpcore.WriteTimeout('Page socket write timed out.') from error
+        except OSError as error:
+            self.close()
+            raise httpcore.WriteError('Page socket write failed.') from error
+        except BaseException:
+            self.close()
+            raise
 
     def start_tls(self, ssl_context, server_hostname=None, timeout=None):
         self.stream = self.stream.start_tls(ssl_context, server_hostname=server_hostname,
