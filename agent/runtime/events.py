@@ -19,7 +19,8 @@ import time
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from agent.models import RunEvent
+from django.db import transaction
+from agent.models import Run, RunEvent
 from django.utils import timezone
 
 from agent.conf import agent_conf
@@ -32,7 +33,9 @@ class EventWriter:
     """Appends ``RunEvent`` rows for one run with increasing ``seq``.
 
     One writer per ``advance`` call; it starts after the run's highest existing seq, so a
-    resumed run continues the sequence. Not thread-safe: only the run's worker writes.
+    resumed run continues the sequence. Independent worker/request writers allocate each
+    seq while holding the run lock in a transaction. A writer's text buffer is local to
+    its caller; do not share that buffer between threads.
     """
 
     def __init__(self, run_id: int, *, flush_ms: int | None = None,
@@ -73,9 +76,12 @@ class EventWriter:
         return self.emit(EventType.RUN_STATUS, status=status)
 
     def _append(self, type, payload):
-        self.seq += 1
-        return RunEvent.objects.create(run_id=self.run_id, seq=self.seq, type=type,
-                                       payload=payload | {'v': EVENT_VERSION})
+        with transaction.atomic():
+            Run.objects.select_for_update().get(pk=self.run_id)
+            self.seq = (RunEvent.objects.filter(run_id=self.run_id).order_by('-seq')
+                        .values_list('seq', flat=True).first() or 0) + 1
+            return RunEvent.objects.create(run_id=self.run_id, seq=self.seq, type=type,
+                                           payload=payload | {'v': EVENT_VERSION})
 
 
 def events_after(run_id: int, after: int = 0, limit: int = 500) -> list[RunEvent]:

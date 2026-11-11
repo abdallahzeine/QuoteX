@@ -21,7 +21,7 @@ import atexit
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from django.db import connections
+from django.db import connections, transaction
 
 from agent.conf import agent_conf
 from agent.models import Run
@@ -67,11 +67,12 @@ def recover_interrupted_runs() -> int:
     not count. Returns how many were marked."""
     count = 0
     for run_id in Run.objects.filter(status__in=['queued', 'running']).values_list('pk', flat=True):
-        changed = Run.objects.filter(pk=run_id, status__in=['queued', 'running']).update(
-            status='interrupted', active_since=None)
-        if changed:
-            EventWriter(run_id).status('interrupted')
-            count += 1
+        with transaction.atomic():
+            changed = Run.objects.filter(pk=run_id, status__in=['queued', 'running']).update(
+                status='interrupted', active_since=None)
+            if changed:
+                EventWriter(run_id).status('interrupted')
+                count += 1
     return count
 
 

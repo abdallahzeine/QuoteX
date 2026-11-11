@@ -47,6 +47,8 @@ answered (``limits`` module docstring).
 Active time: every move out of ``running`` (pausing as ``awaiting_approval``, or
 ``finish``) adds the seconds since ``active_since`` to ``active_seconds`` and clears
 ``active_since``, in the same update as the status.
+Every status transition commits with its event. Leaving ``running`` re-reads the run
+under a transaction lock; a stale worker never overwrites a newer terminal status.
 
 Failures: a connection that is missing or disabled, a DecryptionError, a UrlPolicyError or
 an UnknownProviderKind finishes the run as failed with a message the user can act on.
@@ -58,6 +60,7 @@ finishes failed with "internal error".
 
 import logging
 
+from django.db import transaction
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -90,13 +93,15 @@ def advance(run_id: int) -> str:
     """Claim the run and advance it as far as it can go; return its status afterwards.
     When the claim fails, return the current status without changing anything."""
     now = timezone.now()
-    claimed = Run.objects.filter(pk=run_id, status__in=CLAIMABLE_STATUSES).update(
-        status=RunStatus.RUNNING, active_since=now, started_at=Coalesce('started_at', now))
+    with transaction.atomic():
+        claimed = Run.objects.filter(pk=run_id, status__in=CLAIMABLE_STATUSES).update(
+            status=RunStatus.RUNNING, active_since=now, started_at=Coalesce('started_at', now))
+        events = EventWriter(run_id)
+        if claimed:
+            events.status(RunStatus.RUNNING)
     run = Run.objects.select_related('conversation__connection', 'conversation__owner').get(pk=run_id)
     if not claimed:
         return run.status
-    events = EventWriter(run_id)
-    events.status(RunStatus.RUNNING)
     try:
         _advance(run, events)
     except model_step.RunCancelled:
@@ -115,11 +120,10 @@ def finish(run: Run, status: str, *, events: EventWriter, error: str = "",
            retryable: bool = False) -> None:
     """Set a final status with ``finished_at`` and ``error``, add the active stretch to
     ``active_seconds`` and clear ``active_since``, emit ``run.error`` (for failed, with
-    ``retryable``) and then ``run.status``."""
-    _leave_running(run, status, finished_at=timezone.now(), error=error)
-    if status == RunStatus.FAILED:
-        events.emit('run.error', message=error, retryable=retryable)
-    events.status(status)
+    ``retryable``) and then ``run.status``, in one transaction. A stale worker cannot
+    change a run that has already left ``running``."""
+    _leave_running(run, status, events=events, retryable=retryable,
+                   finished_at=timezone.now(), error=error)
 
 
 def _advance(run, events):
@@ -141,8 +145,7 @@ def _advance(run, events):
         pending = dispatcher.pending_tool_uses(run.conversation)
         if pending:
             if dispatcher.resolve(run, pending, catalogue=catalogue, events=events) == dispatcher.Outcome.NEEDS_APPROVAL:
-                _leave_running(run, RunStatus.AWAITING_APPROVAL)
-                events.status(run.status)
+                _leave_running(run, RunStatus.AWAITING_APPROVAL, events=events)
                 return
             continue
         breach = limits.breached_limit(run, budget)
@@ -173,9 +176,16 @@ def _step(run, provider, catalogue, context_window, events):
         return model_step.run(run, request, provider=provider, events=events)
 
 
-def _leave_running(run, status, **fields):
-    run.active_seconds = limits.active_seconds(run)
-    run.active_since, run.status = None, status
-    for key, value in fields.items():
-        setattr(run, key, value)
-    run.save(update_fields=['active_seconds', 'active_since', 'status', *fields])
+def _leave_running(run, status, *, events, retryable=False, **fields):
+    with transaction.atomic():
+        run.refresh_from_db(from_queryset=Run.objects.select_for_update())
+        if run.status != RunStatus.RUNNING:
+            return
+        run.active_seconds = limits.active_seconds(run)
+        run.active_since, run.status = None, status
+        for key, value in fields.items():
+            setattr(run, key, value)
+        run.save(update_fields=['active_seconds', 'active_since', 'status', *fields])
+        if status == RunStatus.FAILED:
+            events.emit('run.error', message=run.error, retryable=retryable)
+        events.status(status)
