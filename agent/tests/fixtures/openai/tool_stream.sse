@@ -1,0 +1,18 @@
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{"role":"assistant","content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"","name":"tax_list"},"id":"call_tax1","type":"function"}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"pa"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ge\": 2}"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"","name":"tax_create"},"id":"call_tax2","type":"function"}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"{\"name\": \"VAT\", \"rate\": \"0.15\"}"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"tool_calls"}],"usage":null}
+
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[],"usage":{"prompt_tokens":40,"completion_tokens":25,"total_tokens":65}}
+
+data: [DONE]
+

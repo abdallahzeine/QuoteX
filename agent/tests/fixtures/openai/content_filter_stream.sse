@@ -1,0 +1,6 @@
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-fx1","object":"chat.completion.chunk","created":1762800000,"model":"fixture-model","system_fingerprint":"fp_fixture","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"content_filter"}],"usage":null}
+
+data: [DONE]
+

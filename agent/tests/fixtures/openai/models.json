@@ -1,0 +1,17 @@
+{
+ "object": "list",
+ "data": [
+  {
+   "id": "fixture-model",
+   "object": "model",
+   "created": 1,
+   "owned_by": "organization_owner"
+  },
+  {
+   "id": "another-model",
+   "object": "model",
+   "created": 1,
+   "owned_by": "organization_owner"
+  }
+ ]
+}
