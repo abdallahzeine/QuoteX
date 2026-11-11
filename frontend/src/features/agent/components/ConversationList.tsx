@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { useConversationDiscovery } from "../state/useConversationDiscovery";
 export default function ConversationList({
@@ -23,6 +24,11 @@ export default function ConversationList({
     setPage,
     more
   } = discovery;
+  const [toggled, setToggled] = useState<{
+    for: number | null;
+    open: boolean;
+  } | null>(null);
+  const open = toggled && toggled.for === selected ? toggled.open : selected === null;
   return <aside className="agent-rail">
         <div className="agent-heading">
           <h1>Agent</h1>
@@ -31,6 +37,10 @@ export default function ConversationList({
         <button className="btn btn-primary w-full" disabled={busy} onClick={onCreate}>
           New conversation
         </button>
+        <button type="button" className="agent-rail-toggle" aria-expanded={open} aria-controls="agent-rail-list" onClick={() => setToggled({ for: selected, open: !open })}>
+          Conversations
+        </button>
+        <div id="agent-rail-list" className="agent-rail-list" data-open={open}>
         <label>
           Search conversations
           <input className="input w-full" value={search} onChange={e => {
@@ -62,6 +72,7 @@ export default function ConversationList({
           <button className="btn btn-sm" disabled={!more} onClick={() => setPage(p => p + 1)}>
             Next
           </button>
+        </div>
         </div>
       </aside>;
 }
