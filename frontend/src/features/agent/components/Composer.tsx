@@ -89,5 +89,8 @@ export default function Composer({
               </button>
             </div>
           </div>
+          {active && <p className="agent-muted mt-2">
+              Settings are locked while a run is active.
+            </p>}
         </form>;
 }

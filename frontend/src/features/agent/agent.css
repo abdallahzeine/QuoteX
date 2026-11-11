@@ -367,6 +367,12 @@
 .agent-root :disabled {
   cursor: not-allowed;
 }
+.agent-root select:disabled,
+.agent-root .textarea:disabled {
+  color: #665b55;
+  opacity: 1;
+  border-color: #ded7d2;
+}
 .agent-row,
 .agent-reference {
   min-width: 0;

@@ -58,3 +58,16 @@ it('does not show the empty-conversation prompt when messages fail to load', asy
   expect(await screen.findByText(/History unavailable/i)).toBeVisible()
   expect(screen.queryByText(/what would you like to work on/i)).toBeNull()
 })
+
+it('explains why the composer options are locked while a run is active', async () => {
+  transport = wire(chatHandlers(run))
+  renderPage(<AgentChatPage />)
+  expect(await screen.findByText(/settings are locked while a run is active/i)).toBeVisible()
+})
+
+it('does not show the locked-settings hint when no run is active', async () => {
+  transport = wire(chatHandlers())
+  renderPage(<AgentChatPage />)
+  await screen.findByRole('combobox', { name: /connection/i })
+  expect(screen.queryByText(/settings are locked/i)).toBeNull()
+})
