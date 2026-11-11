@@ -146,7 +146,7 @@ class SalesOrderRevertTests(DocumentTestCase):
         order = self.create_order(quote)
         result = self.call("sales_order_revert", {"sales_order_id": order.id})
         reverted = quotes.get_quote(quote.id)
-        self.assert_success(result, "Reverted", order.order_number)
+        self.assert_success(result, order.order_number)
         self.assertEqual(result.content, {
             "reverted": {"kind": "sales_order", "id": order.id, "label": order.order_number},
             "quote": tool_names(quote_detail_payload(reverted))})

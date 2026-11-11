@@ -69,7 +69,7 @@ class ErpTestCase(TestCase):
         self.assert_error(result, f"No {model} matches the given query.")
 
     def assert_deleted(self, result, kind, record_id, label, *, verb="Deleted"):
-        self.assert_success(result, verb, label)
+        self.assert_success(result, *([verb] if verb else []), label)
         self.assertEqual(result.content, {"deleted": True, "kind": kind,
                                           "id": record_id, "label": label})
         self.assertEqual(result.refs, (ref(kind, record_id, label),))
