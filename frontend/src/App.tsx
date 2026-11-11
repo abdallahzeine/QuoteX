@@ -1,3 +1,4 @@
+import { agentRoutes } from './features/agent'
 import { Route, Routes } from 'react-router-dom'
 import { RequireAuth } from './auth/SessionProvider'
 import AppLayout from './components/layout/AppLayout'
@@ -30,6 +31,7 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
+          {agentRoutes.map(route => <Route key={route.path} {...route} />)}
           <Route path="/" element={<DashboardPage />} />
           <Route path="/products/" element={<ProductsPage />} />
           <Route path="/products/add/" element={<ProductFormPage />} />

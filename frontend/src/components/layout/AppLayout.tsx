@@ -1,3 +1,4 @@
+import { agentNavItem } from '../../features/agent'
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '../../auth/session'
@@ -14,6 +15,7 @@ type NavItem = {
 
 // eslint-disable-next-line react-refresh/only-export-components -- navigation metadata is useful to tests and shell integrations
 export const NAV: NavItem[] = [
+  agentNavItem,
   {
     to: '/',
     end: true,

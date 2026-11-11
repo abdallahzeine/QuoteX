@@ -85,7 +85,7 @@ describe('chat HTTP and accessible interactions', () => {
     const user = userEvent.setup()
     expect(await screen.findByRole('combobox', { name: /connection/i })).toHaveValue('1')
     expect(screen.getByRole('combobox', { name: /^model/i })).toHaveValue('local-model')
-    await user.selectOptions(screen.getByRole('combobox', { name: /permission|mode/i }), 'ask')
+    await user.selectOptions(screen.getByRole('combobox', { name: /permission mode/i }), 'ask')
     await user.click(screen.getByRole('checkbox', { name: /memory/i }))
     await waitFor(() => {
       const updates = patch.mock.calls.map(([c]) => body(c))

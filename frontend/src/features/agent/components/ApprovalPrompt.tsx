@@ -1,0 +1,52 @@
+import { useState } from "react";
+import type { ToolCall } from "../api";
+export default function ApprovalPrompt({
+  call,
+  busy,
+  onDecide,
+}: {
+  call: ToolCall;
+  busy: boolean;
+  onDecide: (decision: string, remember: boolean, reason: string) => void;
+}) {
+  const [reason, setReason] = useState(""),
+    [remember, setRemember] = useState(false);
+  return (
+    <section className="agent-approval">
+      <h3>Approval required: {call.name}</h3>
+      <p>{call.risk} action. Review the arguments before continuing.</p>
+      <label>
+        Reason (optional)
+        <input
+          className="input w-full"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </label>
+      <label className="agent-check">
+        <input
+          type="checkbox"
+          checked={remember}
+          onChange={(e) => setRemember(e.target.checked)}
+        />
+        Always allow this tool in this conversation
+      </label>
+      <div className="agent-actions">
+        <button
+          disabled={busy}
+          className="btn btn-primary"
+          onClick={() => onDecide("approve", remember, reason)}
+        >
+          Approve
+        </button>
+        <button
+          disabled={busy}
+          className="btn"
+          onClick={() => onDecide("deny", false, reason)}
+        >
+          Deny
+        </button>
+      </div>
+    </section>
+  );
+}
