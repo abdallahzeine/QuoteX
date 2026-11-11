@@ -131,21 +131,21 @@ export default function SkillsTab({
                             Enabled
                           </label>}
                         {s.skill_id && <>
-                            <button className="btn btn-sm" disabled={busy} onClick={() => void exportSkill(s.skill_id!, s.name)}>
-                              Export {s.name}
+                            <button className="btn btn-sm" aria-label={`Export ${s.name}`} disabled={busy} onClick={() => void exportSkill(s.skill_id!, s.name)}>
+                              Export
                             </button>
                             {staff && <>
-                                <button className="btn btn-sm" disabled={busy} onClick={() => void act(async () => {
+                                <button className="btn btn-sm" aria-label={`Edit ${s.name}`} disabled={busy} onClick={() => void act(async () => {
                 const d = await api.getSkill(s.skill_id!);
                 setRefs(d.files);
                 edit({
                   ...d
                 }, d.id);
               }, false)}>
-                                  Edit {s.name}
+                                  Edit
                                 </button>
-                                <button className="btn btn-sm" disabled={busy} onClick={() => remove("Delete skill?", () => api.deleteSkill(s.skill_id!))}>
-                                  Delete {s.name}
+                                <button className="btn btn-sm" aria-label={`Delete ${s.name}`} disabled={busy} onClick={() => remove("Delete skill?", () => api.deleteSkill(s.skill_id!))}>
+                                  Delete
                                 </button>
                               </>}
                           </>}

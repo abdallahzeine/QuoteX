@@ -101,16 +101,16 @@ export default function ConnectionsTab({
                           </p>}
                       </div>
                       {staff && <div className="agent-actions">
-                          <button className="btn btn-sm" disabled={busy} onClick={() => edit({
+                          <button className="btn btn-sm" aria-label={`Edit ${c.name}`} disabled={busy} onClick={() => edit({
             ...c
           }, c.id)}>
-                            Edit {c.name}
+                            Edit
                           </button>
-                          <button className="btn btn-sm" disabled={busy} onClick={() => void act(async () => {
+                          <button className="btn btn-sm" aria-label={`Test connection ${c.name}`} disabled={busy} onClick={() => void act(async () => {
             const r = await api.testConnection(c.id);
             setNotice(r.message + (r.supports_tools === false ? " / Tool calling unavailable" : ""));
           })}>
-                            Test connection {c.name}
+                            Test connection
                           </button>
                           <button className="btn btn-sm" disabled={busy} onClick={() => void act(async () => {
             const r = await api.refreshModels(c.id);
@@ -122,8 +122,8 @@ export default function ConnectionsTab({
           }, false)}>
                             Refresh models
                           </button>
-                          <button className="btn btn-sm" disabled={busy} onClick={() => remove("Delete connection?", () => api.deleteConnection(c.id))}>
-                            Delete {c.name}
+                          <button className="btn btn-sm" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove("Delete connection?", () => api.deleteConnection(c.id))}>
+                            Delete
                           </button>
                         </div>}
                     </section>)}

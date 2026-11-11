@@ -94,19 +94,19 @@ export default function McpServersTab({
                         </p>
                       </div>
                       {staff && <div className="agent-actions">
-                          <button className="btn btn-sm" disabled={busy} onClick={() => edit({
+                          <button className="btn btn-sm" aria-label={`Edit ${s.name}`} disabled={busy} onClick={() => edit({
             ...s
           }, s.id)}>
-                            Edit {s.name}
+                            Edit
                           </button>
-                          <button className="btn btn-sm" disabled={busy} onClick={() => void act(async () => {
+                          <button className="btn btn-sm" aria-label={`Test server ${s.name}`} disabled={busy} onClick={() => void act(async () => {
             const r = await api.testMcpServer(s.id);
             setNotice(`${r.ok ? `${r.tool_count} tools discovered` : "Server test failed"}${r.error ? " / " + r.error : ""}`);
           })}>
-                            Test server {s.name}
+                            Test
                           </button>
-                          <button className="btn btn-sm" disabled={busy} onClick={() => remove("Delete MCP server?", () => api.deleteMcpServer(s.id))}>
-                            Delete {s.name}
+                          <button className="btn btn-sm" aria-label={`Delete ${s.name}`} disabled={busy} onClick={() => remove("Delete MCP server?", () => api.deleteMcpServer(s.id))}>
+                            Delete
                           </button>
                         </div>}
                     </section>)}

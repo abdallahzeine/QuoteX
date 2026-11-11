@@ -129,30 +129,30 @@ export default function MemoryTable({
                       </div>
                       {(staff || m.scope === "user") && <div className="agent-actions">
                           <label className="agent-check">
-                            <input type="checkbox" checked={m.pinned} disabled={busy} onChange={e => {
+                            <input type="checkbox" aria-label={`Pinned ${m.title}`} checked={m.pinned} disabled={busy} onChange={e => {
               const pinned = e.target.checked;
               void act(() => api.updateMemory(m.id, {
                 pinned
               }));
             }} />
-                            Pinned {m.title}
+                            Pinned
                           </label>
                           <label className="agent-check">
-                            <input type="checkbox" checked={m.enabled} disabled={busy} onChange={e => {
+                            <input type="checkbox" aria-label={`Enabled ${m.title}`} checked={m.enabled} disabled={busy} onChange={e => {
               const enabled = e.target.checked;
               void act(() => api.updateMemory(m.id, {
                 enabled
               }));
             }} />
-                            Enabled {m.title}
+                            Enabled
                           </label>
-                          <button className="btn btn-sm" disabled={busy} onClick={() => edit({
+                          <button className="btn btn-sm" aria-label={`Edit ${m.title}`} disabled={busy} onClick={() => edit({
             ...m
           }, m.id)}>
-                            Edit {m.title}
+                            Edit
                           </button>
-                          <button className="btn btn-sm" disabled={busy} onClick={() => remove("Delete memory?", () => api.deleteMemory(m.id))}>
-                            Delete {m.title}
+                          <button className="btn btn-sm" aria-label={`Delete ${m.title}`} disabled={busy} onClick={() => remove("Delete memory?", () => api.deleteMemory(m.id))}>
+                            Delete
                           </button>
                         </div>}
                     </section>)}
