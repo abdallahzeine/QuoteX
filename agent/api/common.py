@@ -28,6 +28,11 @@ class AgentView(APIView):
     permission_classes = [IsAuthenticated]
     renderer_classes = [JSONRenderer]
 
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        from agent.runtime.executor import ensure_recovered
+        ensure_recovered()
+
     def handle_exception(self, exc):
         from rest_framework.response import Response
         if isinstance(exc, RunControlError):

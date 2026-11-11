@@ -17,6 +17,9 @@ class AgentHttpTests(TestCase):
         self.client.force_authenticate(self.user)
         self.connection = make_connection(provider='openai_compatible', base_url='http://127.0.0.1:1234/v1')
         self.conversation = make_conversation(self.user, connection=self.connection)
+        # Complete process startup before tests manufacture live worker state.
+        from agent.runtime.executor import ensure_recovered
+        ensure_recovered()
         self.base = '/api/agent/'
 
     def req(self, method, path, data=None):
