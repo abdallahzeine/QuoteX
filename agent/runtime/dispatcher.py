@@ -42,10 +42,15 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Sequence
 
-from agent.llm.types import ToolResultBlock, ToolUseBlock
+from agent.llm.types import ToolResultBlock, ToolUseBlock, content_from_json
 from agent.models import Conversation, Run, ToolCall
 from agent.runtime.events import EventWriter
-from agent.tools.base import ToolResult
+from agent.runtime import _tool_history
+from agent.runtime._messages import append
+from agent.runtime._tool_execution import execute, record
+from agent.runtime._tool_results import wrap
+from agent.runtime.limits import effective_limits, truncate_result
+from agent.tools.base import ToolResult, render_content
 from agent.tools.registry import Catalogue
 
 NOT_EXECUTED = "Not executed: the run was stopped."
@@ -81,13 +86,40 @@ class ApprovalDecision:
 def pending_tool_uses(conversation: Conversation) -> PendingToolUses | None:
     """The last message's unanswered tool uses, when the last message is an assistant
     message with tool_use blocks and no later message answers them; else None."""
-    raise NotImplementedError
+    last = conversation.messages.order_by('-seq').first()
+    if last is not None and last.role == 'assistant':
+        blocks = tuple(block for block in content_from_json(last.content)
+                       if isinstance(block, ToolUseBlock))
+        if blocks:
+            return PendingToolUses(last.seq, blocks)
+    return None
 
 
 def resolve(run: Run, pending: PendingToolUses, *, catalogue: Catalogue,
             events: EventWriter) -> Outcome:
     """Run the lifecycle above for ``pending``. Never raises for a tool failure."""
-    raise NotImplementedError
+    from agent.runtime.model_step import RunCancelled
+
+    limit = effective_limits().max_tool_result_chars
+    rows = []
+    for block in pending.blocks:
+        row = ToolCall.objects.filter(run=run, message_seq=pending.message_seq,
+                                      tool_use_id=block.id).first()
+        rows.append(row or record(run, pending.message_seq, block, catalogue, events, limit))
+    if any(row.status == 'pending_approval' for row in rows):
+        return Outcome.NEEDS_APPROVAL
+    cancelled = lambda: Run.objects.filter(pk=run.pk, cancel_requested=True).exists()
+    for row in rows:
+        if cancelled():
+            close_gaps(run.conversation)
+            raise RunCancelled
+        if row.status == 'approved':
+            execute(run, row, catalogue.get(row.name), events, limit, cancelled)
+    if cancelled():
+        close_gaps(run.conversation)
+        raise RunCancelled
+    append(run.conversation, 'user', [result_block(row) for row in rows])
+    return Outcome.DONE
 
 
 def apply_decisions(run: Run, decisions: Sequence[ApprovalDecision]) -> bool:
@@ -97,7 +129,7 @@ def apply_decisions(run: Run, decisions: Sequence[ApprovalDecision]) -> bool:
     call of this run. Returns True when no call of the run is still pending; the caller
     then submits the run again (``executor.submit``).
     """
-    raise NotImplementedError
+    return _tool_history.apply_decisions(run, decisions)
 
 
 def result_block(row: ToolCall) -> ToolResultBlock:
@@ -110,7 +142,13 @@ def result_block(row: ToolCall) -> ToolResultBlock:
 
     Raises ValueError for any other status (the call has no outcome yet).
     """
-    raise NotImplementedError
+    if row.status == 'denied':
+        text = (POLICY_DENIED if row.decided_by == 'policy'
+                else DECLINED.format(reason=row.decision_reason or 'no reason given'))
+        return wrap(row.tool_use_id, text, True)
+    if row.status in ('succeeded', 'failed'):
+        return wrap(row.tool_use_id, render_content(row.result), row.status == 'failed')
+    raise ValueError(f'Tool call {row.id} has no outcome yet.')
 
 
 def close_gaps(conversation: Conversation) -> int:
@@ -135,7 +173,7 @@ def close_gaps(conversation: Conversation) -> int:
     ``runs.resume`` before the run is queued again, and by ``resolve`` when it stops for a
     cancellation.
     """
-    raise NotImplementedError
+    return _tool_history.close_gaps(conversation)
 
 
 def format_result(tool_use_id: str, result: ToolResult, *, limit: int) -> ToolResultBlock:
@@ -146,4 +184,4 @@ def format_result(tool_use_id: str, result: ToolResult, *, limit: int) -> ToolRe
     ``</tool_output>`` inside the text is escaped), so output stays delimited (SPEC 14).
     ``is_error`` is copied from the result.
     """
-    raise NotImplementedError
+    return wrap(tool_use_id, truncate_result(render_content(result.content), limit), result.is_error)
