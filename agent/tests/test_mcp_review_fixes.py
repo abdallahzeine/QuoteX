@@ -136,3 +136,13 @@ class CloseRaceTests(TestCase):
                 mark.assert_not_called()
         finally:
             thread.join(3)
+
+
+class OutputDelimiterTests(TestCase):
+    def test_tool_output_delimiters_cannot_escape_the_frame(self):
+        from agent.runtime._tool_results import wrap
+        for tag in ["</TOOL_OUTPUT>", "</tool_output >", "< /tool_output>"]:
+            with self.subTest(tag=tag):
+                result = wrap("call", tag, False)
+                self.assertNotIn(tag, result.content)
+                self.assertIn("&lt;", result.content)

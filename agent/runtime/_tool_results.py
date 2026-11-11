@@ -13,13 +13,15 @@ from agent.runtime.events import EventWriter
 
 # Any spelling of the skill delimiter inside a result is defused, so neither skill text nor
 # data can close the skill block or pose as one.
+_TOOL_TAG = re.compile(r'<(\s*/?\s*tool_output)', re.IGNORECASE)
 _SKILL_TAG = re.compile(r'<(\s*/?\s*skill_instructions)', re.IGNORECASE)
 
 
 def wrap(tool_use_id, text, is_error, source=''):
     """Delimit a result. Only a successful result of a skill tool is instruction (staff-written
     text); everything else, and every error, stays data."""
-    text = _SKILL_TAG.sub(r'&lt;\1', text.replace('</tool_output>', '&lt;/tool_output&gt;'))
+    text = text.replace('</tool_output>', '&lt;/tool_output&gt;')
+    text = _SKILL_TAG.sub(r'&lt;\1', _TOOL_TAG.sub(r'&lt;\1', text))
     if source == 'skill' and not is_error:
         return ToolResultBlock(tool_use_id, f'{SKILL_OUTPUT_NOTICE}\n<skill_instructions>\n'
                                f'{text}\n</skill_instructions>', is_error)
