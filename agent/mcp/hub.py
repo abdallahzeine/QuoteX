@@ -27,7 +27,7 @@ from agent.conf import agent_conf
 from agent.mcp import _messages
 from agent.mcp._loop import LoopThread, LoopTimeout, LoopCancelled
 from agent.mcp._sessions import (CLOSE_WAIT_S, CallFailed, CallTimeout, ConnectFailed,
-                                 SessionPool)
+                                 SessionPool, SessionClosed)
 from agent.mcp.adapter import McpCallResult, McpToolInfo, prepare_tools
 from agent.mcp.transports import HttpParams, StdioParams, TransportError, server_params
 from agent.models import McpServer
@@ -42,6 +42,10 @@ SLACK_S = 10.0  # the calling thread waits this much longer than the coroutine's
 class McpError(Exception):
     """Connecting, listing or calling failed; the message is safe to show and to store
     in ``McpServer.last_error``."""
+
+
+class McpClosed(McpError):
+    """An intentional close, rather than a connection failure."""
 
 
 class McpSession(Protocol):
@@ -119,6 +123,8 @@ class McpHub:
                               "Listing the tools", wait_s=max(0, deadline - time.monotonic()))
         except LoopTimeout:
             return self._failed(server, "The MCP test timed out.")
+        except McpClosed as error:
+            return RefreshResult(False, 0, str(error))
         except McpError as error:
             return self._failed(server, str(error))
         except Exception:
@@ -166,6 +172,8 @@ class McpHub:
                 connect_s + timeout + SLACK_S if wait_s is None else wait_s,
                 cancelled=cancelled)
         except ConnectFailed as error:
+            if isinstance(error.cause, SessionClosed):
+                raise McpClosed("The MCP session was closed.") from None
             detail = (f"timed out after {connect_s:g} s"
                       if isinstance(error.cause, TimeoutError) and not str(error.cause)
                       else _messages.describe(error.cause))

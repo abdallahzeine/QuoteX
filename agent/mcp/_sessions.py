@@ -32,6 +32,10 @@ def fingerprint(params: StdioParams | HttpParams) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+class SessionClosed(ConnectionError):
+    """An intentional close interrupted connection establishment."""
+
+
 class ConnectFailed(Exception):
     """Opening or initialising the session failed; ``cause`` is the error."""
 
@@ -145,7 +149,8 @@ class SessionPool:
                 raise
         finally:
             if not entry.ready.is_set():
-                entry.error = entry.error or ConnectionError("The session was closed.")
+                entry.error = (SessionClosed("The session was closed.") if entry.closing.is_set()
+                               else entry.error or ConnectionError("The session was closed."))
                 entry.ready.set()
             entry.closing.set()
             if self._entries.get(key) is entry:

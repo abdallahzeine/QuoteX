@@ -115,3 +115,24 @@ class DiagnosticTests(TestCase):
         result = new_hub(self).refresh(server)
         self.assertFalse(result.ok)
         self.assertIn("401", result.error)
+
+
+class CloseRaceTests(TestCase):
+    def test_deliberate_close_during_connect_does_not_mark_error(self):
+        import threading
+        from agent.tests.mcp_support import wait_until
+        factory = FakeSessionFactory(open_delay=2)
+        hub = new_hub(self, factory)
+        server = make_mcp_server()
+        def close_opening():
+            if wait_until(lambda: bool(factory.attempts), 1):
+                hub.close(server)
+        thread = threading.Thread(target=close_opening)
+        thread.start()
+        try:
+            with mock.patch("agent.mcp.hub._mark_error") as mark:
+                with self.assertRaises(McpError):
+                    hub.list_tools(server)
+                mark.assert_not_called()
+        finally:
+            thread.join(3)
