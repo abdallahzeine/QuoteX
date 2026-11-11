@@ -11,7 +11,7 @@ from django.test import SimpleTestCase, override_settings
 from agent.tests.web_support import FetchFixture
 from agent.tools.web._fetch_content import ReadableHTML
 from agent.tools.web._fetch_policy import Budget, FetchRefused
-from agent.tools.web._fetch_transport import DeadlineBackend, DeadlineStream, DeadlineTransport, mapped_errors
+from agent.tools.web._fetch_transport import DeadlineStream, mapped_errors
 from agent.tools.web.fetch import fetch_page, html_to_text
 
 
@@ -30,10 +30,23 @@ class HtmlReviewTests(FetchFixture, SimpleTestCase):
                                       '<title>T</title><body><p>A &amp; B</p></head>End'),
                          'T\nA & B\nEnd')
 
+    def test_unfinished_tokens_and_raw_text_have_a_fixed_limit(self):
+        for prefix in ('<a x="', '<!--', '<script>', '<style>'):
+            with self.subTest(prefix=prefix), self.assertRaises(FetchRefused):
+                html_to_text(prefix + 'x' * 100000)
+
+    def test_feed_boundaries_preserve_entities_tags_and_raw_text(self):
+        text = '<p>' + 'x' * 4088 + '&amp; end</p><script>' + 's' * 10000 + '</script><p>Visible</p>'
+        self.assertEqual(html_to_text(text), 'x' * 4088 + '& end\nVisible')
+
     def test_adversarial_documents_complete_with_generous_process_deadline(self):
         # A subprocess bounds a regression's cost: the original nested-head case
-        # took 44 seconds. No Django setup, database or network in this child.
+        # took 44 seconds. Django setup loads models but does no database I/O.
         script = '''
+import os
+os.environ.update(BASE_URL='', API_KEY='', MODEL_ID='', DJANGO_SETTINGS_MODULE='main.settings')
+import django
+django.setup()
 from agent.tools.web.fetch import html_to_text
 from agent.tools.web._fetch_policy import FetchRefused
 assert html_to_text('<head>' * 200000 + '<title>x</title>' * 20000) == 'x'
@@ -78,7 +91,12 @@ class FakeSocket:
     def setsockopt(self, *args):
         pass
 
+    def fileno(self):
+        return -1  # closed/readable sentinel; never pass a real fd to select
+
     def send(self, data):
+        if self.send_size == 0 and self.timeouts:
+            raise AssertionError('zero send must fail immediately, not spin')
         self.timeouts.append(('write', self.timeout))
         if self.error:
             raise self.error
@@ -147,12 +165,16 @@ class SocketDeadlineTests(SimpleTestCase):
         seen = []
 
         def wrap(context, raw, *, server_hostname):
+            from types import SimpleNamespace
+            from unittest.mock import Mock
             self.assertTrue(context.check_hostname)
             self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
             self.assertIs(raw, sock)
             seen.append(server_hostname)
             sock.now[0] += .1
-            return sock  # SSL wrapping is fake; the production upgrade path is real.
+            wrapped = Mock(spec=ssl.SSLSocket, wraps=sock)
+            wrapped._sslobj = SimpleNamespace(selected_alpn_protocol=lambda: 'http/1.1')
+            return wrapped  # No real TLS/socket I/O; production upgrade path is real.
 
         with patch.object(ssl.SSLContext, 'wrap_socket', wrap):
             self.assertEqual(self.exercise(sock, scheme='https').text, 'ok')
@@ -161,13 +183,15 @@ class SocketDeadlineTests(SimpleTestCase):
         self.assertTrue(sock.closed)
 
     def test_socket_errors_and_zero_send_map_to_httpx_and_close(self):
+        from httpcore._backends.sync import SyncStream
         for error, expected in ((socket.timeout(), httpx.WriteTimeout),
                                 (ssl.SSLError('failed'), httpx.WriteError),
                                 (OSError('failed'), httpx.WriteError), (None, httpx.WriteError)):
             with self.subTest(error=error):
                 sock = FakeSocket([0.0], error=error, send_size=0)
                 with self.assertRaises(expected):
-                    self.exercise(sock, seconds=1)
+                    with mapped_errors(), patch('time.monotonic', side_effect=lambda: sock.now[0]):
+                        DeadlineStream(SyncStream(sock), Budget(1)).write(b'abc')
                 self.assertTrue(sock.closed)
 
     def test_unsupported_stream_fails_closed_without_write_fallback(self):
@@ -177,5 +201,17 @@ class SocketDeadlineTests(SimpleTestCase):
         stream.get_extra_info.return_value = None
         with mapped_errors(), self.assertRaises(httpcore.WriteError):
             DeadlineStream(stream, Budget(1)).write(b'abc')
+        stream.write.assert_not_called()
+        stream.close.assert_called_once()
+
+    def test_sslobject_stream_cannot_bypass_encryption_via_raw_socket(self):
+        import httpcore
+        from unittest.mock import Mock
+        sock = FakeSocket([0.0])
+        stream = Mock(spec=httpcore.NetworkStream)
+        stream.get_extra_info.side_effect = lambda name: sock if name == 'socket' else object()
+        with self.assertRaises(httpx.WriteError), mapped_errors():
+            DeadlineStream(stream, Budget(1)).write(b'secret')
+        self.assertEqual(sock.written, b'')
         stream.write.assert_not_called()
         stream.close.assert_called_once()
