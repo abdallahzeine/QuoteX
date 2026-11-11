@@ -1,6 +1,7 @@
 """Brave Search API backend; key sent only in its subscription header."""
 import httpx
 from agent.tools.web.search import SearchHit, SearchError
+from agent.security.redact import MASK
 from ._http import search_json, map_hits
 
 ENDPOINT = "https://api.search.brave.com/res/v1/web/search"
@@ -18,4 +19,8 @@ class BraveBackend:
         web = data.get("web", {})
         if not isinstance(web, dict):
             raise SearchError("Brave returned invalid web results.")
-        return map_hits(web.get("results", []), max_results, "description")
+        hits = map_hits(web.get("results", []), max_results, "description")
+        if not self.api_key:
+            return hits
+        return [SearchHit(hit.title.replace(self.api_key, MASK), hit.url.replace(self.api_key, MASK),
+                          hit.snippet.replace(self.api_key, MASK)) for hit in hits]
