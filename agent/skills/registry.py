@@ -240,6 +240,9 @@ def read_file(name: str, path: str, *, settings: AgentSettings | None = None) ->
         paths = (sorted(row.files.values_list('path', flat=True)) if row is not None
                  else _builtin_file_paths(folder))
         return ', '.join(paths) or '(none)'
+    if isinstance(path, str) and path.rsplit('/', 1)[-1].lower() == 'skill.md':
+        raise SkillNotFound(f"{path!r} is the skill's instructions, not a reference file: call "
+                            f"skill_load with the skill name. Available files: {available()}")
     try:
         reference_path(path)
     except ValueError as error:

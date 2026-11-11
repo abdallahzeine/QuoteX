@@ -169,3 +169,16 @@ class SkillLegalSizeDeliveryTests(SkillsCase):
         past = self.call('skill_load', {'name': 'fixture-skill', 'offset': 99})
         self.assertTrue(past.is_error)
         self.assertIn('10', str(past.content))
+
+
+class SkillReadFileSkillMdTests(SkillsCase):
+    def test_reading_skill_md_is_an_error_that_points_to_skill_load(self):
+        self.stored(name='stored')
+        self.builtin('builtin')
+        for name in ('stored', 'builtin'):
+            with self.subTest(name=name):
+                result = self.call('skill_read_file', {'name': name, 'path': 'SKILL.md'})
+                self.assertTrue(result.is_error)
+                self.assertIn('skill_load', str(result.content))
+                self.assertIn('reference.md', str(result.content))
+                self.assertNotIn('BODY-ORCHID-731', str(result.content))

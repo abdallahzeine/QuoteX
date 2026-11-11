@@ -105,8 +105,8 @@ class AgentActionsTests(TestCase):
         self.assertEqual(self.req('post',f'mcp-servers/{row.pk}/test/',{}).status_code,501)
         response=self.req('get','skills/')
         self.assertEqual(response.status_code,200)
-        self.assertEqual({s['name'] for s in response.json()},
-                         {'quote-to-cash','catalogue-maintenance'})
+        self.assertTrue({'quote-to-cash','catalogue-maintenance'}
+                        <= {s['name'] for s in response.json()})  # more built-ins may ship
         self.assertTrue(all(s['source']=='builtin' for s in response.json()))
         self.assertTrue(all('body' not in s for s in response.json()))
 

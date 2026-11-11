@@ -5,6 +5,36 @@ from django.test import SimpleTestCase
 from agent.skills import registry
 from agent.skills.parser import parse_skill_md
 from agent.tools.erp import erp_tools
+from agent.tools.registry import static_tools
+
+PREFIXES = r'(?:quote|product|customer|company|tax|sales_order|delivery_note|invoice)'
+# Fields the bodies name that are only in tool OUTPUT (quote_get / invoice_get payloads).
+OUTPUT_FIELDS = {'tax_profile'}
+
+
+def identifiers(body):
+    """Every identifier that looks like a tool or field name: backticked words with an
+    underscore (or a call), and any bare word_word token on an ERP prefix."""
+    found = set(re.findall(r'`([a-z][a-z0-9_]*)(?:\(\))?`', body))
+    found |= set(re.findall(rf'\b({PREFIXES}_[a-z_]+)\b', body))
+    return {name for name in found if '_' in name}
+
+
+def schema_fields():
+    """Every property name in every tool input schema."""
+    names = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            names.update(node.get('properties', {}))
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+    for tool in static_tools():
+        walk(tool.input_schema)
+    return names
 
 
 class BuiltinSkillAcceptanceTests(SimpleTestCase):
@@ -44,9 +74,18 @@ class BuiltinSkillAcceptanceTests(SimpleTestCase):
         self.assertRegex(body.lower(), r'(permanent|destruct|delet)')
 
     def test_referenced_tool_names_exist_in_current_catalogue(self):
-        names = {t.name for t in erp_tools()}
+        known = {t.name for t in static_tools()} | schema_fields() | OUTPUT_FIELDS
         for name in ('quote-to-cash', 'catalogue-maintenance'):
             body = self.read(name)
-            # Only explicit calls: prose and JSON field names are not tool declarations.
-            mentioned = set(re.findall(r'\b((?:quote|product|customer|company|tax|sales_order|delivery_note|invoice)_[a-z_]+)\s*\(', body))
-            self.assertFalse(mentioned - names, f'Unknown ERP calls: {mentioned - names}')
+            candidates = identifiers(body)
+            self.assertTrue(candidates & {t.name for t in erp_tools()},
+                            f'{name}: no tool name recognised; the scan is broken')
+            self.assertFalse(candidates - known, f'{name}: unknown identifiers {candidates - known}')
+
+    def test_the_scan_catches_a_typo_and_a_missing_tool(self):
+        known = {t.name for t in static_tools()} | schema_fields() | OUTPUT_FIELDS
+        for text in ('Call `quote_updat` next.', 'then invoice_set_paymnt with paid=true',
+                     'use product_serch', 'call `quote_get()` then `sales_order_make`'):
+            with self.subTest(text=text):
+                self.assertTrue(identifiers(text) - known)
+        self.assertFalse(identifiers('Call `quote_get` then quote_update (customer_id, tax_id).') - known)

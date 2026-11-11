@@ -231,3 +231,60 @@ class BrokenBuiltinTests(SkillsCase):
         self.builtin('good-one')
         with self.assertNoLogs('agent', level='WARNING'):
             self.assertEqual(len(registry.builtin_skills()), 1)
+
+
+class BuiltinReferenceContainmentTests(SkillsCase):
+    """read_file's own containment check, with a built-in that loads fine (the listing and
+    the bundle validation cannot be what refuses the escape)."""
+
+    def test_a_reference_that_becomes_an_escaping_symlink_is_refused_by_read_file(self):
+        folder = self.builtin()
+        self.assertEqual(registry.load_skill('fixture-skill').files, ('reference.md',))
+        outside = self.root / 'outside.md'
+        outside.write_text('OUTSIDE-SECRET', encoding='utf-8')
+        try:
+            (folder / 'escape.md').symlink_to(outside)
+        except OSError as error:
+            self.skipTest(f'Symlink creation unavailable: {error.__class__.__name__}')
+        with patch.object(registry, '_builtin_bundle',
+                          side_effect=AssertionError('read_file must not rely on bundle validation')):
+            with self.assertRaises(registry.SkillNotFound) as error:
+                registry.read_file('fixture-skill', 'escape.md')
+            self.assertEqual(registry.read_file('fixture-skill', 'reference.md'), 'REFERENCE-AMBER-992')
+        self.assertNotIn('OUTSIDE-SECRET', str(error.exception))
+
+    def test_a_directory_symlink_to_outside_cannot_be_read_through(self):
+        folder = self.builtin()
+        registry.load_skill('fixture-skill')
+        outside = self.root / 'outside'
+        outside.mkdir()
+        (outside / 'secret.md').write_text('OUTSIDE-SECRET', encoding='utf-8')
+        try:
+            (folder / 'refs').symlink_to(outside, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f'Symlink creation unavailable: {error.__class__.__name__}')
+        with self.assertRaises(registry.SkillNotFound):
+            registry.read_file('fixture-skill', 'refs/secret.md')
+
+    def test_containment_is_checked_even_when_the_listing_names_the_path(self):
+        folder = self.builtin()
+        outside = self.root / 'outside.md'
+        outside.write_text('OUTSIDE-SECRET', encoding='utf-8')
+        try:
+            (folder / 'escape.md').symlink_to(outside)
+        except OSError as error:
+            self.skipTest(f'Symlink creation unavailable: {error.__class__.__name__}')
+        with patch.object(registry, '_builtin_file_paths', return_value=['escape.md', 'reference.md']):
+            with self.assertRaises(registry.SkillNotFound):
+                registry.read_file('fixture-skill', 'escape.md')
+
+    def test_skill_md_is_not_a_reference_and_points_to_skill_load(self):
+        self.builtin('builtin')
+        self.stored(name='stored')
+        for name in ('builtin', 'stored'):
+            for path in ('SKILL.md', 'skill.md', 'refs/SKILL.md'):
+                with self.subTest(name=name, path=path), self.assertRaises(registry.SkillNotFound) as error:
+                    registry.read_file(name, path)
+                self.assertIn('skill_load', str(error.exception))
+                self.assertIn('reference.md', str(error.exception))
+                self.assertNotIn('BODY-ORCHID-731', str(error.exception))

@@ -224,3 +224,41 @@ class SkillHttpTests(SkillsCase):
         self.assertEqual(self.req('patch', f'{row.pk}/', {'files': ok}).status_code, 200)
         row.refresh_from_db()
         self.assertEqual(row.files.count(), len(GOOD_NAMES))
+
+    def test_post_to_a_skill_detail_is_refused_for_every_caller(self):
+        row = self.stored()
+        for actor, expected in ((None, 403), (self.user, 403), (self.staff, 405)):
+            self.client.force_authenticate(actor)
+            with self.subTest(actor=bool(actor), expected=expected):
+                self.assertEqual(self.req('post', f'{row.pk}/', {}).status_code, expected)
+
+    def test_editor_file_count_boundary_is_50(self):
+        row = self.create()
+        files = lambda n: [{'path': f'f{i}.md', 'content': 'x'} for i in range(n)]
+        self.assertEqual(self.req('patch', f'{row.pk}/', {'files': files(50)}).status_code, 200)
+        self.assertEqual(self.req('patch', f'{row.pk}/', {'files': files(51)}).status_code, 400)
+        self.assertEqual(self.req('post', data={'name': 'too-many', 'description': 'd',
+                                                'files': files(51)}).status_code, 400)
+        row.refresh_from_db()
+        self.assertEqual(row.files.count(), 50)
+
+    def test_editor_total_bytes_boundary_counts_skill_md_and_files(self):
+        from django.test import override_settings
+        from agent.skills.parser import render_skill_md
+        row = self.create()
+        skill_md = len(render_skill_md(registry.management_bundle(row.name).skill).encode())
+        files = [{'path': 'a.md', 'content': 'a' * 100}, {'path': 'b.md', 'content': 'b' * 100}]
+        for total, expected in ((skill_md + 200, 200), (skill_md + 199, 400)):
+            with self.subTest(total=total), override_settings(AGENT={'SKILLS': {'max_total_bytes': total}}):
+                self.assertEqual(self.req('patch', f'{row.pk}/', {'files': files}).status_code, expected)
+        row.refresh_from_db()
+        self.assertEqual(row.files.count(), 2)
+
+    def test_editor_per_file_bytes_boundary_is_in_bytes_not_characters(self):
+        from django.test import override_settings
+        row = self.create()
+        with override_settings(AGENT={'SKILLS': {'max_file_bytes': 300}}):
+            ok = [{'path': 'a.md', 'content': 'ع' * 150}]
+            over = [{'path': 'a.md', 'content': 'ع' * 151}]
+            self.assertEqual(self.req('patch', f'{row.pk}/', {'files': ok}).status_code, 200)
+            self.assertEqual(self.req('patch', f'{row.pk}/', {'files': over}).status_code, 400)
