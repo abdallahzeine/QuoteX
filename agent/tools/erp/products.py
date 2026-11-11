@@ -1,14 +1,16 @@
-"""Product catalogue tools (SPEC 8.3). Contract stub: the declarations are final, the
-handlers are not written yet. Follow ``taxes.py``.
+"""Product catalogue tools (SPEC 8.3).
 
 The tool name ``manufacturer`` is the wire name ``manfacturer`` (``_adapter.SPELLING``,
-applied in both directions). Refs: ``record_ref("product", id, name)``. Payloads:
-``payloads.products.product_payload``, ``bulk_delete_payload``.
+applied in both directions).
 """
 
-from agent.tools.base import Risk
+from backend.payloads.products import bulk_delete_payload, product_payload
+from backend.services import products
 
-from ._adapter import PAGE_ARG, erp_tool, id_arg, text_arg
+from agent.tools.base import Risk, ToolResult
+
+from ._adapter import (PAGE_ARG, erp_tool, id_arg, page_result, record_ref, record_result,
+                       text_arg, to_tool_names, to_wire)
 
 PRODUCT_ID = id_arg("product")
 MONEY = 'An amount with up to two decimals, as a string, e.g. "125.50".'
@@ -25,43 +27,55 @@ FIELDS = {
 REQUIRED = ("name", "cost_price", "selling_price")
 PRODUCT_SCHEMA = {"type": "object", "properties": FIELDS, "required": list(REQUIRED),
                   "additionalProperties": False}
+WIRE_FIELDS = ("name", "description", "product_type", "manfacturer", "model_number",
+               "cost_price", "selling_price")
+
+
+def _ref(product):
+    return record_ref("product", product.id, product.name)
 
 
 def _search(ctx, args):
-    """``products.list_products(search, page)``; ``page_result(page, product_payload,
-    kind="product", noun="product")``."""
-    raise NotImplementedError
+    page = products.list_products(search=args.get("search", "").strip(),
+                                  page=args.get("page", 1))
+    return page_result(page, product_payload, kind="product", noun="product")
 
 
 def _get(ctx, args):
-    """``products.get_product(product_id)``; ``product_payload``."""
-    raise NotImplementedError
+    product = products.get_product(args["product_id"])
+    return record_result(product_payload(product), ref=_ref(product),
+                         summary=f'Product "{product.name}".')
 
 
 def _create(ctx, args):
-    """``products.create_product(to_wire(args))``; ``product_payload``."""
-    raise NotImplementedError
+    product = products.create_product(to_wire(args))
+    return record_result(product_payload(product), ref=_ref(product),
+                         summary=f'Created product "{product.name}".')
 
 
 def _bulk_create(ctx, args):
-    """``products.create_products([to_wire(row) for row in args["products"]])``; content
-    ``{"created": [product_payload...]}``, one ref per product. Nothing is saved when a
-    row fails: the error details list ``{"index", "fields"}`` per bad row."""
-    raise NotImplementedError
+    created = products.create_products([to_wire(row) for row in args["products"]])
+    content = {"created": [to_tool_names(product_payload(product)) for product in created]}
+    count = len(created)
+    return ToolResult(content=content, refs=[_ref(product) for product in created],
+                      summary=f"Created {count} product{'' if count == 1 else 's'}.")
 
 
 def _update(ctx, args):
-    """``products.get_product`` merged with the given fields (as ``taxes._update``), then
-    ``products.update_product``; ``product_payload``."""
-    raise NotImplementedError
+    current = product_payload(products.get_product(args["product_id"]))
+    data = {field: current[field] for field in WIRE_FIELDS}
+    data |= to_wire(args, exclude=("product_id",))
+    product = products.update_product(args["product_id"], data)
+    return record_result(product_payload(product), ref=_ref(product),
+                         summary=f'Updated product "{product.name}".')
 
 
 def _delete(ctx, args):
-    """``products.delete_products(product_ids)``; content ``bulk_delete_payload``: the
-    counts ``deleted``, ``blocked`` and ``not_found`` (the service returns no ids);
-    ``is_error`` only when nothing was deleted; summary counts each."""
-    raise NotImplementedError
-
+    result = products.delete_products(args["product_ids"])
+    summary = (f"{result.deleted} deleted, {result.blocked} blocked (used on documents), "
+               f"{result.not_found} not found.")
+    return ToolResult(content=bulk_delete_payload(result), summary=summary,
+                      is_error=result.deleted == 0)
 
 TOOLS = (
     erp_tool(
