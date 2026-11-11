@@ -92,11 +92,14 @@ class SkillStorageTests(SkillsCase):
             self.check_export(row.name, row.body)
 
     def test_export_builtin_and_stored_override(self):
-        self.builtin()
+        folder = self.builtin()
+        path = folder / 'SKILL.md'
+        path.write_text(path.read_text(encoding='utf-8').replace(
+            '---\nBODY', 'license: MIT\n---\nBODY'), encoding='utf-8')
         settings = AgentSettings.load()
         settings.disabled_builtin_skills = ['fixture-skill']
         settings.save()
-        self.check_export('fixture-skill', 'BODY-ORCHID-731')
+        self.check_export('fixture-skill', 'BODY-ORCHID-731', metadata={'license': 'MIT'})
         row = self.stored(body='stored override', enabled=False)
         self.check_export(row.name, row.body)
 
@@ -111,13 +114,16 @@ class SkillStorageTests(SkillsCase):
         with self.assertRaises((importer.SkillImportError, registry.SkillNotFound)):
             importer.export_zip(row.name)
 
-    def check_export(self, name, body):
+    def check_export(self, name, body, *, metadata=None):
         data = importer.export_zip(name)
         with ZipFile(BytesIO(data)) as output:
             self.assertEqual(set(output.namelist()), {name+'/SKILL.md', name+'/reference.md'})
             self.assertEqual(output.read(name+'/reference.md').decode('utf-8'), 'REFERENCE-AMBER-992')
         bundle = importer.read_upload('export.zip', data)
         self.assertEqual((bundle.skill.name, bundle.skill.body), (name, body))
+        if metadata is not None:
+            # Builtins retain YAML without passing through the metadata-less Skill row.
+            self.assertEqual(bundle.skill.metadata, metadata)
         self.assertEqual(bundle.files['reference.md'], 'REFERENCE-AMBER-992')
 
     def snapshot(self):
