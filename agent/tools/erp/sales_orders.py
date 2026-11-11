@@ -1,47 +1,63 @@
-"""Sales order tools (SPEC 8.3). Contract stub: the declarations are final, the handlers
-are not written yet. Follow ``taxes.py``.
+"""Sales order tools (SPEC 8.3).
 
-Refs: ``record_ref("sales_order", id, order_number)``. Payloads:
-``payloads.sales_orders.sales_order_list_payload``, ``sales_order_detail_payload``; the
-revert returns the quote (``payloads.quotes.quote_detail_payload``, ref to the quote).
+Refs: ``record_ref("sales_order", id, order_number)``; the revert returns the quote.
 """
 
-from agent.tools.base import Risk
+from backend.payloads.quotes import quote_detail_payload
+from backend.payloads.sales_orders import sales_order_detail_payload, sales_order_list_payload
+from backend.services import sales_orders
 
-from ._adapter import DATE_ARG, PAGE_ARG, erp_tool, id_arg, text_arg
+from agent.tools.base import ObjectRef, Risk, ToolResult
+
+from ._adapter import (DATE_ARG, PAGE_ARG, erp_tool, id_arg, page_result, record_ref,
+                       record_result, text_arg, to_tool_names)
 
 ORDER_ID = id_arg("sales order")
 
 
+def _ref(order):
+    return record_ref("sales_order", order.id, order.order_number)
+
+
+def _detail(order, summary):
+    return record_result(sales_order_detail_payload(order), ref=_ref(order), summary=summary)
+
+
 def _list(ctx, args):
-    """``sales_orders.list_sales_orders(customer=customer_name, status, date_from, date_to,
-    page)``; ``page_result(..., kind="sales_order", noun="sales order",
-    label=lambda row: row["order_number"])``."""
-    raise NotImplementedError
+    page = sales_orders.list_sales_orders(
+        customer=args.get("customer_name", "").strip(), status=args.get("status", ""),
+        date_from=args.get("date_from"), date_to=args.get("date_to"), page=args.get("page", 1))
+    return page_result(page, sales_order_list_payload, kind="sales_order", noun="sales order",
+                       label=lambda row: row["order_number"])
 
 
 def _get(ctx, args):
-    """``sales_orders.get_sales_order(sales_order_id)``; ``sales_order_detail_payload``."""
-    raise NotImplementedError
+    order = sales_orders.get_sales_order(args["sales_order_id"])
+    return _detail(order, f"Sales order {order.order_number} ({order.status}).")
 
 
 def _create(ctx, args):
-    """``sales_orders.create_sales_order_from_quote(quote_id)``; ``sales_order_detail_payload``.
-    An already converted quote is a RuleViolation whose details carry ``sales_order``."""
-    raise NotImplementedError
+    order = sales_orders.create_sales_order_from_quote(args["quote_id"])
+    return _detail(order, f"Created sales order {order.order_number} from quote "
+                          f"#{order.quote_id}.")
 
 
 def _set_status(ctx, args):
-    """``sales_orders.set_sales_order_status(sales_order_id, status)``."""
-    raise NotImplementedError
+    order = sales_orders.set_sales_order_status(args["sales_order_id"], args["status"])
+    return _detail(order, f"Sales order {order.order_number} is now {order.status}.")
 
 
 def _revert(ctx, args):
-    """``sales_orders.get_sales_order`` for the label, then
-    ``sales_orders.revert_sales_order``; content ``{"reverted": {kind, id, label},
-    "quote": quote_detail_payload(quote)}``, refs to the order (no url) and the quote."""
-    raise NotImplementedError
-
+    order = sales_orders.get_sales_order(args["sales_order_id"])
+    quote = sales_orders.revert_sales_order(order.id)
+    # The order no longer exists, so its ref has no url.
+    order_ref = ObjectRef("sales_order", order.id, order.order_number, "")
+    quote_ref = record_ref("quote", quote.id, f"Quote #{quote.id}")
+    content = {"reverted": {"kind": "sales_order", "id": order.id, "label": order.order_number},
+               "quote": to_tool_names(quote_detail_payload(quote))}
+    return ToolResult(content=content, refs=(order_ref, quote_ref),
+                      summary=f"Reverted sales order {order.order_number}; quote "
+                              f"#{quote.id} can be edited again.")
 
 TOOLS = (
     erp_tool(
