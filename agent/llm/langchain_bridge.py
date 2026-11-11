@@ -9,7 +9,10 @@ ToolUseStarted events and one final Completed.
 
 Tool arguments are parsed strictly with ``json.loads`` (LangChain's own parsing accepts
 partial JSON). Arguments that are not a JSON object become
-``ToolUseBlock(input={}, invalid_arguments=<raw text>)``; they are replayed verbatim.
+``ToolUseBlock(input={}, invalid_arguments=<raw text>)``. Such a call is replayed with
+``{}`` as its arguments, in block order with the valid ones: some local servers parse every
+earlier tool call's arguments as JSON and reject the whole request otherwise. The raw text
+reaches the model through the call's error tool result (``runtime.dispatcher``).
 """
 
 import json
@@ -44,14 +47,11 @@ def _user(message: Message) -> list:
 
 
 def _assistant(message: Message) -> list:
-    uses = tool_uses(message)
     return [AIMessage(
         content=text_of(message),
-        tool_calls=[{"type": "tool_call", "id": use.id, "name": use.name, "args": dict(use.input)}
-                    for use in uses if use.invalid_arguments is None],
-        invalid_tool_calls=[{"type": "invalid_tool_call", "id": use.id, "name": use.name,
-                             "args": use.invalid_arguments, "error": None}
-                            for use in uses if use.invalid_arguments is not None],
+        tool_calls=[{"type": "tool_call", "id": use.id, "name": use.name,
+                     "args": {} if use.invalid_arguments is not None else dict(use.input)}
+                    for use in tool_uses(message)],
     )]
 
 

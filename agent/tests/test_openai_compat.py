@@ -104,7 +104,7 @@ class RequestTranslationTests(SimpleTestCase):
                 {"type": "function", "id": "call_1",
                  "function": {"name": "tax_list", "arguments": '{"page": 2}'}},
                 {"type": "function", "id": "call_2",
-                 "function": {"name": "tax_list", "arguments": '{"page": '}},
+                 "function": {"name": "tax_list", "arguments": "{}"}},
             ]},
             {"role": "tool", "tool_call_id": "call_1", "content": '{"count": 0}'},
             {"role": "tool", "tool_call_id": "call_2",
@@ -122,6 +122,26 @@ class RequestTranslationTests(SimpleTestCase):
         self.assertEqual(body["temperature"], 0.7)
         self.assertNotIn("tools", body)
         self.assertEqual(recorder.requests[0].headers["authorization"], "Bearer not-needed")
+
+    def test_invalid_arguments_are_replayed_as_an_empty_object_in_block_order(self):
+        # Some local servers parse earlier tool-call arguments as JSON and reject the whole
+        # request; the raw text reaches the model through the error tool result instead.
+        recorder = Recorder(sse("text_stream.sse"))
+        messages = [Message("user", [TextBlock("go")]),
+                    Message("assistant", [
+                        ToolUseBlock("bad", "tax_list", {}, invalid_arguments="{'page': 1"),
+                        ToolUseBlock("ok", "tax_list", {"page": 1})]),
+                    Message("user", [ToolResultBlock("bad", "Not JSON: {'page': 1", True),
+                                     ToolResultBlock("ok", "[]")])]
+        list(provider(recorder).stream(simple_request(messages=messages)))
+        sent = recorder.body()["messages"]
+        self.assertEqual([(call["id"], call["function"]["arguments"])
+                          for call in sent[2]["tool_calls"]],
+                         [("bad", "{}"), ("ok", '{"page": 1}')])
+        for call in sent[2]["tool_calls"]:
+            json.loads(call["function"]["arguments"])
+        self.assertEqual(sent[3], {"role": "tool", "tool_call_id": "bad",
+                                   "content": "Error: Not JSON: {'page': 1"})
 
     def test_assistant_tool_call_without_text_sends_null_content(self):
         recorder = Recorder(sse("text_stream.sse"))

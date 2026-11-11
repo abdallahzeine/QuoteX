@@ -35,7 +35,8 @@ class ToolUseBlock:
 
     ``invalid_arguments`` holds the raw argument text when the model sent arguments that
     are not a JSON object (SPEC 6.4). ``input`` is then ``{}``. The dispatcher answers such
-    a call with an error result without running the tool; adapters replay the raw text.
+    a call with an error result quoting the raw text, without running the tool; adapters
+    replay the call with ``{}`` as its arguments, never the raw text.
     """
 
     id: str

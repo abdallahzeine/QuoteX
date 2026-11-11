@@ -6,7 +6,9 @@ Lifecycle of the ``tool_use`` blocks of one assistant message (``message_seq``):
 1. ``resolve`` first decides every block that has no ``ToolCall`` row yet and records it:
    - unknown name, ``invalid_arguments`` set, or arguments failing ``input_schema``
      (jsonschema with format checking): status ``failed``, decided_by VALIDATION, and an
-     error result telling the model what to fix;
+     error result telling the model what to fix. For ``invalid_arguments`` that is
+     ``INVALID_ARGUMENTS`` with the raw text (cut to 500 characters): the adapters replay
+     such a call with ``{}``, so this result is the only place the model sees what it sent;
    - ``permissions.decide`` DENY: ``denied``; ASK: ``pending_approval`` plus a
      ``tool.approval_required`` event; ALLOW: ``approved``.
 2. If any call of the message is ``pending_approval``, ``resolve`` returns
@@ -37,6 +39,8 @@ from agent.tools.base import ToolResult
 from agent.tools.registry import Catalogue
 
 NOT_EXECUTED = "Not executed: the run was stopped."
+INVALID_ARGUMENTS = ("The arguments were not a valid JSON object: {raw}\n"
+                     "Call the tool again with the arguments as one JSON object.")
 OUTCOME_UNKNOWN = "Outcome unknown: the run stopped while this call was running. " \
                   "Verify the record before retrying."
 

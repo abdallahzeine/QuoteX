@@ -10,8 +10,8 @@ from django.test import SimpleTestCase
 
 from agent.llm.base import ProviderError, ProviderErrorKind
 from agent.llm.types import (Completed, Message, ModelRequest, StopReason, SystemPart,
-                             TextBlock, TextDelta, ToolResultBlock, ToolSpec, ToolUseStarted,
-                             text_of, tool_uses)
+                             TextBlock, TextDelta, ToolResultBlock, ToolSpec, ToolUseBlock,
+                             ToolUseStarted, text_of, tool_uses)
 from agent.tests.live import live_provider, live_test, live_values, with_retry
 
 TAX_LIST = ToolSpec(
@@ -74,6 +74,20 @@ class LiveAdapterTests(SimpleTestCase):
         self.assertEqual(final.stop_reason, StopReason.END)
         self.assertEqual(tool_uses(final.message), ())
         self.assertIn("zephyrland", text_of(final.message).lower())
+
+    def test_replayed_invalid_call_and_error_result_get_a_normal_reply(self):
+        # The adapter replays an unparseable call with "{}"; servers that parse earlier
+        # tool-call arguments must accept the request.
+        bad = ToolUseBlock("call_bad_args", "tax_list", {}, invalid_arguments='{"search": "VA')
+        history = [ASK_FOR_VAT, Message("assistant", [bad]), Message("user", [ToolResultBlock(
+            bad.id, 'The arguments were not a valid JSON object: {"search": "VA\n'
+                    'Call the tool again with the arguments as one JSON object.',
+            is_error=True)])]
+        final = stream(live_provider(), request(history))[-1]
+        self.assertIsInstance(final, Completed)
+        self.assertTrue(text_of(final.message) or tool_uses(final.message))
+        for call in tool_uses(final.message):
+            self.assertEqual(call.name, "tax_list")
 
     def test_check_reports_success_and_tool_support(self):
         result = live_provider().check()
