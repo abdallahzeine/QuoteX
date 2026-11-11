@@ -60,6 +60,9 @@ def _validation(tool, block, invalid_template):
         validate_arguments(tool.input_schema, dict(block.input))
     except ValidationError as error:
         return f'Invalid arguments for {block.name}: {error.message}'
+    except Exception:  # a schema the validator cannot run (unknown type, bad pattern, bad $ref)
+        logger.exception('The input schema of %s cannot be used', block.name)
+        return f'Cannot check the arguments of {block.name}: its input schema is unusable.'
     return ''
 
 
