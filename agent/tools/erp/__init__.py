@@ -11,7 +11,10 @@ with the reason it needs no tool.
 
 from importlib import import_module
 
-ERP_MODULES = ("taxes",)
+ERP_MODULES = (
+    "taxes", "customers", "companies", "products", "quotes", "sales_orders",
+    "delivery_notes", "invoices", "dashboard", "print_templates",
+)
 
 UNUSED_SERVICE_FUNCTIONS = {
     "customers.search_customers": "Selector for the quote form; customer_search pages instead.",
