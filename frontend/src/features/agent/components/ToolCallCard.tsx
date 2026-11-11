@@ -13,6 +13,10 @@ export default function ToolCallCard({ call }: { call: ToolCall }) {
         <span>{call.name}</span>
         <span className="agent-muted">{call.status.replaceAll("_", " ")}</span>
       </button>
+      <p className="agent-muted">
+        Source: {call.source} / {call.risk}{" "}
+        {(call.source === "web" || call.source?.startsWith("mcp:")) && <strong>EXTERNAL</strong>}
+      </p>
       {call.result_summary || call.summary ? (
         <p>{call.result_summary || call.summary}</p>
       ) : null}

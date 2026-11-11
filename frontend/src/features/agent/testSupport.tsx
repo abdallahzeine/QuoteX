@@ -42,8 +42,8 @@ export const settings = { default_permission_mode: 'auto', custom_instructions: 
   disabled_builtin_skills: [], limits: {} }
 export const server = { id: 3, name: 'Warehouse', slug: 'warehouse', transport: 'stdio', command: 'mcp-server',
   args: [], url: '', approval: 'ask', disabled_tools: [], timeout_s: 30, enabled: true, status: 'ok',
-  last_error: '', tools_cache: [], tools_fetched_at: stamp, has_env: true, env_hints: { TOKEN: '…abcd' },
-  has_headers: true, header_hints: { Authorization: '…abcd' } }
+  last_error: '', tools_cache: [], tools_fetched_at: stamp, has_env: true, env_hint: { TOKEN: '…abcd' },
+  has_headers: true, headers_hint: { Authorization: '…abcd' } }
 export const skill = { name: 'quote-to-cash', description: 'Quote workflow', source: 'builtin', enabled: true,
   files: [], skill_id: null, overrides_builtin: false }
 export const memory = { id: 4, scope: 'user', kind: 'preference', title: 'My note', content: 'Use concise replies',

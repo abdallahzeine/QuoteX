@@ -115,9 +115,9 @@ export type Server = {
   status: string;
   last_error: string;
   has_env: boolean;
-  env_hints: Record<string, string>;
+  env_hint: Record<string, string>;
   has_headers: boolean;
-  header_hints: Record<string, string>;
+  headers_hint: Record<string, string>;
   tools_cache: unknown[];
 };
 export type Skill = {
@@ -152,7 +152,7 @@ export type Tool = {
   description: string;
   risk: string;
   source: string;
-  policy: string;
+  policy: string | null;
   available: boolean;
   reason: string;
 };

@@ -358,6 +358,9 @@ export default function AgentSettingsPage() {
                   <>
                     {editor.kind === "connection" && (
                       <>
+                        <p className="agent-muted">
+                          Conversation content and tool results are sent to this provider.
+                        </p>
                         <label>
                           Preset
                           <select
@@ -401,12 +404,12 @@ export default function AgentSettingsPage() {
                     {editor.kind === "server" && (
                       <p className="agent-muted">
                         Saved environment:{" "}
-                        {Object.entries((editor.data.env_hints ?? {}) as Data)
+                        {Object.entries((editor.data.env_hint ?? {}) as Data)
                           .map(([k, v]) => `${k}: ${v}`)
                           .join(", ") || "none"}
                         . Saved headers:{" "}
                         {Object.entries(
-                          (editor.data.header_hints ?? {}) as Data,
+                          (editor.data.headers_hint ?? {}) as Data,
                         )
                           .map(([k, v]) => `${k}: ${v}`)
                           .join(", ") || "none"}
@@ -638,30 +641,25 @@ export default function AgentSettingsPage() {
                           <select
                             className="select"
                             disabled={busy}
-                            value={t.policy}
+                            value={t.policy ?? ""}
                             onChange={(e) => {
                               const rule = e.target.value;
                               void act(async () => {
                                 await api.setToolPolicies([
                                   { tool_name: t.name, rule },
                                 ]);
-                                setTools((ts) =>
-                                  ts.map((x) =>
-                                    x.name === t.name
-                                      ? { ...x, policy: rule }
-                                      : x,
-                                  ),
-                                );
+                                setTools(await api.listTools());
                               }, false);
                             }}
                           >
+                            <option value="" disabled>Mode default</option>
                             {["allow", "ask", "deny"].map((r) => (
                               <option key={r}>{r}</option>
                             ))}
                           </select>
                         </label>
                       ) : (
-                        <p>{t.policy}</p>
+                        <p>{t.policy ?? "Mode default"}</p>
                       )}
                     </div>
                   ))}

@@ -410,6 +410,13 @@ export default function AgentChatPage() {
             )}
           </p>
         )}
+        {conversation && !chosen?.enabled && (
+          <p className="agent-notice" role="status">
+            {conversation.connection
+              ? "The connection is unavailable or disabled. Choose an enabled connection before sending."
+              : "The connection was removed. Choose an enabled connection before sending."}
+          </p>
+        )}
         <div className="agent-thread" aria-label="Messages">
           {!loading && !display.length && (
             <div className="agent-empty">
@@ -435,7 +442,7 @@ export default function AgentChatPage() {
           {[...audit.values()].map((call) => (
             <div key={call.id}>
               <ToolCallCard call={call} />
-              {call.status === "pending_approval" &&
+              {status === "awaiting_approval" && call.status === "pending_approval" &&
                 run?.pending_approvals?.some((p) => p.id === call.id) && (
                   <ApprovalPrompt
                     call={call}
@@ -484,7 +491,7 @@ export default function AgentChatPage() {
           className="agent-composer"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!selected || !draft.trim() || active) return;
+            if (!selected || !draft.trim() || active || !chosen?.enabled) return;
             const cid = selected,
               text = draft.trim(),
               current = epoch.current;
@@ -520,15 +527,22 @@ export default function AgentChatPage() {
                 value={conversation?.connection ?? ""}
                 onChange={(e) => {
                   const c = connections.find(
-                    (c) => c.id === Number(e.target.value),
+                    (c) => c.enabled && (e.target.value === "__default"
+                      ? c.is_default : c.id === Number(e.target.value)),
                   );
+                  if (!c) return;
                   void patch({
-                    connection: c?.id ?? null,
-                    model: c?.default_model ?? "",
+                    connection: c.id,
+                    model: c.default_model,
                   });
                 }}
               >
-                <option value="">Workspace default</option>
+                <option value="" disabled>
+                  {conversation?.connection ? "Connection unavailable" : "Connection removed"}
+                </option>
+                <option value="__default" disabled={!connections.some(c => c.enabled && c.is_default)}>
+                  Workspace default
+                </option>
                 {connections
                   .filter((c) => c.enabled)
                   .map((c) => (
@@ -606,7 +620,7 @@ export default function AgentChatPage() {
                   active ||
                   !draft.trim() ||
                   !conversation ||
-                  !connections.length
+                  !chosen?.enabled
                 }
               >
                 Send
