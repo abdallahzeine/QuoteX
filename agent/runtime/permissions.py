@@ -8,7 +8,7 @@ from enum import Enum
 from typing import Collection
 
 from agent.models.choices import DecisionSource, McpApproval, MemoryWriteMode, PermissionMode, PolicyRule
-from agent.tools.base import Tool
+from agent.tools.base import Risk, Tool
 
 
 class Decision(str, Enum):
@@ -55,4 +55,49 @@ def decide(tool: Tool, mode: PermissionMode | str, policy: PolicyRule | str | No
        full_auto     allow  allow  allow        allow
        ============  =====  =====  ===========  ========
     """
-    raise NotImplementedError
+    policy = _value(policy)
+    risk = tool.risk
+    is_memory_write = tool.source == "memory" and risk == Risk.WRITE
+    if policy == PolicyRule.DENY:
+        return _result(Decision.DENY, DecisionSource.POLICY, f"{tool.name} is denied by the tool policy.")
+    if tainted and (risk == Risk.DESTRUCTIVE or is_memory_write):
+        return _result(Decision.ASK, DecisionSource.TAINT,
+                       "This run has read web or MCP content, so this action needs your approval.")
+    if policy in (PolicyRule.ASK, PolicyRule.ALLOW):
+        decision = Decision(policy)
+        return _result(decision, DecisionSource.POLICY, f"The tool policy for {tool.name} is {policy}.")
+    if tool.name in grants:
+        return _result(Decision.ALLOW, DecisionSource.GRANT,
+                       f"You allowed {tool.name} for this conversation.")
+    if is_memory_write:
+        return _memory_write(tool, _value(memory_write_mode))
+    if tool.source.startswith("mcp:"):
+        approval = _value(server_approval)
+        decision = Decision.ALLOW if approval == McpApproval.AUTO else Decision.ASK
+        return _result(decision, DecisionSource.SERVER,
+                       f"The MCP server's approval setting is {approval or 'ask'}.")
+    mode = _value(mode)
+    decision = Decision.ASK if risk in _ASKING[mode] else Decision.ALLOW
+    return _result(decision, DecisionSource.MODE, f"Permission mode {mode}, {risk.value} tool.")
+
+
+_ASKING = {
+    PermissionMode.ASK: (Risk.WRITE, Risk.DESTRUCTIVE),
+    PermissionMode.AUTO: (Risk.DESTRUCTIVE,),
+    PermissionMode.FULL_AUTO: (),
+}
+
+
+def _value(value):
+    return value.value if isinstance(value, Enum) else value
+
+
+def _result(decision: Decision, source: DecisionSource, reason: str) -> PermissionResult:
+    return PermissionResult(decision, source, reason)
+
+
+def _memory_write(tool: Tool, write_mode: str) -> PermissionResult:
+    if write_mode == MemoryWriteMode.OFF:
+        return _result(Decision.DENY, DecisionSource.MEMORY_MODE, "Memory writes are turned off.")
+    decision = Decision.ASK if write_mode == MemoryWriteMode.ASK else Decision.ALLOW
+    return _result(decision, DecisionSource.MEMORY_MODE, f"Memory write mode is {write_mode}.")
