@@ -7,7 +7,8 @@ from .choices import MemoryWriteMode, PermissionMode, PolicyRule, SearchBackendK
 class AgentSettings(models.Model):
     """Workspace agent settings: a single row (pk 1), created on first read (SPEC 5).
 
-    ``limits`` overrides keys of ``agent_conf.LIMITS``. The search key is encrypted.
+    ``limits`` overrides keys of ``agent_conf.LIMITS``. The search key is encrypted;
+    ``search_key_hint`` is its ``crypto.secret_hint``, set with it.
     """
 
     SINGLETON_PK = 1
@@ -20,6 +21,7 @@ class AgentSettings(models.Model):
         max_length=20, choices=SearchBackendKind.choices, default=SearchBackendKind.DUCKDUCKGO
     )
     encrypted_search_key = models.TextField(blank=True)
+    search_key_hint = models.CharField(max_length=4, blank=True)
     search_base_url = models.CharField(max_length=500, blank=True)
     memory_write_mode = models.CharField(
         max_length=10, choices=MemoryWriteMode.choices, default=MemoryWriteMode.AUTO

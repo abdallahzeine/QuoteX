@@ -122,6 +122,17 @@ class ConstraintTests(TestCase):
         self.assertIntegrity(lambda: RunEvent.objects.create(
             run=run, seq=1, type="text.delta", payload={"v": 1}))
 
+    def test_tool_call_is_unique_per_run_message_and_tool_use_id(self):
+        run = Run.objects.create(conversation=self.conversation)
+        fields = dict(name="tax_list", source="erp", risk="read")
+        ToolCall.objects.create(run=run, message_seq=2, tool_use_id="c1", **fields)
+        self.assertIntegrity(lambda: ToolCall.objects.create(
+            run=run, message_seq=2, tool_use_id="c1", **fields))
+        # Providers reuse ids across messages, so the seq tells the calls apart.
+        ToolCall.objects.create(run=run, message_seq=4, tool_use_id="c1", **fields)
+        self.assertIntegrity(lambda: ToolCall.objects.create(
+            run=run, message_seq=None, tool_use_id="c2", **fields))
+
     def test_skill_file_path_is_unique_per_skill(self):
         skill = Skill.objects.create(name="quote-help", description="d", body="b")
         SkillFile.objects.create(skill=skill, path="ref.md", content="x")
@@ -179,8 +190,8 @@ class DeletionTests(TestCase):
         conversation = Conversation.objects.create(owner=user)
         Message.objects.create(conversation=conversation, seq=1, role="user", content=[])
         run = Run.objects.create(conversation=conversation)
-        ToolCall.objects.create(run=run, tool_use_id="c1", name="tax_list", source="erp",
-                                risk="read")
+        ToolCall.objects.create(run=run, message_seq=2, tool_use_id="c1", name="tax_list",
+                                source="erp", risk="read")
         RunEvent.objects.create(run=run, seq=1, type="run.status", payload={})
         memory = MemoryItem.objects.create(scope="user", owner=user, kind="fact", title="t",
                                            source="agent", source_conversation=conversation)
@@ -189,3 +200,31 @@ class DeletionTests(TestCase):
         self.assertFalse(ToolCall.objects.exists() or RunEvent.objects.exists())
         memory.refresh_from_db()
         self.assertIsNone(memory.source_conversation)
+
+
+class FieldTests(TestCase):
+    def test_run_tracks_active_time(self):
+        run = Run.objects.create(conversation=Conversation.objects.create(
+            owner=get_user_model().objects.create_user("a")))
+        self.assertEqual((run.active_seconds, run.active_since), (0, None))
+
+    def test_secret_hints_are_plain_fields(self):
+        connection = LLMConnection.objects.create(name="H", api_key_hint="1234")
+        self.assertEqual(connection.api_key_hint, "1234")
+        server = McpServer.objects.create(name="S", slug="s", env_hints={"TOKEN": "abcd"},
+                                          header_hints={"Authorization": "wxyz"})
+        self.assertEqual((server.env_hints, server.header_hints),
+                         ({"TOKEN": "abcd"}, {"Authorization": "wxyz"}))
+        self.assertEqual(AgentSettings.load().search_key_hint, "")
+
+    def test_connection_remembers_whether_its_model_can_call_tools(self):
+        connection = LLMConnection.objects.create(name="T", default_model="m1")
+        self.assertIsNone(connection.supports_tools())
+        connection.last_check_ok = True
+        connection.last_check_model = "m1"
+        connection.last_check_supports_tools = False
+        self.assertIs(connection.supports_tools(), False)
+        self.assertIs(connection.supports_tools("m1"), False)
+        self.assertIsNone(connection.supports_tools("m2"))  # tested with another model
+        connection.last_check_supports_tools = True
+        self.assertIs(connection.supports_tools(""), True)

@@ -7,7 +7,9 @@ class McpServer(models.Model):
     """A workspace-wide MCP server (SPEC 9.1).
 
     ``encrypted_env`` and ``encrypted_headers`` hold a JSON object encrypted with
-    ``agent.security.crypto.encrypt_json``. ``slug`` names the server in tool names
+    ``agent.security.crypto.encrypt_json``. ``env_hints`` and ``header_hints`` map each
+    variable or header name to ``crypto.secret_hint(value)``, written with the encrypted
+    values, so lists show names and hints without decrypting. ``slug`` names the server in tool names
     (``mcp__<slug>__<tool>``).
     """
 
@@ -19,8 +21,10 @@ class McpServer(models.Model):
     command = models.CharField(max_length=500, blank=True)
     args = models.JSONField(default=list, blank=True)
     encrypted_env = models.TextField(blank=True)
+    env_hints = models.JSONField(default=dict, blank=True)
     url = models.CharField(max_length=500, blank=True)
     encrypted_headers = models.TextField(blank=True)
+    header_hints = models.JSONField(default=dict, blank=True)
     approval = models.CharField(
         max_length=10, choices=McpApproval.choices, default=McpApproval.ASK
     )

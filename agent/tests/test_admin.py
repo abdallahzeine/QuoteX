@@ -13,7 +13,8 @@ class AdminTests(TestCase):
         request.user = make_staff_user(is_superuser=True)
         run = make_run()
         for model, obj in ((Run, run), (ToolCall, ToolCall.objects.create(
-                run=run, tool_use_id="c", name="tax_list", source="erp", risk="read"))):
+                run=run, message_seq=2, tool_use_id="c", name="tax_list", source="erp",
+                risk="read"))):
             with self.subTest(model=model.__name__):
                 model_admin = admin.site._registry[model]
                 self.assertFalse(model_admin.has_add_permission(request))

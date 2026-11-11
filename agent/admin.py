@@ -19,7 +19,8 @@ class ReadOnlyAdmin(admin.ModelAdmin):
 class ToolCallInline(admin.TabularInline):
     model = ToolCall
     extra = 0
-    fields = ("name", "risk", "status", "decided_by", "result_summary", "started_at")
+    fields = ("message_seq", "name", "risk", "status", "decided_by", "result_summary",
+              "started_at")
     readonly_fields = fields
     can_delete = False
     show_change_link = True
@@ -30,8 +31,8 @@ class ToolCallInline(admin.TabularInline):
 
 @admin.register(Run)
 class RunAdmin(ReadOnlyAdmin):
-    list_display = ("id", "conversation", "status", "steps", "tainted", "created_at",
-                    "finished_at")
+    list_display = ("id", "conversation", "status", "steps", "active_seconds", "tainted",
+                    "created_at", "finished_at")
     list_filter = ("status", "tainted")
     search_fields = ("conversation__title", "conversation__owner__username")
     inlines = (ToolCallInline,)

@@ -11,6 +11,14 @@ class LLMConnection(models.Model):
     ``params`` holds ``max_output_tokens``, ``context_window``, optional ``temperature``
     and ``extra`` (passed to the provider untouched). The API key is stored encrypted with
     ``agent.security.crypto``; ``agent.llm.registry.connection_config`` decrypts it.
+    ``api_key_hint`` is ``crypto.secret_hint(key)``, set with the key, so a list never
+    decrypts.
+
+    ``last_check_*`` store the last "Test connection" (``llm.base.ConnectionCheck``):
+    ``last_check_supports_tools`` is None when the check could not tell. SPEC 6.1: a
+    connection whose model cannot call tools can be saved but not used for a conversation
+    (see ``supports_tools``). Changing ``default_model`` does not clear them; the stored
+    ``last_check_model`` says which model was tested.
     """
 
     name = models.CharField(max_length=100, unique=True)
@@ -19,11 +27,17 @@ class LLMConnection(models.Model):
     )
     base_url = models.CharField(max_length=500, blank=True)
     encrypted_api_key = models.TextField(blank=True)
+    api_key_hint = models.CharField(max_length=4, blank=True)
     default_model = models.CharField(max_length=200, blank=True)
     models_cache = models.JSONField(default=list, blank=True)
     params = models.JSONField(default=dict, blank=True)
     is_default = models.BooleanField(default=False)
     enabled = models.BooleanField(default=True)
+    last_check_ok = models.BooleanField(null=True, blank=True)
+    last_check_message = models.TextField(blank=True)
+    last_check_model = models.CharField(max_length=200, blank=True)
+    last_check_supports_tools = models.BooleanField(null=True, blank=True)
+    last_checked_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name="+",
@@ -47,3 +61,12 @@ class LLMConnection(models.Model):
 
     def __str__(self):
         return self.name
+
+    def supports_tools(self, model: str = "") -> bool | None:
+        """Whether the last successful check found that ``model`` (default: the
+        connection's ``default_model``) can call tools; None when that model was never
+        checked successfully, or the check could not tell."""
+        model = model or self.default_model
+        if not self.last_check_ok or self.last_check_model != model:
+            return None
+        return self.last_check_supports_tools
