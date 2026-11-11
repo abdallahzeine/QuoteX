@@ -1,0 +1,170 @@
+"""Bounded upload attacks; never extract or execute uploaded files."""
+import struct
+import warnings
+from io import BytesIO
+from unittest.mock import patch
+from zipfile import ZipInfo, ZipFile
+from django.test import SimpleTestCase, override_settings
+from agent.skills.importer import read_upload, validate_bundle, SkillBundle, SkillImportError
+from agent.tests.skills_support import archive, markdown, parsed
+
+
+class SkillUploadTests(SimpleTestCase):
+    def test_single_case_insensitive_utf8_skill(self):
+        bundle = read_upload('sKiLl.MD', markdown(body='العربية 😀').encode())
+        self.assertEqual(bundle.skill.body, 'العربية 😀')
+        self.assertEqual(dict(bundle.files), {})
+
+    def test_unknown_filename_and_non_utf8_single_upload_rejected(self):
+        for filename, data in [('instructions.md', markdown().encode()),
+                               ('SKILL.md', b'\xff\xfe')]:
+            with self.subTest(filename=filename), self.assertRaises(SkillImportError):
+                read_upload(filename, data)
+
+    def test_import_preserves_extra_yaml_metadata(self):
+        text = markdown().replace('---\nBODY', 'license: MIT\ntags: [quotes, retail]\n---\nBODY')
+        bundle = read_upload('SKILL.md', text.encode())
+        self.assertEqual(bundle.skill.metadata, {'license': 'MIT', 'tags': ['quotes', 'retail']})
+
+    def test_skill_md_bytes_also_obey_file_budget(self):
+        # Metadata is not part of the 50,000-character body allowance.
+        text = markdown().replace('---\nBODY', 'extra: ' + 'x' * (200 * 1024) + '\n---\nBODY')
+        with self.assertRaises(SkillImportError):
+            read_upload('SKILL.md', text.encode())
+
+    def test_fifty_references_plus_skill_md_are_allowed(self):
+        entries = [('SKILL.md', markdown())] + [(f'{i}.md', 'text') for i in range(50)]
+        self.assertEqual(len(read_upload('fixture.zip', archive(entries)).files), 50)
+
+    def test_bundle_rejects_nontext_or_nul_reference(self):
+        for content in (b'bytes-not-text', 'binary\x00text'):
+            with self.subTest(content=repr(content)), self.assertRaises(SkillImportError):
+                validate_bundle(SkillBundle(parsed(), {'ref': content}))
+
+    def test_bundle_nul_path_rejected(self):
+        with self.assertRaises(SkillImportError):
+            validate_bundle(SkillBundle(parsed(), {'nul\x00.md': 'text'}))
+
+    def test_root_and_one_folder_layout(self):
+        for prefix in ('', 'different-folder-name/'):
+            with self.subTest(prefix=prefix):
+                bundle = read_upload('fixture.zip', archive([
+                    (prefix+'SKILL.md', markdown()), (prefix+'refs/guide.md', 'عربي')]))
+                self.assertEqual(bundle.skill.name, 'fixture-skill')
+                self.assertEqual(dict(bundle.files), {'refs/guide.md': 'عربي'})
+
+    def test_script_is_text_and_nothing_is_extracted_or_executed(self):
+        script = 'import os\nos.system("echo forbidden")\nraise RuntimeError("executed")'
+        with patch('os.system', side_effect=AssertionError('executed')), \
+             patch('subprocess.Popen', side_effect=AssertionError('spawned')), \
+             patch.object(ZipFile, 'extractall', side_effect=AssertionError('extracted')), \
+             patch.object(ZipFile, 'extract', side_effect=AssertionError('extracted')):
+            bundle = read_upload('fixture.zip', archive([
+                ('SKILL.md', markdown()), ('scripts/probe.py', script)]))
+        self.assertEqual(bundle.files['scripts/probe.py'], script)
+
+    def test_duplicate_zip_names_rejected(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            data = archive([('SKILL.md', markdown()), ('ref.md', 'one'), ('ref.md', 'two')])
+        self.reject(data)
+
+    def test_symlink_entry_rejected(self):
+        link = ZipInfo('escape.md')
+        link.create_system = 3
+        link.external_attr = (0o120777 << 16)
+        self.reject(archive([('SKILL.md', markdown()), (link, '../outside')]))
+
+    def test_nul_path_in_raw_archive_rejected(self):
+        # ZipInfo truncates NUL names; mutate same-length local AND central names instead.
+        data = archive([('SKILL.md', markdown()), ('nulX.md', 'text')])
+        self.reject(data.replace(b'nulX.md', b'nul\x00.md'))
+
+    def test_forged_uncompressed_size_is_not_trusted(self):
+        data = bytearray(archive([('SKILL.md', markdown()), ('large.md', 'x' * 4096)]))
+        offset = data.find(b'PK\x01\x02')
+        offset = data.find(b'PK\x01\x02', offset + 4)
+        struct.pack_into('<I', data, offset + 24, 1)
+        with override_settings(AGENT={'SKILLS': {'max_file_bytes': 1024}}):
+            self.reject(bytes(data))
+
+    def test_compressed_expansion_budget(self):
+        data = archive([('SKILL.md', markdown()), ('a.md', 'x' * 2048), ('b.md', 'y' * 2048)])
+        self.assertLess(len(data), 1024)
+        with override_settings(AGENT={'SKILLS': {'max_total_bytes': 3000}}):
+            self.reject(data)
+
+    def test_configured_limits_applied_to_upload(self):
+        for limits, entries in [
+            ({'max_files': 1}, [('a', 'a'), ('b', 'b')]),
+            ({'max_file_bytes': 256}, [('a', 'ع' * 129)]),
+            ({'max_total_bytes': 600}, [('a', 'a' * 350), ('b', 'b' * 350)]),
+            ({'max_body_chars': 3}, []), ({'max_description_chars': 3}, [])]:
+            with self.subTest(limits=limits), override_settings(AGENT={'SKILLS': limits}):
+                self.reject(archive([('SKILL.md', markdown())] + entries))
+
+    def test_default_limits(self):
+        for files in ({str(i): 'x' for i in range(51)},
+                      {'large': 'x' * (200 * 1024 + 1)},
+                      {str(i): 'x' * (200 * 1024) for i in range(11)}):
+            with self.subTest(count=len(files)):
+                with self.assertRaises(SkillImportError):
+                    validate_bundle(SkillBundle(parsed(), files))
+
+    def test_valid_file_count_and_byte_boundary(self):
+        validate_bundle(SkillBundle(parsed(), {str(i): 'ع' for i in range(50)}))
+        validate_bundle(SkillBundle(parsed(), {'boundary': 'ع' * (100 * 1024)}))
+
+    def test_invalid_skill_wrapped_as_import_error(self):
+        for text in ('no front matter', markdown(description='x' * 1025), markdown(body='x' * 50001)):
+            with self.subTest(length=len(text)), self.assertRaises(SkillImportError):
+                read_upload('SKILL.md', text.encode())
+
+    def reject(self, data):
+        with self.assertRaises(SkillImportError) as error:
+            read_upload('fixture.zip', data)
+        self.assertTrue(str(error.exception))
+
+
+def unsafe_path(path):
+    def test(self):
+        self.reject(archive([('SKILL.md', markdown()), (path, 'not allowed')]))
+        with self.assertRaises(SkillImportError):
+            validate_bundle(SkillBundle(parsed(), {path: 'not allowed'}))
+    return test
+
+
+for label, path in {'absolute': '/outside.md', 'traversal': '../outside.md',
+                    'inner_traversal': 'refs/../../outside.md', 'backslash': 'refs\\x.md',
+                    'drive': 'C:/outside.md', 'drive_relative': 'C:outside.md',
+                    'unc': '\\\\server\\share.md'}.items():
+    setattr(SkillUploadTests, 'test_path_' + label, unsafe_path(path))
+
+
+def bad_archive(entries):
+    def test(self):
+        self.reject(archive(entries))
+    return test
+
+
+for label, entries in {
+    'no_skill': [('reference.md', 'text')],
+    'multiple_roots': [('a/SKILL.md', markdown()), ('b/SKILL.md', markdown(name='second'))],
+    'nested_skill': [('SKILL.md', markdown()), ('refs/SKILL.md', markdown())],
+    'case_collision': [('SKILL.md', markdown()), ('skill.MD', markdown())],
+    'outside_folder': [('folder/SKILL.md', markdown()), ('outside.md', 'outside')],
+    'ambiguous_reference': [('SKILL.md', markdown()), ('a.md', 'one'), ('./a.md', 'two')],
+    'binary': [('SKILL.md', markdown()), ('binary', b'\x00\xff\x01')],
+    'invalid_utf8': [('SKILL.md', b'\xff\xfe')],
+}.items():
+    setattr(SkillUploadTests, 'test_archive_' + label, bad_archive(entries))
+
+
+def corrupt(data):
+    def test(self):
+        self.reject(data)
+    return test
+
+
+for label, data in {'garbage': b'not a zip', 'truncated': archive([('SKILL.md', markdown())])[:-15]}.items():
+    setattr(SkillUploadTests, 'test_corrupt_' + label, corrupt(data))
