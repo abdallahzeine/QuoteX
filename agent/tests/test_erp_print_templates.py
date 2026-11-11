@@ -166,7 +166,8 @@ class PrintTemplateResetTests(PrintTemplateTestCase):
         self.assertTrue(result.content["is_factory"])
         self.assertEqual(result.content["config"], self.factory())
         self.assert_template_ref(result, "quote")
-        self.assert_uses({"print_template_reset": ("print_templates.reset_print_template",)})
+        self.assert_uses({"print_template_reset": ("print_templates.reset_print_template",
+                                                  "print_templates.get_print_template")})
 
     def test_reset_keeps_other_document_types_and_other_users(self):
         self.saved()
