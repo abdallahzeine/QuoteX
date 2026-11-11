@@ -94,7 +94,7 @@ describe('chat HTTP and accessible interactions', () => {
   })
   it('searches and creates a conversation through the existing list/create contracts', async () => {
     const create = vi.fn(() => conversation)
-    const list = vi.fn((_c: Parameters<Parameters<typeof wire>[0][string]>[0]) => page([conversation]))
+    const list = vi.fn<Parameters<typeof wire>[0][string]>(() => page([conversation]))
     mount({ ...chatHandlers(), 'GET /api/agent/conversations/': list, 'POST /api/agent/conversations/': create })
     const user = userEvent.setup()
     await user.type(await screen.findByRole('textbox', { name: /search.*conversation/i }), 'Acme')
