@@ -65,7 +65,7 @@ from agent.tools.registry import Catalogue
 NOT_EXECUTED = "Not executed: the run was stopped."
 INVALID_ARGUMENTS = ("The arguments were not a valid JSON object: {raw}\n"
                      "Call the tool again with the arguments as one JSON object.")
-OUTCOME_UNKNOWN = "Outcome unknown: the run stopped while this call was running. " \
+OUTCOME_UNKNOWN = "outcome unknown: the run stopped while this call was running. " \
                   "Verify the record before retrying."
 DECLINED = "The user declined this call: {reason}"  # reason "" gives "no reason given"
 POLICY_DENIED = "Denied by workspace policy."
