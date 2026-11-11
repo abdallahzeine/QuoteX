@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ToolCall } from "../api";
 export default function ApprovalPrompt({
   call,
@@ -11,8 +11,12 @@ export default function ApprovalPrompt({
 }) {
   const [reason, setReason] = useState(""),
     [remember, setRemember] = useState(false);
-  return <section className="agent-approval">
-      <h3>Approval required: {call.name}</h3>
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
+  return <section ref={ref} className="agent-approval" aria-labelledby={`approval-${call.id}`}>
+      <h3 id={`approval-${call.id}`}>Approval required: {call.name}</h3>
       <p>{call.risk} action. Review the arguments before continuing.</p>
       <label>
         Reason (optional)
