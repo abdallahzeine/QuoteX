@@ -21,10 +21,18 @@ message, its blocks are appended to the summary message instead of following it.
 
 from dataclasses import dataclass
 from datetime import datetime
+import math
 
-from agent.llm.types import Message, ModelRequest, SystemPart
+from django.utils import timezone
+
+from agent.llm.types import (Message, ModelRequest, SystemPart, TextBlock,
+                             content_from_json)
 from agent.models import AgentSettings, Conversation, Run
 from agent.tools.registry import Catalogue
+from agent.prompts.system import BASE_INSTRUCTIONS, ERP_PRIMER
+from agent.skills import registry as skills
+from agent.memory import store
+from agent.tools.base import render_content
 
 SUMMARY_PREFIX = "Summary of the earlier conversation:\n"
 
@@ -41,12 +49,29 @@ class WindowEstimate:
 def system_parts(conversation: Conversation, *, settings: AgentSettings,
                  now: datetime) -> list[SystemPart]:
     """Parts 1 to 6 above for ``conversation`` and its owner."""
-    raise NotImplementedError
+    parts = [SystemPart(BASE_INSTRUCTIONS), SystemPart(ERP_PRIMER)]
+    optional = [settings.custom_instructions, skills.skill_index(settings=settings)]
+    if conversation.use_memory:
+        optional.append(store.get_store().for_prompt(conversation.owner).render())
+    parts.extend(SystemPart(text) for text in optional if text.strip())
+    owner = conversation.owner
+    name = owner.get_full_name() or owner.get_username()
+    parts.append(SystemPart(f'Current time: {now.isoformat()} ({now:%A}). User: {name}.',
+                            stable=False))
+    return parts
 
 
 def message_window(conversation: Conversation) -> list[Message]:
     """The summary message (if any) and the messages after ``summary_upto_seq``."""
-    raise NotImplementedError
+    messages = [Message(row.role, content_from_json(row.content)) for row in
+                conversation.messages.filter(seq__gt=conversation.summary_upto_seq)
+                .order_by('seq')]
+    if conversation.summary:
+        blocks = [TextBlock(SUMMARY_PREFIX + conversation.summary)]
+        if messages and messages[0].role == 'user':
+            blocks.extend(messages.pop(0).content)
+        messages.insert(0, Message('user', blocks))
+    return messages
 
 
 def build(run: Run, *, catalogue: Catalogue, settings: AgentSettings | None = None,
@@ -56,9 +81,35 @@ def build(run: Run, *, catalogue: Catalogue, settings: AgentSettings | None = No
     ``params`` left to the connection (None / {}). The adapter then uses
     ``ConnectionConfig.max_output_tokens``, which ``llm.registry.connection_config`` fills
     from the connection's ``params`` or ``agent_conf.DEFAULT_MAX_OUTPUT_TOKENS``."""
-    raise NotImplementedError
+    conversation = run.conversation
+    return ModelRequest(
+        model=conversation.model or conversation.connection.default_model,
+        system=system_parts(conversation,
+                            settings=settings if settings is not None else AgentSettings.load(),
+                            now=now or timezone.now()),
+        messages=message_window(conversation), tools=catalogue.specs())
 
 
 def estimate_input_tokens(conversation: Conversation) -> WindowEstimate:
     """SPEC 7.4 estimate of the next request's input size."""
-    raise NotImplementedError
+    rows = list(conversation.messages.filter(seq__gt=conversation.summary_upto_seq)
+                .order_by('seq'))
+    last = next((row for row in reversed(rows)
+                 if row.role == 'assistant' and 'input_tokens' in row.usage), None)
+    since_seq = last.seq if last else 0
+    base = int(last.usage.get('input_tokens') or 0) if last else 0
+    chars = sum(_content_chars(row.content) for row in rows if row.seq > since_seq)
+    if not last:
+        chars += len(conversation.summary)
+    return WindowEstimate(base + math.ceil(chars / 4), since_seq)
+
+
+def _content_chars(content):
+    total = 0
+    for block in content_from_json(content):
+        if isinstance(block, TextBlock):
+            total += len(block.text)
+        else:
+            from agent.llm.types import block_to_json
+            total += len(render_content(block_to_json(block)))
+    return total
