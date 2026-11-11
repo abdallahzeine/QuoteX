@@ -1,5 +1,6 @@
 """crypto (SPEC 14), url_policy (SPEC 6.6) and redact (SPEC 11.5, 14)."""
 
+import io
 import logging
 import os
 import tempfile
@@ -237,3 +238,77 @@ class RedactTests(SimpleTestCase):
         self.assertIs(redact.get_logger("tests"), logger)
         self.assertEqual(len([f for f in logger.filters if isinstance(f, redact.RedactFilter)]), 1)
         self.assertIsInstance(logging.getLogger("agent.tests"), logging.Logger)
+
+
+class LogRedactionTests(SimpleTestCase):
+    """Every record of the ``agent`` logger tree reaches handlers redacted (SPEC 14)."""
+
+    TOKEN = "sk-proj-AbCdEf1234567890XyZ"
+
+    def capture(self):
+        """A handler on the root logger, as a deployment would configure it."""
+        stream = io.StringIO()
+        handler = logging.StreamHandler(stream)
+        handler.setFormatter(logging.Formatter("%(name)s %(message)s"))
+        root = logging.getLogger()
+        root.addHandler(handler)
+        self.addCleanup(root.removeHandler, handler)
+        return stream
+
+    def test_non_string_arguments_are_redacted(self):
+        stream = self.capture()
+        logger = redact.get_logger("tests.args")
+        logger.warning("headers %s", {"Authorization": "Bearer abcdefghijklmnop1234"})
+        logger.warning("keys %r and %s", [self.TOKEN], ValueError(f"api_key={self.TOKEN}"))
+        output = stream.getvalue()
+        self.assertNotIn("abcdefghijklmnop1234", output)
+        self.assertNotIn(self.TOKEN, output)
+        self.assertEqual(output.count(redact.MASK), 3)
+
+    def test_mapping_style_arguments_are_formatted_and_redacted(self):
+        stream = self.capture()
+        redact.get_logger("tests.mapping").warning("using %(key)s for %(user)s",
+                                                   {"key": self.TOKEN, "user": "ann"})
+        self.assertEqual(stream.getvalue().strip(),
+                         f"agent.tests.mapping using {redact.MASK} for ann")
+
+    def test_exception_text_and_traceback_are_redacted(self):
+        stream = self.capture()
+        logger = redact.get_logger("tests.exc")
+        try:
+            raise RuntimeError(f"upstream said password: {self.TOKEN}")
+        except RuntimeError:
+            logger.exception("call failed")
+        output = stream.getvalue()
+        self.assertIn("Traceback", output)
+        self.assertIn("RuntimeError", output)
+        self.assertNotIn(self.TOKEN, output)
+
+    def test_stack_info_is_redacted(self):
+        stream = self.capture()
+        token = self.TOKEN  # a local in the frame; the source line shows the name only
+        redact.get_logger("tests.stack").warning(f"note {token}", stack_info=True)
+        self.assertNotIn(self.TOKEN, stream.getvalue())
+        self.assertIn("Stack (most recent call last)", stream.getvalue())
+
+    def test_child_loggers_not_made_by_get_logger_are_redacted(self):
+        stream = self.capture()
+        logging.getLogger("agent").warning("key %s", self.TOKEN)
+        logging.getLogger("agent.runtime.loop").warning("key %s", self.TOKEN)
+        logging.getLogger("agent.x.y.z").error("Bearer abcdefghijklmnop1234")
+        output = stream.getvalue()
+        self.assertNotIn(self.TOKEN, output)
+        self.assertNotIn("abcdefghijklmnop1234", output)
+        self.assertEqual(output.count(redact.MASK), 3)
+
+    def test_other_loggers_are_left_alone(self):
+        stream = self.capture()
+        logging.getLogger("agentur").warning("key %s", self.TOKEN)
+        logging.getLogger("backend").warning("key %s", self.TOKEN)
+        self.assertEqual(stream.getvalue().count(self.TOKEN), 2)
+
+    def test_install_is_idempotent(self):
+        factory = logging.getLogRecordFactory()
+        redact.install()
+        redact.install()
+        self.assertIs(logging.getLogRecordFactory(), factory)

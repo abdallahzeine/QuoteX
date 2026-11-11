@@ -9,6 +9,8 @@ class AgentConfig(AppConfig):
     def ready(self):
         # No database access here (SPEC 4.1). The service API check only compares two
         # integers; the import is local so that loading this module stays cheap.
+        from agent.security import redact
         from agent.tools.erp import compat
 
         compat.check_service_api()
+        redact.install()  # every agent.* log record is redacted (SPEC 14)
