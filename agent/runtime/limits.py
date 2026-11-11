@@ -1,4 +1,14 @@
-"""Step, time and size limits (SPEC 7.5). Contract stub: bodies are not written yet."""
+"""Step, time and size limits (SPEC 7.5). Contract stub: bodies are not written yet.
+
+Limits are checked only immediately before a model call (and the compaction that precedes
+it), never before tool calls the model already requested: those are always answered first,
+so a breach never leaves a ``tool_use`` without a result.
+
+The time limit counts active time only (``Run.active_seconds`` plus the current stretch
+since ``Run.active_since``): approval waits, queueing and process downtime do not count.
+A resumed run (``runs.resume``) starts with ``steps`` and ``active_seconds`` at 0, so it
+gets the full step and time budget again.
+"""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -25,13 +35,20 @@ def effective_limits(settings: AgentSettings | None = None) -> Limits:
     raise NotImplementedError
 
 
-def breached_limit(run: Run, limits: Limits, *, now: datetime | None = None) -> str | None:
-    """The limit a run has exceeded, or None (SPEC 7.2, 7.5).
+def active_seconds(run: Run, *, now: datetime | None = None) -> float:
+    """``run.active_seconds`` plus, while ``run.active_since`` is set, the seconds from it
+    to ``now`` (default ``timezone.now()``)."""
+    raise NotImplementedError
 
-    ``STEP_LIMIT_MESSAGE`` when ``run.steps >= limits.max_steps`` (checked before a model
-    call, so ``max_steps`` model calls are allowed); ``TIME_LIMIT_MESSAGE`` when more than
-    ``max_run_seconds`` have passed since ``run.started_at``. The loop then finishes the
-    run as failed with this message; the user can send "continue".
+
+def breached_limit(run: Run, limits: Limits, *, now: datetime | None = None) -> str | None:
+    """The limit a run has exceeded, or None (SPEC 7.2, 7.5). Called by the loop only
+    immediately before a model call (see the module docstring).
+
+    ``STEP_LIMIT_MESSAGE`` when ``run.steps >= limits.max_steps`` (so ``max_steps`` model
+    calls are allowed); ``TIME_LIMIT_MESSAGE`` when ``active_seconds(run, now=now)`` exceeds
+    ``max_run_seconds``. The loop then finishes the run as failed with this message; the
+    user can send "continue" or resume the run.
     """
     raise NotImplementedError
 
