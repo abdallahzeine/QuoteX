@@ -25,6 +25,16 @@ class McpSerializer(SecretSerializer):
                   'enabled','status','last_error','tools_cache','tools_fetched_at','env','headers']
         read_only_fields = ['id','status','last_error','tools_cache','tools_fetched_at']
 
+    def validate_env(self, value):
+        if any(not name or '=' in name or '\x00' in name for name in value):
+            raise serializers.ValidationError('Environment names must be non-empty without = or NUL.')
+        return value
+
+    def validate_headers(self, value):
+        if any(not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name) for name in value):
+            raise serializers.ValidationError('Header names must be HTTP tokens.')
+        return value
+
     def validate_slug(self, value):
         if '__' in value:
             raise serializers.ValidationError('A slug cannot contain a double underscore.')

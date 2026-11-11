@@ -41,3 +41,25 @@ class SchemaFallbackTests(TestCase):
             self.assertEqual(item["input_schema"], {"type": "object"})
             self.assertIn("Arguments are not checked before sending.", item["description"])
         self.assertEqual(server.tools_cache[3]["description"], "D")
+
+
+class TransportValidationTests(TestCase):
+    def test_batch_arguments_reject_shell_expansion(self):
+        from agent.mcp.transports import server_params, TransportError
+        server = make_mcp_server(transport="stdio", command="npx")
+        with mock.patch("agent.mcp.transports.resolve_command", return_value="C:/npx.CMD"):
+            for char in ['&', '|', '<', '>', '^', '%', '"', '\n', '\r']:
+                server.args = ["a" + char + "b"]
+                with self.subTest(char=char), self.assertRaises(TransportError):
+                    server_params(server)
+
+    def test_environment_and_header_names_are_validated(self):
+        from agent.api.serializers_facilities import McpSerializer
+        server = make_mcp_server()
+        for field, names in [("env", ["", "A=B", "A\x00B"]),
+                             ("headers", ["", "Bad Name", "X\r\nY", "X:Y"])]:
+            for name in names:
+                serializer = McpSerializer(server, data={field: {name: "value"}}, partial=True)
+                with self.subTest(field=field, name=name):
+                    self.assertFalse(serializer.is_valid())
+                    self.assertIn(field, serializer.errors)
