@@ -71,3 +71,11 @@ class DocumentDescriptionTests(SimpleTestCase):
         description = self.text("delivery_note_revert")
         self.assertIn("linked to it", description)
         self.assertIn("names no delivery note", description)
+
+    def test_invoice_create_says_the_whole_chain_shares_one_invoice(self):
+        # _existing_source_invoice: a quote, its sales order and every delivery note of
+        # either share a single invoice.
+        description = self.text("invoice_create")
+        for part in ("quote", "sales order", "delivery notes", "one invoice"):
+            self.assertIn(part, description)
+        self.assertNotIn("each source is invoiced once", description)

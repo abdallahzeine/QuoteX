@@ -170,6 +170,20 @@ class InvoiceCreateTests(DocumentTestCase):
         result = self.create("delivery_note", note.id)
         self.assert_error(result, DUPLICATE, fields={"invoice": first.id})
 
+    def test_a_second_delivery_note_of_the_same_order_is_a_duplicate(self):
+        order = self.create_order()
+        first_note, second_note = self.create_note(order), self.create_note(order)
+        first = self.assert_created(self.create("delivery_note", first_note.id))
+        result = self.create("delivery_note", second_note.id)
+        self.assert_error(result, DUPLICATE, fields={"invoice": first.id})
+
+    def test_an_order_made_from_an_invoiced_quote_is_a_duplicate(self):
+        quote = self.create_quote()
+        first = self.assert_created(self.create("quote", quote.id))
+        order = self.create_order(quote)
+        result = self.create("sales_order", order.id)
+        self.assert_error(result, DUPLICATE, fields={"invoice": first.id})
+
     def test_unknown_sources(self):
         for source, model in (("sales_order", "SalesOrder"), ("delivery_note", "DeliveryNote"),
                               ("quote", "Quote")):

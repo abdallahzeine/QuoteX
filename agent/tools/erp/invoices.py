@@ -88,7 +88,10 @@ TOOLS = (
     erp_tool(
         "invoice_create",
         "Create an invoice from a sales order (optionally for one of its delivery notes), "
-        "from a delivery note, or directly from a quote. Each source is invoiced once.",
+        "from a delivery note, or directly from a quote. A quote, the sales order made from "
+        "it and all delivery notes of either share one invoice: once any of them has been "
+        "invoiced, creating another is refused, and the error gives the existing invoice "
+        "id.",
         risk=Risk.WRITE,
         uses=("invoices.create_invoice_from_sales_order",
               "invoices.create_invoice_from_delivery_note", "invoices.create_invoice_from_quote"),
