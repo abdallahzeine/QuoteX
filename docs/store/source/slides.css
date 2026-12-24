@@ -1,0 +1,34 @@
+@font-face { font-family: "Schibsted Grotesk"; src: url(fonts/schibsted-grotesk-latin-wght-normal.woff2); font-weight: 400 900; }
+@font-face { font-family: "Public Sans"; src: url(fonts/public-sans-latin-wght-normal.woff2); font-weight: 100 900; }
+
+:root {
+  --maroon: #852221; /* logo arrow */
+  --ink: #1f1a19;    /* near-black */
+  --paper: #f4f1ee;  /* the app's own pale background */
+  --sand: #e3b97c;   /* the app's accent, only for rules and arrows on dark */
+}
+
+* { box-sizing: border-box; margin: 0; }
+body { width: 1920px; height: 1080px; overflow: hidden; position: relative; font-family: "Public Sans", sans-serif; }
+
+.on-maroon { background: var(--maroon); color: #fff; --rule: var(--sand); }
+.on-ink    { background: var(--ink);    color: #fff; --rule: var(--sand); }
+.on-paper  { background: var(--paper);  color: var(--ink); --rule: var(--maroon); }
+
+h1 { font: 900 112px/1 "Schibsted Grotesk", sans-serif; letter-spacing: -0.028em; }
+p  { font-size: 34px; line-height: 1.4; margin-top: 66px; max-width: 700px; text-wrap: balance; }
+.text { position: absolute; left: 100px; }
+
+/* Signature detail: the accountant's double underline that marks a final total. */
+.total { position: relative; white-space: nowrap; }
+.total::after { content: ""; position: absolute; left: 0; right: 0; bottom: -0.31em; height: 18px;
+  border: solid var(--rule); border-width: 6px 0; }
+
+/* A crop shows one region of a screenshot. --s is the enlargement, --x/--y the region's
+   top-left corner in app pixels, --w the screenshot's full width in app pixels. */
+.card { position: absolute; overflow: hidden; background: #fff; border-radius: 22px; box-shadow: 0 30px 80px rgb(0 0 0 / .3); }
+.card img { position: absolute; display: block; width: calc(var(--w) * var(--s) * 1px);
+  left: calc(var(--x, 0) * var(--s) * -1px); top: calc(var(--y, 0) * var(--s) * -1px); }
+
+.tile { position: absolute; display: grid; place-items: center; background: #fff; border-radius: 34px; box-shadow: 0 20px 50px rgb(0 0 0 / .28); }
+.arrow { fill: none; stroke: var(--sand); stroke-width: 7; }

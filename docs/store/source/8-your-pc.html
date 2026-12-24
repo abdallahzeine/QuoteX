@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Your records stay on your PC</title>
+<link rel="stylesheet" href="slides.css">
+<style>
+  .step { position:absolute; top:490px; width:480px; }
+  .step .box { position:relative; height:320px; background:#fff; color:var(--ink); border-radius:24px; overflow:hidden; display:grid; place-items:center; }
+  .step b { display:block; font:800 36px/1.15 "Schibsted Grotesk"; margin-top:36px; }
+  .step span { display:block; font-size:28px; line-height:1.4; margin-top:10px; }
+  .files { font:800 46px/1.5 "Schibsted Grotesk"; letter-spacing:-.01em; }
+  svg.arrow { position:absolute; top:632px; }
+</style>
+<body class="on-ink">
+  <div class="text" style="top:90px">
+    <h1 style="font-size:120px">Your records stay on <span class="total">your PC</span></h1>
+    <p style="max-width:1200px">QuoteX runs from one folder. Your database sits beside the app, so a backup is a copy of your files.</p>
+  </div>
+  <div class="step" style="left:100px"><div class="box"><img src="shots/logo-mark.svg" width="230" alt=""></div><b>Open QuoteX.exe</b><span>It starts on your own machine</span></div>
+  <svg class="arrow" style="left:604px" width="92" height="36"><path d="M0 18h86M70 4l16 14-16 14"/></svg>
+  <div class="step" style="left:720px"><div class="box"><img src="shots/dashboard.png" style="position:absolute;left:0;top:0;width:1020px" alt=""></div><b>Work in your browser</b><span>Served from your PC, not a website</span></div>
+  <svg class="arrow" style="left:1224px" width="92" height="36"><path d="M0 18h86M70 4l16 14-16 14"/></svg>
+  <div class="step" style="left:1340px"><div class="box"><div class="files">db.sqlite3<br>media<br>.env</div></div><b>Copy these to back up</b><span>Database, uploads and settings</span></div>
+</body>
+</html>
