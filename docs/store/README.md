@@ -13,11 +13,10 @@ Ten pictures for the project README and store listing. Each is a 3840x2160 PNG.
 | [7-profit.png](7-profit.png) | **You see the profit, they see the price.** Cost, profit and margin on every quote. The printout shows only what they pay. |
 | [8-your-pc.png](8-your-pc.png) | **Your records stay on your PC.** QuoteX runs from one folder. Your database sits beside the app, so a backup is a copy of your files. |
 | [9-import.png](9-import.png) | **Let AI read the price list.** Upload a supplier's PDF or photo and the products come back as rows. You check them before anything is imported. |
-| [10-agent.png](10-agent.png) | **Ask for a quote, then approve it.** The chat agent finds the customer and the product. In ask mode, no quote is saved until you approve it. In development. |
+| [10-agent.png](10-agent.png) | **Ask for a quote, then approve it.** The chat agent finds the customer and the product. In ask mode, no quote is saved until you approve it. |
 
 The screenshots are real captures of the app. The companies, people, prices and totals in them are made up.
 The AI results in 9 and 10 are unedited output from LFM3-Omni-2B, a small model running on the same PC. Other models can give different results.
-Picture 10 shows the chat agent, which is still in development and not part of the `main` branch.
 
 ## Editing
 

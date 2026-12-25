@@ -26,7 +26,7 @@ Quotes, sales orders, delivery notes and invoices in one app that runs on your o
 | ![Let AI read the price list. A supplier price list beside the product rows read from it.](docs/store/9-import.png) | ![Ask for a quote, then approve it. A chat request and the approval prompt it leads to.](docs/store/10-agent.png) |
 
 - **Product import:** upload a PDF or photo, check the rows the model found, fill in your cost and selling prices, then import.
-- **Chat agent (in development):** ask about quotes, customers and products, or have it create a quote. It is not in this version yet.
+- **Chat agent:** ask about quotes, customers and products, or have it create a quote. In ask mode it waits for your approval before saving a quote.
 
 ## Your data
 
