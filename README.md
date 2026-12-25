@@ -23,10 +23,10 @@ Quotes, sales orders, delivery notes and invoices in one app that runs on your o
 
 | | |
 | --- | --- |
-| ![Let AI read the price list. A supplier price list beside the product rows read from it.](docs/store/9-import.png) | ![Ask for a quote, then approve it. A chat request and the approval prompt it leads to.](docs/store/10-agent.png) |
+| ![Let AI read the price list. A supplier price list beside the product rows read from it.](docs/store/9-import.png) | ![Ask the agent, get the quote. A chat in QuoteX and the new quote at the top of the quote list.](docs/store/10-agent.png) |
 
 - **Product import:** upload a PDF or photo, check the rows the model found, fill in your cost and selling prices, then import.
-- **Chat agent:** ask about quotes, customers and products, or have it create a quote. In ask mode it waits for your approval before saving a quote.
+- **Chat agent:** ask about quotes, customers and products, or have it create a quote for you. Set it to ask mode and it waits for your approval before each change to them.
 
 ## Your data
 
