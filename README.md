@@ -19,6 +19,15 @@ Quotes, sales orders, delivery notes and invoices in one app that runs on your o
 - **Products:** keep cost and selling prices. You can also import products from PDFs and photos with an AI model. This needs your own API key, and the files you import are sent to the provider you choose.
 - **Companies and taxes:** sell under more than one company, each with its own logo and terms, and keep several tax rates.
 
+## AI features
+
+| | |
+| --- | --- |
+| ![Let AI read the price list. A supplier price list beside the product rows read from it.](docs/store/9-import.png) | ![Ask for a quote, then approve it. A chat request and the approval prompt it leads to.](docs/store/10-agent.png) |
+
+- **Product import:** upload a PDF or photo, check the rows the model found, fill in your cost and selling prices, then import.
+- **Chat agent (in development):** ask about quotes, customers and products, or have it create a quote. It is not in this version yet.
+
 ## Your data
 
 ![Your records stay on your PC. Open QuoteX.exe, work in your browser, copy three items to back up.](docs/store/8-your-pc.png)

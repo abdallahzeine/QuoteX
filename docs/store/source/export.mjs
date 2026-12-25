@@ -9,7 +9,7 @@ import { chromium } from 'playwright-core'
 const here = dirname(fileURLToPath(import.meta.url))
 const wanted = process.argv.slice(2)
 const slides = readdirSync(here)
-  .filter((f) => /^\d-.*\.html$/.test(f))
+  .filter((f) => /^\d+-.*\.html$/.test(f))
   .map((f) => f.replace('.html', ''))
   .filter((name) => !wanted.length || wanted.includes(name))
 
