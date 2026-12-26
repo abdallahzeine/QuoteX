@@ -1,8 +1,8 @@
 # build_exe.ps1 - Build the distributable QuoteX folder (Plan 4, Phase C).
 #
 # Produces dist/QuoteX/ containing:
-#   QuoteX.exe          (launcher, console - live log terminal)
-#   _internal/          (bundled Python runtime, libs, frontend, static)
+#   QuoteX.exe          (single file, windowed - runs in the background;
+#                        bundles Python runtime, libs, frontend, static)
 #
 # On first launch QuoteX.exe creates db.sqlite3, media/, and .env beside itself.
 #
@@ -63,11 +63,11 @@ if (-not $SkipCollectStatic) {
 }
 
 # --- 4. PyInstaller ---
-# Build into a staging folder first. Never let PyInstaller replace the live
-# dist/QuoteX/_internal while user-owned db.sqlite3, media/, .env, or
-# QuoteX.log are beside the executable. Only the executable and _internal are
-# published into the release folder below.
-Step 'Building executable with PyInstaller (one-directory mode)'
+# Build into a staging folder first. Never let PyInstaller touch the live
+# dist/QuoteX while user-owned db.sqlite3, media/, .env, or QuoteX.log are
+# beside the executable. Only the executable is published into the release
+# folder below.
+Step 'Building executable with PyInstaller (one-file mode)'
 if (Get-Process -Name 'QuoteX' -ErrorAction SilentlyContinue) {
   throw 'QuoteX.exe is running. Close it before building so the runtime files are not locked.'
 }
@@ -84,24 +84,26 @@ $args = @(
   '--workpath', $workRoot
 )
 if ($DebugConsole) {
-  # The spec now ships console=True (live log terminal) by default, so this
-  # switch is a no-op kept for backward-compatible invocations.
-  Write-Host '   (debug console requested; spec already builds console=True)'
+  # Console variant: live log terminal; closing it stops the app.
+  $env:QUOTEX_CONSOLE = '1'
+  Write-Host '   (building console variant)'
+} else {
+  Remove-Item Env:QUOTEX_CONSOLE -ErrorAction SilentlyContinue
 }
 & $py -m PyInstaller @args
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller build failed' }
 
-$staged = Join-Path $stagingRoot 'QuoteX'
-if (-not (Test-Path (Join-Path $staged 'QuoteX.exe'))) {
+$staged = Join-Path $stagingRoot 'QuoteX.exe'
+if (-not (Test-Path $staged)) {
   throw "PyInstaller output not found: $staged"
 }
 New-Item -ItemType Directory -Path $out -Force | Out-Null
-Copy-Item (Join-Path $staged 'QuoteX.exe') $out -Force
+Copy-Item $staged $out -Force
+# Leftover runtime folder from an older one-directory build.
 $runtime = Join-Path $out '_internal'
 if (Test-Path $runtime) {
   Remove-Item $runtime -Recurse -Force
 }
-Copy-Item (Join-Path $staged '_internal') $out -Recurse -Force
 Remove-Item $stagingRoot, $workRoot -Recurse -Force -ErrorAction SilentlyContinue
 
 # --- 5. Summary ---

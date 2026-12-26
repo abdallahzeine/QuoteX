@@ -35,9 +35,10 @@ transfer. It bootstraps Django and runs migrations in-process, then drives
 ``backend.services.legacy_import`` directly — no REST API involved. The old
 0.2 folder stays strictly read-only.
 
-Errors are written to the live console terminal and to QuoteX.log beside the
-executable; in a windowed (no-console) build a friendly Windows message box
-is shown instead of a raw traceback. A second normal launch detects the
+The shipped build is windowed: no terminal, the server keeps running in the
+background after the browser closes. Errors are written to QuoteX.log beside
+the executable and a friendly Windows message box is shown instead of a raw
+traceback. A second normal launch detects the
 existing instance, reopens the browser, and exits instead of showing a
 port-busy error.
 """
@@ -88,6 +89,26 @@ LOCAL_URL = f"http://127.0.0.1:{LOCAL_PORT}/"
 
 # A windowed PyInstaller build has no console, so stdout/stderr are None.
 WINDOWED = FROZEN and (sys.stdout is None or sys.stderr is None)
+MANAGE_MODE = len(sys.argv) > 1 and sys.argv[1] == "manage"
+
+# True when stdout is the log file itself (windowed server / transfer modes).
+STDOUT_IS_LOG = False
+
+
+def _open_own_console() -> bool:
+    """Give the windowed build a console window for interactive `manage`
+    commands (createsuperuser prompts for a username and password)."""
+    if ctypes is None or not hasattr(ctypes, "WinDLL"):
+        return False
+    try:
+        if not ctypes.windll.kernel32.AllocConsole():
+            return False
+        sys.stdin = open("CONIN$", "r", encoding="utf-8")
+        sys.stdout = open("CONOUT$", "w", encoding="utf-8", buffering=1)
+        sys.stderr = sys.stdout
+        return True
+    except OSError:
+        return False
 
 
 # --------------------------------------------------------------------------- #
@@ -96,9 +117,10 @@ WINDOWED = FROZEN and (sys.stdout is None or sys.stderr is None)
 # write to them and would crash with "AttributeError: 'NoneType' object has no
 # attribute 'write'". Redirect both to the log file before anything runs. (When
 # launched from a terminal a windowed exe may inherit a console, masking this —
-# a genuine double-click has none, so we must handle it.)
+# a genuine double-click has none, so we must handle it.) Management mode gets
+# its own console window instead so its prompts and output are usable.
 # --------------------------------------------------------------------------- #
-if WINDOWED:
+if WINDOWED and not (MANAGE_MODE and _open_own_console()):
     import io
     try:
         _stream = open(LOG_FILE, "a", encoding="utf-8")
@@ -106,6 +128,7 @@ if WINDOWED:
         _stream = io.StringIO()  # sink; never None, so writes never crash
     sys.stdout = _stream
     sys.stderr = _stream
+    STDOUT_IS_LOG = True
 
 
 # --------------------------------------------------------------------------- #
@@ -122,11 +145,10 @@ def _configure_logging() -> logging.Logger:
     sh.setFormatter(fmt)
     logger.addHandler(sh)
 
-    # A console build streams live logs to the terminal window, but stdout is
-    # no longer redirected to QuoteX.log, so mirror the launcher's own records
-    # to the file too — it stays as the on-disk post-mortem after the window
-    # closes. (Django/Waitress request logs already stream to stderr = console.)
-    if FROZEN and not WINDOWED:
+    # When stdout is a console (console build, or windowed `manage` mode) it is
+    # not QuoteX.log, so mirror the launcher's own records to the file too — it
+    # stays as the on-disk post-mortem after the window closes.
+    if FROZEN and not STDOUT_IS_LOG:
         try:
             fh = logging.FileHandler(LOG_FILE, encoding="utf-8")
             fh.setFormatter(fmt)
@@ -196,7 +218,16 @@ def _bootstrap_django() -> None:
 def _run_management(argv: list[str]) -> int:
     from django.core.management import execute_from_command_line
     # argv here is everything after the `manage` keyword, e.g. ['createsuperuser']
-    execute_from_command_line(["manage.py", *argv])
+    try:
+        execute_from_command_line(["manage.py", *argv])
+    finally:
+        if WINDOWED and not STDOUT_IS_LOG:
+            # The console window was opened for this command alone and closes
+            # with the process; keep it up so the output can be read.
+            try:
+                input("\nPress Enter to close...")
+            except (EOFError, OSError):
+                pass
     return 0
 
 
@@ -230,6 +261,41 @@ def _open_browser_later() -> None:
             pass
 
     threading.Thread(target=_wait_and_open, daemon=True).start()
+
+
+# --------------------------------------------------------------------------- #
+# Stale one-file runtimes
+# --------------------------------------------------------------------------- #
+def _cleanup_stale_runtimes() -> None:
+    """Remove runtime folders left in %TEMP% by earlier QuoteX runs.
+
+    The one-file bootloader unpacks ~200 MB to a _MEI* folder per launch and
+    deletes it on a normal exit, but ending QuoteX from Task Manager skips that
+    cleanup. Only folders holding QuoteX's frontend_dist are touched, so other
+    PyInstaller apps' folders are left alone.
+    """
+    own = getattr(sys, "_MEIPASS", None)
+    if not own:
+        return
+    import shutil
+
+    own_dir = Path(own).resolve()
+    for folder in own_dir.parent.glob("_MEI*"):
+        if folder == own_dir:
+            continue
+        stale = folder.name.endswith(".stale")
+        if not stale and not (folder / "frontend_dist").is_dir():
+            continue
+        target = folder if stale else folder.with_name(folder.name + ".stale")
+        if not stale:
+            try:
+                # Windows refuses the rename while another process (a running
+                # instance, a manage command) still has files open inside it.
+                folder.rename(target)
+            except OSError:
+                continue
+        shutil.rmtree(target, ignore_errors=True)
+        log.info("Removed stale runtime folder %s", folder)
 
 
 # --------------------------------------------------------------------------- #
@@ -393,13 +459,16 @@ def _serve() -> None:
     from django.core.wsgi import get_wsgi_application
     application = get_wsgi_application()
 
-    # Centralized terminal: persistent URL banner (title bar + a startup line),
-    # live log streaming beneath it, and close-the-window-stops-the-app.
-    _install_console_close_handler()
-    _set_console_title(f"QuoteX - Open at {LOCAL_URL}")
-    _print_banner()
+    # Console build only: persistent URL banner (title bar + a startup line),
+    # live log streaming beneath it, and close-the-window-stops-the-app. The
+    # windowed build runs in the background until ended from Task Manager.
+    if not WINDOWED:
+        _install_console_close_handler()
+        _set_console_title(f"QuoteX - Open at {LOCAL_URL}")
+        _print_banner()
     log.info("Starting QuoteX on %s", LOCAL_URL)
     _open_browser_later()
+    threading.Thread(target=_cleanup_stale_runtimes, daemon=True).start()
     try:
         waitress_serve(application, host="127.0.0.1", port=LOCAL_PORT)
     except OSError:
@@ -469,6 +538,9 @@ def main() -> int:
     _log_paths()
 
     if management_mode:
+        # A fresh install has no tables yet; `manage createsuperuser` must not
+        # fail with "no such table: auth_user" before the app's first launch.
+        _migrate()
         return _run_management(argv[1:])
 
     if transfer_mode:

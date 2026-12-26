@@ -43,19 +43,21 @@ static.
 
 ```
 QuoteX/
-├── QuoteX.exe          launcher (windowed: no console; logs to QuoteX.log)
-├── _internal/          bundled, read-only runtime (Python, libs, frontend, static)
-│   ├── frontend_dist/  built React app (served by Django)
-│   └── staticfiles/    admin + DRF static assets
+├── QuoteX.exe          single file: launcher + bundled runtime (Python, libs,
+│                       React build, static); windowed, logs to QuoteX.log
 ├── db.sqlite3          created on first launch (user-owned, beside the .exe)
 ├── media/              user uploads (created on first launch, beside the .exe)
 ├── .env                seeded on first launch (AI encryption key + port)
 └── QuoteX.log          runtime log (beside the .exe)
 ```
 
-**Why data lives beside the executable, not inside `_internal/`:** the data
-must remain writable, must survive updates that replace only `QuoteX.exe` and
-`_internal/`, and must be easy to back up by copying `db.sqlite3` + `media/`
+On each launch `QuoteX.exe` unpacks its runtime to a temporary folder
+(`sys._MEIPASS`) and removes it on exit; nothing user-owned is ever stored
+there.
+
+**Why data lives beside the executable, not inside the bundle:** the data
+must remain writable, must survive updates that replace only `QuoteX.exe`,
+and must be easy to back up by copying `db.sqlite3` + `media/`
 (+ optionally `.env`).
 
 The `QuoteX_0.2/` legacy folder is treated as **strictly read-only** reference
@@ -137,8 +139,7 @@ Back up `.env` together with `db.sqlite3` and `media/`.
 
 ## 6. Updates
 
-To update QuoteX, replace only `QuoteX.exe` and `_internal/` with the new
-build's versions. Leave `db.sqlite3`, `media/`, and `.env` in place. The
+To update QuoteX, replace only `QuoteX.exe` with the new build's version. Leave `db.sqlite3`, `media/`, and `.env` in place. The
 launcher runs migrations on every start, so a new build's schema changes apply
 automatically against the existing database. This is precisely why the data was
 kept external from the start.
@@ -152,17 +153,25 @@ kept external from the start.
   `QuoteX.log`. If QuoteX is already running, launching `QuoteX.exe` again
   simply reopens the browser to the existing instance.
 - **Closing the browser:** closing the browser does not stop the local server;
-  the `.exe` continues running in the background. Launch `QuoteX.exe` again to
-  reopen the app. To stop it completely, end `QuoteX.exe` in Task Manager (a
-  tray icon remains a deferred follow-up).
+  the `.exe` continues running in the background (no terminal window). Launch
+  `QuoteX.exe` again to reopen the app in the browser; the login cookie
+  survives the browser closing, so the same session comes back. To stop it
+  completely, end `QuoteX.exe` in Task Manager (a tray icon remains a deferred
+  follow-up).
+- **Management commands:** `QuoteX.exe manage <command>` opens its own console
+  window (migrations run first, so it works on a fresh install) and waits for
+  Enter before closing.
 - **Logs:** everything the launcher does is in `QuoteX.log` beside the
   executable, including the resolved frozen paths at startup (useful if a
   "blank page" report needs diagnosing).
-- **Console build:** for development, build with a console window so management
-  output is visible: edit `QuoteX.spec` to set `console=True`, or run
-  `pyinstaller QuoteX.spec --noconfirm --console`.
-- **Antivirus:** the one-directory layout (not one-file) and disabled UPX
-  minimize false positives. Code signing is a deferred, optional follow-up.
+- **Console build:** for debugging, `.\build_exe.ps1 -DebugConsole` builds a
+  variant with a terminal showing the URL banner and live logs; closing that
+  terminal stops the app.
+- **Antivirus:** one-file executables are flagged more often than
+  one-directory builds; disabled UPX helps. Code signing is a deferred,
+  optional follow-up and the real fix if a scanner complains.
+- **Startup time:** every launch (including a second click that only reopens
+  the browser) first unpacks the runtime to temp, adding a few seconds.
 - **Bundle size:** ~170 MB, a consequence of keeping the full LangChain stack.
   This is intentional and documented.
 

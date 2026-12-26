@@ -2,11 +2,11 @@
 """
 PyInstaller build specification for QuoteX (Plan 4, Phase C).
 
-Produces a one-directory layout that mirrors the proven 0.2 build:
+Produces a single self-contained executable:
 
     dist/QuoteX/
-        QuoteX.exe          <- launcher (this Analysis entry point)
-        _internal/          <- bundled runtime (Python, libs, frontend, static)
+        QuoteX.exe          <- launcher + bundled runtime (Python, libs,
+                               frontend, static), unpacked to temp on launch
         db.sqlite3          <- created on first launch (beside the .exe)
         media/              <- created on first launch (beside the .exe)
         .env                <- seeded on first launch (AI key, beside the .exe)
@@ -15,12 +15,13 @@ Produces a one-directory layout that mirrors the proven 0.2 build:
 Build with:  build_exe.ps1   (or)   pyinstaller QuoteX.spec --noconfirm
 
 Frozen-mode path mapping (see main/settings.py):
-    RUNTIME_DIR        = sys._MEIPASS                      (_internal)
+    RUNTIME_DIR        = sys._MEIPASS                      (temp unpack dir)
     STATIC_ROOT        = RUNTIME_DIR / 'staticfiles'       (bundled below)
     FRONTEND_DIST_DIR  = RUNTIME_DIR / 'frontend_dist'     (bundled below)
     BASE_DIR           = folder holding QuoteX.exe          (writable, user data)
 """
 
+import os
 from pathlib import Path
 
 from PyInstaller.utils.hooks import (
@@ -138,6 +139,10 @@ for pkg in [
     "langchain_core",
     "langchain_openai",
     "openai",
+    "langchain_anthropic",
+    "anthropic",
+    "langchain_google_genai",
+    "google.genai",
     "httpx",
     "httpcore",
     "pydantic",
@@ -192,7 +197,7 @@ a = Analysis(
 # PyInstaller's Django hook automatically discovers files matching db.* next
 # to manage.py. Those are user-owned databases, not application assets: the
 # frozen app must use BASE_DIR/db.sqlite3 beside QuoteX.exe, never a copied
-# database inside _internal. Remove both the active DB and its backup from the
+# database inside the bundle. Remove both the active DB and its backup from the
 # collected data while keeping all code/schema migrations bundled.
 _USER_DB_FILES = {
     str((ROOT / "db.sqlite3").resolve()).casefold(),
@@ -206,30 +211,25 @@ a.datas = [
 
 pyz = PYZ(a.pure)
 
-# One-directory mode: an executable + a runtime folder (starts faster, far fewer
-# AV false positives, and supports user data beside the .exe).
+# One-file mode: everything is packed into QuoteX.exe and unpacked to a temp
+# folder (sys._MEIPASS) on each launch. User data still lives beside the .exe
+# because BASE_DIR is anchored to sys.executable, not _MEIPASS.
 exe = EXE(
     pyz,
     a.scripts,
+    a.binaries,
+    a.datas,
     [],
-    exclude_binaries=True,
     name="QuoteX",
-    # debug=False keeps a normal launch. console=True opens a console window on
-    # launch that shows the "Open at <URL>" banner + streaming logs and dies
-    # with the app when the user closes it (QuoteX.log mirrors on disk too).
+    # Windowed by default: no terminal; the server runs in the background and
+    # logs to QuoteX.log. QUOTEX_CONSOLE=1 (build_exe.ps1 -DebugConsole) builds
+    # a console variant showing the "Open at <URL>" banner + live logs.
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,  # UPX triggers AV heuristics; disabled per the plan.
-    console=True,  # centralized terminal: banner + live logs, close-to-stop
+    console=os.environ.get("QUOTEX_CONSOLE") == "1",
     disable_windowed_traceback=False,
     target_arch=None,
     code_signing=False,
-)
-
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    name="QuoteX",
 )

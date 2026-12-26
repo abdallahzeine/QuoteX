@@ -23,13 +23,13 @@ from dotenv import load_dotenv
 # When the app runs as a packaged Windows executable, sys.frozen is True and
 # sys.executable points at the .exe. The folder holding the .exe is where the
 # user-owned, writable data lives (db.sqlite3, media/, .env). The bundled,
-# read-only runtime assets live under sys._MEIPASS (the _internal/ folder).
+# read-only runtime assets live under sys._MEIPASS (unpacked to temp on launch).
 # --------------------------------------------------------------------------- #
 FROZEN: bool = bool(getattr(sys, "frozen", False))
 
 if FROZEN:
     # Folder containing the .exe: user-owned, writable data lives here so it
-    # survives updates that replace only the .exe + _internal/.
+    # survives updates that replace only the .exe.
     BASE_DIR = Path(sys.executable).resolve().parent
     # Bundled, read-only runtime (PyInstaller's temp extraction dir).
     RUNTIME_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR)).resolve()
