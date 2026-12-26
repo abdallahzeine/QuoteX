@@ -23,7 +23,7 @@ export default function LoginPage() {
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? '/'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [rememberMe, setRememberMe] = useState(false)
+  const [rememberMe, setRememberMe] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
   if (status === 'loading') {
