@@ -71,7 +71,7 @@ it('explains why the composer options are locked while a run is active', async (
 it('does not show the locked-settings hint when no run is active', async () => {
   transport = wire(chatHandlers())
   renderPage(<AgentChatPage />)
-  await screen.findByRole('combobox', { name: /connection/i })
+  await screen.findByRole('button', { name: /^model /i })
   expect(screen.queryByText(/settings are locked/i)).toBeNull()
 })
 

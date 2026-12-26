@@ -4,7 +4,8 @@ import type { threadModel } from "./threadModel";
 
 type DisplayMessage = ReturnType<typeof threadModel>["display"][number];
 
-// One chat turn as assistant-ui sees it: text plus the tool calls recorded for that message.
+// One recorded user message or model step, with that step's audited tool calls.
+// assistant-ui's external message converter joins assistant steps into a visible reply.
 export type ThreadEntry = {
   seq: number;
   role: "user" | "assistant";

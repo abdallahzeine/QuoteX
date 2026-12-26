@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AgentChatPage from './AgentChatPage'
 import { body, call, chatHandlers, conversation, deferred, event, eventPage, httpError, message,
-  page, providers, renderPage, run, urlOf, usage, wire } from '../testSupport'
+  page, providers, renderPage, run, urlOf, usage, wire, connection } from '../testSupport'
 
 let transport: ReturnType<typeof wire>
 afterEach(() => { cleanup(); transport?.restore() })
@@ -79,18 +79,56 @@ describe('chat HTTP and accessible interactions', () => {
     expect(await screen.findByText(/Provider unavailable/i)).toBeVisible()
     expect(draft).toHaveValue('Review this')
   })
-  it('persists composer connection/model/mode/memory choices as conversation fields', async () => {
+  it('persists composer model/mode/thinking choices; no connection or memory control', async () => {
     const patch = vi.fn(c => ({ ...conversation, ...body(c) }))
     mount({ ...chatHandlers(), 'PATCH /api/agent/conversations/7/': patch })
     const user = userEvent.setup()
-    expect(await screen.findByRole('combobox', { name: /connection/i })).toHaveValue('1')
-    expect(screen.getByRole('combobox', { name: /^model/i })).toHaveValue('local-model')
+    expect(await screen.findByRole('button', { name: /^model local-model/i })).toHaveTextContent('local-model')
+    expect(screen.queryByRole('combobox', { name: /connection/i })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /memory/i })).toBeNull()
     await user.selectOptions(screen.getByRole('combobox', { name: /permission mode/i }), 'ask')
-    await user.click(screen.getByRole('checkbox', { name: /memory/i }))
+    await user.selectOptions(screen.getByRole('combobox', { name: /thinking/i }), 'high')
     await waitFor(() => {
       const updates = patch.mock.calls.map(([c]) => body(c))
-      expect(updates).toEqual(expect.arrayContaining([expect.objectContaining({ permission_mode: 'ask' }), expect.objectContaining({ use_memory: false })]))
+      expect(updates).toEqual(expect.arrayContaining([expect.objectContaining({ permission_mode: 'ask' }), expect.objectContaining({ thinking: 'high' })]))
     })
+  })
+  it('uses cached model metadata without refreshing it on every chat visit', async () => {
+    const refresh = vi.fn(() => connection.models_cache)
+    mount({ ...chatHandlers(), 'GET /api/agent/providers/': () => ({ ...providers, can_manage: true }),
+      'POST /api/agent/connections/1/models/refresh/': refresh })
+    await screen.findByRole('button', { name: /^model local-model/i })
+    expect(refresh).not.toHaveBeenCalled()
+  })
+  it.each([false, true])('only fetches missing model metadata when permitted (staff=%s)', async staff => {
+    const refresh = vi.fn(() => connection.models_cache)
+    mount({ ...chatHandlers(), 'GET /api/agent/providers/': () => ({ ...providers, can_manage: staff }),
+      'GET /api/agent/connections/': () => [{ ...connection, models_cache: [] }],
+      'POST /api/agent/connections/1/models/refresh/': refresh })
+    await screen.findByRole('button', { name: /^model local-model/i })
+    if (staff) {
+      await screen.findByRole('combobox', { name: /thinking/i })
+      expect(refresh).toHaveBeenCalledTimes(1)
+    } else expect(refresh).not.toHaveBeenCalled()
+  })
+  it.each([0, 1])('uses thinking budget presets and enriches only old llama.cpp metadata (version=%s)', async version => {
+    const presets = { off: 0, low: 512, medium: 2048, high: 8192, max: -1 }
+    const updated = { ...connection.models_cache[0], thinking: Object.keys(presets), details: {
+      owned_by: 'llamacpp', thinking_style: 'llamacpp_budget', thinking_budget_presets: presets,
+      llamacpp: { thinking_controls_version: 1 },
+    } }
+    const cached = version ? updated : { ...connection.models_cache[0], thinking: [], details: { owned_by: 'llamacpp' } }
+    const refresh = vi.fn(() => [updated])
+    const patch = vi.fn(c => ({ ...conversation, ...body(c) }))
+    mount({ ...chatHandlers(), 'GET /api/agent/providers/': () => ({ ...providers, can_manage: true }),
+      'GET /api/agent/connections/': () => [{ ...connection, models_cache: [cached] }],
+      'POST /api/agent/connections/1/models/refresh/': refresh, 'PATCH /api/agent/conversations/7/': patch })
+    const select = await screen.findByRole('combobox', { name: /thinking/i })
+    expect(refresh).toHaveBeenCalledTimes(version ? 0 : 1)
+    expect(within(select).getAllByRole('option').map(o => o.textContent)).toEqual(['Default', 'Off', 'Low', 'Medium', 'High', 'Max'])
+    await userEvent.setup().selectOptions(select, 'max')
+    await waitFor(() => expect(body(patch.mock.calls[0][0])).toEqual({ thinking: 'max' }))
+    await waitFor(() => expect(select).toHaveAttribute('title', 'Unlimited thinking budget'))
   })
   it('searches and creates a conversation through the existing list/create contracts', async () => {
     const create = vi.fn(() => conversation)

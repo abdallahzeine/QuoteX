@@ -55,9 +55,10 @@ describe('settings roles and representative workflows', () => {
     mount()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: /add connection|new connection/i }))
-    await user.selectOptions(screen.getByRole('combobox', { name: /preset/i }), 'Ollama')
+    await user.selectOptions(screen.getByRole('combobox', { name: /^provider$/i }), 'Ollama')
     expect(screen.getByLabelText(/base url/i)).toHaveValue('http://localhost:11434/v1')
-    expect(screen.getByLabelText(/default model/i)).toHaveValue('qwen3:8b')
+    // The model is optional and picked from the listed models, never typed.
+    expect(screen.getByRole('button', { name: /default model/i })).toHaveTextContent('First listed model')
   })
   it('refreshes models and reports lack of tool support from the real check result', async () => {
     const refresh = vi.fn(() => [{ id: 'new-model', label: 'New model', context_window: null }])
@@ -69,6 +70,23 @@ describe('settings roles and representative workflows', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
     await user.click(screen.getByRole('button', { name: /test.*connection|test.*Local model/i }))
     expect(await screen.findByText(/Connected but no tools/i)).toBeVisible()
+  })
+  it('searches a capped default-model list and saves the selected server model', async () => {
+    const models = Array.from({ length: 80 }, (_, index) => ({ id: `m-${index}`, label: `Server model ${index}`, context_window: null }))
+    const save = vi.fn(c => ({ ...connection, ...body(c) }))
+    mount({ ...defaults(), 'GET /api/agent/connections/': () => [{ ...connection, models_cache: models }],
+      'PATCH /api/agent/connections/1/': save })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /edit.*Local model/i }))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /default model/i }))
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').length).toBeLessThanOrEqual(30)
+    await user.type(screen.getByRole('combobox', { name: /search default model/i }), 'm-79')
+    await user.click(screen.getByRole('option', { name: 'Server model 79' }))
+    expect(screen.getByRole('button', { name: /default model/i })).toHaveTextContent('Server model 79')
+    await user.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(body(save.mock.calls[0][0])).toMatchObject({ default_model: 'm-79' })
   })
   it('updates a tool rule with a PUT decision list', async () => {
     const save = vi.fn(c => { expect(body(c)).toEqual([{ tool_name: 'quote_delete', rule: 'deny' }]); return body(c) })

@@ -62,9 +62,20 @@ export default function AgentChatPage() {
   useEffect(() => {
     let stale = false;
     Promise.all([agentApi.getProviders(), agentApi.listConnections()]).then(([p, c]) => {
-      if (!stale) {
-        setProviders(p);
-        setConnections(c);
+      if (stale) return;
+      setProviders(p);
+      setConnections(c);
+      // Reuse catalogues; enrich older llama.cpp caches once for thinking controls.
+      for (const connection of c.filter(x => p.can_manage && x.enabled && (
+        !x.models_cache.length || x.models_cache.some(m => m.details?.owned_by === "llamacpp"
+          && m.details.llamacpp?.thinking_controls_version !== 1)
+      ))) {
+        agentApi.refreshModels(connection.id).then(models => {
+          if (!stale) setConnections(rows => rows.map(r => r.id === connection.id ? {
+            ...r,
+            models_cache: models
+          } : r));
+        }).catch(() => {});
       }
     }).catch(e => {
       if (!stale) setError(parseApiError(e).message);
@@ -220,7 +231,7 @@ export default function AgentChatPage() {
                   </Alert>}
                 {conversation && !chosen?.enabled && <Alert role="status">
                     <AlertDescription>
-                      {conversation.connection ? "The connection is unavailable or disabled. Choose an enabled connection before sending." : "The connection was removed. Choose an enabled connection before sending."}
+                      {conversation.connection ? "The connection is unavailable or disabled. Choose a model from an enabled connection before sending." : "The connection was removed. Choose a model from an enabled connection before sending."}
                     </AlertDescription>
                   </Alert>}
                 {run?.error && <Alert variant="destructive">

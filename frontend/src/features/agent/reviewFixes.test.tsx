@@ -37,16 +37,20 @@ it('shows mode default for a null policy, then refreshes catalogue availability 
   expect(await screen.findByText(/Blocked by workspace policy/i)).toBeVisible()
   expect(save).toHaveBeenCalledTimes(1)
 })
-it('resolves Workspace default to the enabled default connection rather than clearing it', async () => {
+it('picks a model of another connection and sets both connection and model', async () => {
   const save = vi.fn(c => ({ ...conversation, ...body(c) }))
-  transport = wire({ ...chatHandlers(), 'PATCH /api/agent/conversations/7/': save })
+  const other = { ...connection, id: 2, name: 'Cloud', is_default: false,
+    models_cache: [{ id: 'cloud-model', label: 'Cloud model', context_window: null }] }
+  transport = wire({ ...chatHandlers(), 'GET /api/agent/connections/': () => [connection, other],
+    'POST /api/agent/connections/2/models/refresh/': () => other.models_cache,
+    'PATCH /api/agent/conversations/7/': save })
   renderPage(<AgentChatPage />)
-  const select = await screen.findByRole('combobox', { name: /^connection$/i })
-  await waitFor(() => expect(select).toBeEnabled())
-  const option = screen.getByRole('option', { name: /workspace default/i }) as HTMLOptionElement
-  await userEvent.setup().selectOptions(select, option.value)
+  const picker = await screen.findByRole('button', { name: /^model local-model/i })
+  await waitFor(() => expect(picker).toBeEnabled())
+  await userEvent.setup().click(picker)
+  await userEvent.setup().click(screen.getByRole('option', { name: 'Cloud model' }))
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-  expect(body(save.mock.calls[0][0])).toMatchObject({ connection: 1 })
+  expect(body(save.mock.calls[0][0])).toEqual({ connection: 2, model: 'cloud-model' })
 })
 it('identifies a removed connection and prevents sending until an enabled one is selected', async () => {
   transport = wire({ ...chatHandlers(),

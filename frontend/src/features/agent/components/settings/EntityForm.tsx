@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FormField } from "../../../../components/ui/FormField";
+import ModelPicker from "../ModelPicker";
 import {
   inputClass,
   selectClass,
@@ -10,6 +11,9 @@ export type Field = {
   label: string;
   type?: "text" | "secret" | "textarea" | "json" | "lines" | "number" | "check";
   options?: string[];
+  // Shown instead of an option's value, e.g. for the empty value.
+  optionLabels?: Record<string, string>;
+  searchable?: boolean;
   hint?: string;
   disabled?: boolean;
 };
@@ -103,7 +107,12 @@ export default function EntityForm({
             hint={f.hint}
           >
             <>
-              {f.options ? (
+              {f.options && f.searchable ? (
+                <ModelPicker id={`agent-field-${f.key}`} label={f.label} showLabel={false}
+                  disabled={busy || f.disabled} value={String(draft[f.key])}
+                  options={f.options.map(value => ({ value, label: f.optionLabels?.[value] ?? value, search: value }))}
+                  onChange={value => setDraft(d => ({ ...d, [f.key]: value }))} />
+              ) : f.options ? (
                 <select
                   id={`agent-field-${f.key}`}
                   className={selectClass}
@@ -115,7 +124,7 @@ export default function EntityForm({
                 >
                   {f.options.map((o) => (
                     <option key={o} value={o}>
-                      {o}
+                      {f.optionLabels?.[o] ?? o}
                     </option>
                   ))}
                 </select>

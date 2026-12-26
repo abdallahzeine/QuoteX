@@ -68,7 +68,10 @@ export default function ConnectionsTab({
                   <div className="agent-heading">
                     <h2>Connections</h2>
                     {staff && <button className="btn btn-primary" disabled={busy} onClick={() => edit({
-          provider: providers?.kinds[0],
+          name: providers.presets[0]?.name ?? "",
+          provider: providers.presets[0]?.kind ?? providers.kinds[0],
+          base_url: providers.presets[0]?.base_url ?? providers.default_base_url,
+          default_model: "",
           params: {},
           enabled: true,
           is_default: false
@@ -87,7 +90,8 @@ export default function ConnectionsTab({
                           {c.is_default ? " · Default" : ""}
                         </h3>
                         <p>
-                          {c.default_model || "Default model"} ·{" "}
+                          {providers.kind_labels?.[c.provider] ?? c.provider} ·{" "}
+                          {c.default_model || "First listed model"} ·{" "}
                           {c.enabled ? "Enabled" : "Disabled"}
                         </p>
                         <p className="agent-muted">{c.base_url}</p>
@@ -96,8 +100,7 @@ export default function ConnectionsTab({
                           {c.last_check_message ? " · " + c.last_check_message : ""}
                         </p>
                         {c.models_cache.length > 0 && <p className="agent-muted">
-                            Models:{" "}
-                            {c.models_cache.map(m => m.label || m.id).join(", ")}
+                            {c.models_cache.length} {c.models_cache.length === 1 ? "model" : "models"} available
                           </p>}
                       </div>
                       {staff && <div className="agent-actions">

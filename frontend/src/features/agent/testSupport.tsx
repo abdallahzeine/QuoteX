@@ -13,15 +13,16 @@ export const stamp = '2026-11-11T10:00:00Z'
 export const usage = { input_tokens: 120, output_tokens: 20, cache_read_tokens: 40, cache_write_tokens: 0 }
 export const connection = { id: 1, name: 'Local model', provider: 'openai_compatible',
   base_url: 'http://localhost:1234/v1', default_model: 'local-model', params: {}, enabled: true,
-  is_default: true, models_cache: [{ id: 'local-model', label: '', context_window: null }],
+  is_default: true, models_cache: [{ id: 'local-model', label: '', context_window: null, thinking: ['off', 'low', 'high'] }],
   has_api_key: true, api_key_hint: '…abcd', last_check_ok: null, last_check_message: '',
   last_check_model: '', last_check_supports_tools: null, last_checked_at: null }
-export const providers = { can_manage: false, kinds: ['openai_compatible'],
+export const providers = { can_manage: false, kinds: ['openai_compatible'], kind_labels: { openai_compatible: 'OpenAI-compatible' },
+  default_base_url: 'https://openrouter.ai/api/v1',
   fields: ['name', 'provider', 'base_url', 'api_key', 'default_model', 'params'],
   presets: [{ name: 'Ollama', kind: 'openai_compatible', base_url: 'http://localhost:11434/v1',
-    example_model: 'qwen3:8b', needs_api_key: false }] }
+    needs_api_key: false }] }
 export const conversation = { id: 7, title: 'Quote review', connection: 1, model: 'local-model',
-  permission_mode: 'auto', use_memory: true, archived: false, created_at: stamp, updated_at: stamp }
+  permission_mode: 'auto', thinking: '', use_memory: true, archived: false, created_at: stamp, updated_at: stamp }
 export const call = { id: 91, run_id: 12, message_seq: 2, tool_use_id: 'provider-id', name: 'quote_delete',
   source: 'erp', risk: 'destructive', arguments: { quote_id: 9 }, status: 'pending_approval',
   result_summary: '', result: null, refs: [], error: '', decided_by: '', decision_reason: '',
@@ -84,6 +85,7 @@ export function chatHandlers(latest: unknown = null) {
   return {
     'GET /api/agent/providers/': () => providers,
     'GET /api/agent/connections/': () => [connection],
+    'POST /api/agent/connections/1/models/refresh/': () => connection.models_cache,
     'GET /api/agent/settings/': () => settings,
     'GET /api/agent/conversations/': () => page([conversation]),
     'GET /api/agent/conversations/7/': () => ({ ...conversation, latest_run: latest }),

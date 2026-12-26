@@ -204,3 +204,65 @@
 .agent-form-fields {
   display: contents;
 }
+
+.agent-model-picker {
+  width: min(100%, 20rem);
+  min-width: 0;
+}
+.agent-chat-theme .agent-model-picker {
+  width: min(100%, 15rem);
+}
+.agent-model-trigger {
+  width: 100%;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.agent-model-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+}
+.agent-model-results {
+  width: var(--radix-popover-trigger-width);
+  max-width: calc(100vw - 1.5rem);
+  padding: 0;
+  overflow: hidden;
+}
+.agent-model-results [cmdk-list] {
+  max-height: min(13rem, calc(var(--radix-popover-content-available-height) - 6rem));
+}
+.agent-model-results > p {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--color-border, var(--color-quotex-border));
+  color: var(--color-muted-foreground, var(--color-quotex-text-muted));
+  font-size: 0.75rem;
+}
+/* The settings page uses QuoteX tokens; chat inherits its shadcn theme. */
+.agent-root .agent-model-trigger,
+.agent-root .agent-model-results,
+.agent-root .agent-model-command {
+  background: var(--color-quotex-surface);
+  border-color: var(--color-quotex-border);
+  color: var(--color-quotex-text);
+}
+.agent-root .agent-model-trigger {
+  min-height: 2.25rem;
+}
+.agent-root .agent-model-command [cmdk-input-wrapper] {
+  border-color: var(--color-quotex-border);
+}
+.agent-root .agent-model-command [cmdk-input]:focus-visible {
+  outline: none;
+}
+.agent-root .agent-model-command [cmdk-input]::placeholder,
+.agent-root .agent-model-command [cmdk-group-heading] {
+  color: var(--color-quotex-text-muted);
+}
+.agent-root .agent-model-command [cmdk-item][data-selected=true] {
+  background: color-mix(in oklab, var(--color-primary) 10%, var(--color-quotex-surface));
+  color: var(--color-quotex-text);
+}

@@ -1,8 +1,10 @@
 import { useMemo } from "react";
-import { MessageNotSentError, useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
+import { MessageNotSentError, useExternalMessageConverter, useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
 import { runEnd, toThreadMessageLike, type ThreadEntry } from "./assistantMessages";
 
 export type RailConversation = { id: number; title: string };
+
+const convertStep = (message: ThreadMessageLike) => message;
 
 type Options = {
   entries: ThreadEntry[];
@@ -35,16 +37,23 @@ type Options = {
 // Polling, reconciliation and the API calls stay in the page and its hooks. Edit, reload and
 // branch handlers are left out on purpose: the backend cannot do them, so assistant-ui hides those buttons.
 export function useAgentRuntime({ entries, active, runStatus, loading, disabled, sendBlocked, onSend, onCancel, rail }: Options) {
-  const messages = useMemo(() => {
+  const stepMessages = useMemo(() => {
     const lastAssistant = entries.findLastIndex(e => e.role === "assistant");
     const ended = runEnd(runStatus);
     return entries.map((entry, index) => toThreadMessageLike(entry, active && index === lastAssistant, ended));
   }, [entries, active, runStatus]);
+  // Follow assistant-ui's external-store guide: join model/tool steps before they
+  // enter the runtime, so one reply has one message identity and one action bar.
+  const messages = useExternalMessageConverter({
+    messages: stepMessages,
+    callback: convertStep,
+    isRunning: active,
+    joinStrategy: "concat-content",
+  });
   const items = useMemo(() => rail.conversations.map(c => ({ id: String(c.id), title: c.title || undefined })), [rail.conversations]);
   const { archived } = rail;
-  return useExternalStoreRuntime<ThreadMessageLike>({
+  return useExternalStoreRuntime({
     messages,
-    convertMessage: message => message,
     isRunning: active,
     isLoading: loading,
     isDisabled: disabled,

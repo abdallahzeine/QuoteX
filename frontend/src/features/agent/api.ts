@@ -33,6 +33,8 @@ export type Conversation = {
   connection: number | null;
   model: string;
   permission_mode: string;
+  // "" leaves thinking to the model; otherwise one of the model's thinking levels.
+  thinking: string;
   use_memory: boolean;
   archived: boolean;
   latest_run?: Run | null;
@@ -71,22 +73,40 @@ export type Connection = {
   params: Record<string, unknown>;
   enabled: boolean;
   is_default: boolean;
-  models_cache: { id: string; label: string; context_window: number | null }[];
+  models_cache: ModelInfo[];
   has_api_key: boolean;
   api_key_hint: string;
   last_check_message: string;
   last_check_ok: boolean | null;
 };
+// One model the connection's server lists, with what its metadata says about it.
+export type ModelInfo = {
+  id: string;
+  label: string;
+  context_window: number | null;
+  max_output_tokens?: number | null;
+  supports_tools?: boolean | null;
+  // The thinking levels advertised for the model, including extended server efforts; empty when it
+  // does not reason or the server does not say.
+  thinking?: string[];
+  details?: Record<string, unknown> & {
+    thinking_style?: string;
+    thinking_budget_presets?: Record<string, number>;
+    llamacpp?: { thinking_controls_version?: number };
+  };
+};
+export type Preset = {
+  name: string;
+  kind: string;
+  base_url: string;
+  needs_api_key: boolean;
+};
 export type Providers = {
   can_manage: boolean;
   kinds: string[];
-  presets: {
-    name: string;
-    kind: string;
-    base_url: string;
-    example_model: string;
-    needs_api_key: boolean;
-  }[];
+  kind_labels: Record<string, string>;
+  default_base_url: string;
+  presets: Preset[];
   fields: string[];
 };
 export type Settings = {

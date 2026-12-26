@@ -69,6 +69,41 @@ describe('external store runtime wiring', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: /1 tool call/i }))
     expect(screen.getByRole('button', { name: /used tool: quote_list/i })).toBeVisible()
   })
+  it('renders model steps for one response together in a single assistant message', async () => {
+    const first = { id: 5, name: 'dashboard_get', status: 'succeeded' }
+    const second = { id: 6, name: 'invoice_list', status: 'succeeded' }
+    const entries = [entry(1, 'user', 'How many invoices?'),
+      entry(2, 'assistant', '', [first]), entry(4, 'assistant', '', [second])]
+    const renderThread = (steps: ThreadEntry[], active: boolean) => <RuntimeHarness entries={steps}
+      active={active} runStatus={active ? 'running' : 'completed'}><Thread autoFocus={false} /></RuntimeHarness>
+    const { container, rerender } = render(renderThread(entries.slice(0, 2), true))
+    const assistant = container.querySelector('[data-slot="aui_assistant-message-root"]')
+    rerender(renderThread(entries, true))
+    rerender(renderThread([...entries, entry(6, 'assistant', 'There are 12 invoices.')], false))
+    expect(await screen.findByText('There are 12 invoices.')).toBeVisible()
+    expect(container.querySelectorAll('[data-slot="aui_assistant-message-root"]')).toHaveLength(1)
+    expect(container.querySelector('[data-slot="aui_assistant-message-root"]')).toBe(assistant)
+    expect(screen.getAllByRole('button', { name: /2 tool calls/i })).toHaveLength(1)
+    expect(container.querySelector('[class~="aui-branch-picker-root"]')).toBeNull()
+    await userEvent.setup().click(screen.getByRole('button', { name: /2 tool calls/i }))
+    expect(screen.getByRole('button', { name: /used tool: dashboard_get/i })).toBeVisible()
+    expect(screen.getByRole('button', { name: /used tool: invoice_list/i })).toBeVisible()
+  })
+  it('keeps separate user replies separate when joining their assistant steps', async () => {
+    const { container } = view({ entries: [entry(1, 'user', 'First question'),
+      entry(2, 'assistant', '', [{ id: 5, name: 'dashboard_get', status: 'succeeded' }]),
+      entry(4, 'assistant', 'First answer'), entry(5, 'user', 'Second question'),
+      entry(6, 'assistant', '', [{ id: 6, name: 'invoice_list', status: 'succeeded' }]),
+      entry(8, 'assistant', 'Second answer')] })
+    expect(await screen.findByText('Second answer')).toBeVisible()
+    expect(screen.getByText('First answer')).toBeVisible()
+    const replies = container.querySelectorAll('[data-slot="aui_assistant-message-root"]')
+    expect(replies).toHaveLength(2)
+    expect(replies[0]).toHaveTextContent('First answer')
+    expect(replies[0]).not.toHaveTextContent('Second answer')
+    expect(replies[1]).toHaveTextContent('Second answer')
+    expect(container.querySelector('[class~="aui-branch-picker-root"]')).toBeNull()
+  })
   it('shows the welcome screen for an empty thread and the loading skeleton while history loads', () => {
     const empty = view()
     expect(screen.getByText(/how can i help you today/i)).toBeVisible()
