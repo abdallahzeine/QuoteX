@@ -62,11 +62,25 @@ class LLMConnection(models.Model):
     def __str__(self):
         return self.name
 
+    def model_for(self, model: str = "") -> str:
+        """The model a request uses: ``model``, else ``default_model``, else the first model
+        the server listed (the default model is optional)."""
+        if model or self.default_model:
+            return model or self.default_model
+        return next((row["id"] for row in self.models_cache or []
+                     if isinstance(row, dict) and isinstance(row.get("id"), str)), "")
+
+    def model_info(self, model: str = "") -> dict:
+        """The cached metadata of ``model`` (default: ``model_for()``), or {}."""
+        model = self.model_for(model)
+        return next((row for row in self.models_cache or []
+                     if isinstance(row, dict) and row.get("id") == model), {})
+
     def supports_tools(self, model: str = "") -> bool | None:
         """Whether the last successful check found that ``model`` (default: the
         connection's ``default_model``) can call tools; None when that model was never
         checked successfully, or the check could not tell."""
-        model = model or self.default_model
+        model = self.model_for(model)
         if not self.last_check_ok or self.last_check_model != model:
             return None
         return self.last_check_supports_tools

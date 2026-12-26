@@ -18,9 +18,21 @@ from . import connection_actions
 
 class Providers(AgentView):
     def get(self, request):
-        return Response({'kinds':list(registry.provider_kinds()), 'presets':[asdict(p) for p in registry.PRESETS],
+        return Response({'kinds':list(registry.provider_kinds()), 'kind_labels':registry.KIND_LABELS,
+                         'presets':[asdict(p) for p in registry.PRESETS],
+                         'default_base_url':registry.DEFAULT_BASE_URL,
                          'fields':['name','provider','base_url','api_key','default_model','params'],
                          'can_manage': bool(request.user.is_staff)})
+
+
+def refresh_quietly(connection):
+    """Fetch the new connection's models so they can be picked at once; a server that is
+    down is not an error here ("Refresh models" reports it)."""
+    if connection.enabled:
+        try:
+            connection_actions.refresh_models(connection)
+        except (ProviderError, DecryptionError, UrlPolicyError):
+            pass
 
 
 class Connections(AgentView):
@@ -32,7 +44,7 @@ class Connections(AgentView):
     def post(self, request):
         serializer = ConnectionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save(created_by=request.user)
+        refresh_quietly(serializer.save(created_by=request.user))
         return Response(serializer.data,status=201)
 
 
@@ -43,7 +55,9 @@ class ConnectionDetail(Connections):
     def patch(self, request, pk):
         serializer=ConnectionSerializer(get_object_or_404(LLMConnection,pk=pk),data=request.data,partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        connection = serializer.save()
+        if {'provider','base_url','api_key'} & set(request.data):
+            refresh_quietly(connection)
         return Response(serializer.data)
 
     def delete(self, request, pk):

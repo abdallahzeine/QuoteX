@@ -42,9 +42,20 @@ class ConnectionConfig:
 
 @dataclass(frozen=True)
 class ModelInfo:
+    """One model a server lists, with what its metadata says about it.
+
+    ``supports_tools`` is None when the server does not say. ``thinking`` lists the
+    thinking levels (``agent.llm.thinking.LEVELS``) advertised for the model, empty when it does
+    not reason or the server does not say. ``details`` keeps the server's other fields.
+    """
+
     id: str
     label: str = ""
     context_window: int | None = None
+    max_output_tokens: int | None = None
+    supports_tools: bool | None = None
+    thinking: list[str] = field(default_factory=list)
+    details: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

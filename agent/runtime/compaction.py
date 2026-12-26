@@ -88,7 +88,7 @@ def _request(conversation, rows):
         if messages and messages[0].role == 'user':
             blocks.extend(messages.pop(0).content)
         messages.insert(0, CanonicalMessage('user', blocks))
-    return ModelRequest(model=conversation.model or conversation.connection.default_model,
+    return ModelRequest(model=conversation.connection.model_for(conversation.model),
                         system=[SystemPart(SAFETY_INSTRUCTIONS), SystemPart(SUMMARY_INSTRUCTIONS)],
                         messages=messages, tools=())
 

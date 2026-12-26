@@ -14,12 +14,21 @@ from agent.security import crypto
 from agent.security.url_policy import check_connection_url
 
 from .base import ConnectionConfig, LLMProvider
+from .anthropic_compat import AnthropicCompatibleProvider
+from .google_genai import GoogleProvider
 from .openai_compat import OpenAICompatibleProvider
 
 Factory = Callable[[ConnectionConfig], LLMProvider]
 
 _FACTORIES: dict[str, Factory] = {
     OpenAICompatibleProvider.kind: OpenAICompatibleProvider,
+    AnthropicCompatibleProvider.kind: AnthropicCompatibleProvider,
+    GoogleProvider.kind: GoogleProvider,
+}
+KIND_LABELS = {
+    OpenAICompatibleProvider.kind: "OpenAI-compatible",
+    AnthropicCompatibleProvider.kind: "Anthropic-compatible",
+    GoogleProvider.kind: "Google API",
 }
 _lock = threading.Lock()
 
@@ -30,19 +39,23 @@ class UnknownProviderKind(LookupError):
 
 @dataclass(frozen=True)
 class Preset:
+    """A ready-made connection, grouped in the form by ``kind``. The model is optional:
+    the connection's models are fetched from the server."""
+
     name: str
     kind: str
     base_url: str
-    example_model: str
     needs_api_key: bool
 
 
+DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 PRESETS = (
-    Preset("OpenAI", "openai_compatible", "https://api.openai.com/v1", "gpt-4.1-mini", True),
-    Preset("OpenRouter", "openai_compatible", "https://openrouter.ai/api/v1",
-           "openai/gpt-4.1-mini", True),
-    Preset("Ollama", "openai_compatible", "http://localhost:11434/v1", "qwen3:8b", False),
-    Preset("LM Studio", "openai_compatible", "http://localhost:1234/v1", "qwen/qwen3-8b", False),
+    Preset("OpenRouter", "openai_compatible", DEFAULT_BASE_URL, True),
+    Preset("OpenAI", "openai_compatible", "https://api.openai.com/v1", True),
+    Preset("LM Studio", "openai_compatible", "http://localhost:1234/v1", False),
+    Preset("Ollama", "openai_compatible", "http://localhost:11434/v1", False),
+    Preset("Anthropic", "anthropic_compatible", "https://api.anthropic.com", True),
+    Preset("Google Gemini", "google", "https://generativelanguage.googleapis.com", True),
 )
 
 
@@ -91,7 +104,7 @@ def connection_config(connection, *, timeout_s: float | None = None) -> Connecti
         kind=connection.provider,
         base_url=base_url,
         api_key=crypto.decrypt(connection.encrypted_api_key),
-        default_model=connection.default_model,
+        default_model=connection.model_for(),
         max_output_tokens=(_optional(params.get("max_output_tokens"), int)
                            or agent_conf.DEFAULT_MAX_OUTPUT_TOKENS),
         context_window=(_optional(params.get("context_window"), int)

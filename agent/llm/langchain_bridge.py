@@ -13,6 +13,11 @@ partial JSON). Arguments that are not a JSON object become
 ``{}`` as its arguments, in block order with the valid ones: some local servers parse every
 earlier tool call's arguments as JSON and reject the whole request otherwise. The raw text
 reaches the model through the call's error tool result (``runtime.dispatcher``).
+
+Adapters that pass ``provider`` keep what that provider needs replayed verbatim (thinking
+blocks with their signatures, Gemini function-call thought signatures) as one
+``OpaqueBlock`` per assistant message; ``to_langchain`` replays it only to the same
+provider kind and drops it for any other.
 """
 
 import json
@@ -21,19 +26,24 @@ from typing import Iterable, Iterator, Mapping
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from .types import (Completed, Message, ModelRequest, StopReason, StreamEvent, TextBlock,
-                    TextDelta, ToolResultBlock, ToolUseBlock, ToolUseStarted, Usage, text_of,
-                    tool_uses)
+from .types import (Completed, Message, ModelRequest, OpaqueBlock, StopReason, StreamEvent,
+                    TextBlock, TextDelta, ToolResultBlock, ToolUseBlock, ToolUseStarted, Usage,
+                    text_of, tool_uses)
+
+_REPLAYED_PARTS = ("thinking", "redacted_thinking")
+_REPLAYED_KWARGS = ("__gemini_function_call_thought_signatures__",)
 
 
-def to_langchain(request: ModelRequest) -> list:
-    """One system message (the parts joined by blank lines), then the history."""
+def to_langchain(request: ModelRequest, provider: str | None = None) -> list:
+    """One system message (the parts joined by blank lines), then the history.
+    ``provider`` selects which ``OpaqueBlock``s are replayed."""
     messages = []
     system = "\n\n".join(part.text for part in request.system if part.text)
     if system:
         messages.append(SystemMessage(system))
     for message in request.messages:
-        messages.extend(_assistant(message) if message.role == "assistant" else _user(message))
+        messages.extend(_assistant(message, provider) if message.role == "assistant"
+                        else _user(message))
     return messages
 
 
@@ -46,20 +56,28 @@ def _user(message: Message) -> list:
     return out + [HumanMessage(text)] if text else out
 
 
-def _assistant(message: Message) -> list:
+def _assistant(message: Message, provider: str | None) -> list:
+    parts, kwargs = [], {}
+    for block in message.content:
+        if isinstance(block, OpaqueBlock) and provider and block.provider == provider:
+            parts.extend(block.data.get("content") or [])
+            kwargs.update(block.data.get("additional_kwargs") or {})
+    text = text_of(message)
+    content = [*parts, *([{"type": "text", "text": text}] if text else [])] if parts else text
     return [AIMessage(
-        content=text_of(message),
+        content=content, additional_kwargs=kwargs,
         tool_calls=[{"type": "tool_call", "id": use.id, "name": use.name,
                      "args": {} if use.invalid_arguments is not None else dict(use.input)}
                     for use in tool_uses(message)],
     )]
 
 
-def translate_stream(chunks: Iterable, finish_reasons: Mapping[str, StopReason]
-                     ) -> Iterator[StreamEvent]:
+def translate_stream(chunks: Iterable, finish_reasons: Mapping[str, StopReason],
+                     provider: str | None = None) -> Iterator[StreamEvent]:
     """Events for a stream of AIMessageChunks. ``finish_reasons`` maps the provider's
     finish reason to a stop reason; unmapped reasons give TOOL_USE when the message has
-    tool uses, else END. Tool-call ids are unique within the message (``_CallIds``)."""
+    tool uses, else END. Tool-call ids are unique within the message (``_CallIds``).
+    With ``provider``, replay-only content is kept as an ``OpaqueBlock`` of that kind."""
     aggregate, ids = None, _CallIds()
     for chunk in chunks:
         aggregate = chunk if aggregate is None else aggregate + chunk
@@ -70,7 +88,7 @@ def translate_stream(chunks: Iterable, finish_reasons: Mapping[str, StopReason]
             key = _key(part)
             if part.get("name") and key is not None and key not in ids:
                 yield ToolUseStarted(ids.assign(key, part.get("id")), part["name"])
-    yield _completed(aggregate, finish_reasons, ids)
+    yield _completed(aggregate, finish_reasons, ids, provider)
 
 
 class _CallIds:
@@ -112,17 +130,31 @@ def _text(content) -> str:
                    if isinstance(part, dict) and part.get("type") == "text")
 
 
-def _completed(aggregate, finish_reasons, ids: _CallIds) -> Completed:
+def _completed(aggregate, finish_reasons, ids: _CallIds, provider: str | None = None
+               ) -> Completed:
     if aggregate is None:
         return Completed(Message("assistant", ()), StopReason.END, Usage())
     text = _text(aggregate.content)
-    blocks = ([TextBlock(text)] if text else []) + [
+    opaque = _opaque(aggregate, provider) if provider else None
+    blocks = ([opaque] if opaque else []) + ([TextBlock(text)] if text else []) + [
         _tool_use(part, ids.assign(_key(part, position), part.get("id")))
         for position, part in enumerate(aggregate.tool_call_chunks)]
-    finish = aggregate.response_metadata.get("finish_reason")
+    metadata = aggregate.response_metadata
+    finish = metadata.get("finish_reason") or metadata.get("stop_reason")
     has_tools = any(isinstance(block, ToolUseBlock) for block in blocks)
     stop = finish_reasons.get(finish) or (StopReason.TOOL_USE if has_tools else StopReason.END)
     return Completed(Message("assistant", blocks), stop, _usage(aggregate.usage_metadata))
+
+
+def _opaque(aggregate, provider: str) -> OpaqueBlock | None:
+    content = aggregate.content if isinstance(aggregate.content, list) else []
+    parts = [{k: v for k, v in part.items() if k != "index"} for part in content
+             if isinstance(part, dict) and part.get("type") in _REPLAYED_PARTS]
+    kwargs = {key: aggregate.additional_kwargs[key] for key in _REPLAYED_KWARGS
+              if aggregate.additional_kwargs.get(key)}
+    if not parts and not kwargs:
+        return None
+    return OpaqueBlock(provider, {"content": parts, "additional_kwargs": kwargs})
 
 
 def _tool_use(part, call_id: str) -> ToolUseBlock:

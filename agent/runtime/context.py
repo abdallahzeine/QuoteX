@@ -78,16 +78,28 @@ def build(run: Run, *, catalogue: Catalogue, settings: AgentSettings | None = No
           now: datetime | None = None) -> ModelRequest:
     """The request for the next model call of ``run``: ``conversation.model`` (empty means
     the connection default), system parts, window, tools, and ``max_output_tokens`` /
-    ``params`` left to the connection (None / {}). The adapter then uses
+    ``params`` left to the connection (None / {}) except ``thinking`` when the conversation
+    sets a thinking level (``ThinkingLevel``). The adapter then uses
     ``ConnectionConfig.max_output_tokens``, which ``llm.registry.connection_config`` fills
     from the connection's ``params`` or ``agent_conf.DEFAULT_MAX_OUTPUT_TOKENS``."""
     conversation = run.conversation
     return ModelRequest(
-        model=conversation.model or conversation.connection.default_model,
+        model=conversation.connection.model_for(conversation.model),
         system=system_parts(conversation,
                             settings=settings if settings is not None else AgentSettings.load(),
                             now=now or timezone.now()),
-        messages=message_window(conversation), tools=catalogue.specs())
+        messages=message_window(conversation), tools=catalogue.specs(),
+        params=thinking_params(conversation))
+
+
+def thinking_params(conversation: Conversation) -> dict:
+    """``thinking`` and, from the model's cached metadata, ``thinking_style`` (how the
+    adapter must ask for it), or {} when the conversation leaves thinking to the model."""
+    if not conversation.thinking:
+        return {}
+    details = conversation.connection.model_info(conversation.model).get('details') or {}
+    style = details.get('thinking_style') if isinstance(details, dict) else None
+    return {'thinking': conversation.thinking, **({'thinking_style': style} if style else {})}
 
 
 def estimate_input_tokens(conversation: Conversation) -> WindowEstimate:

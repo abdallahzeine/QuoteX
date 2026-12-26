@@ -1,5 +1,6 @@
 """The session-authenticated API under /api/agent/ (SPEC 12)."""
 from django.urls import path
+from rest_framework.permissions import IsAuthenticated
 from . import views_chat as chat, views_config as config, views_memory as memory
 from . import views_mcp as mcp, views_skills as skills
 
@@ -9,7 +10,7 @@ urlpatterns=[
     path('connections/',config.Connections.as_view()),
     path('connections/<int:pk>/',config.ConnectionDetail.as_view()),
     path('connections/<int:pk>/test/',config.ConnectionAction.as_view(action='check')),
-    path('connections/<int:pk>/models/refresh/',config.ConnectionAction.as_view(action='refresh_models')),
+    path('connections/<int:pk>/models/refresh/',config.ConnectionAction.as_view(action='refresh_models', permission_classes=[IsAuthenticated])),
     path('settings/',config.Settings.as_view()),
     path('tools/',config.Tools.as_view()),
     path('tools/policy/',config.ToolPolicies.as_view()),

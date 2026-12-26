@@ -2,6 +2,7 @@
 from django.db import transaction
 from rest_framework import serializers
 from agent.conf import agent_conf
+from agent.llm import registry
 from agent.models import AgentSettings, LLMConnection
 from agent.security import crypto
 from agent.security.url_policy import check_connection_url, UrlPolicyError
@@ -92,7 +93,9 @@ class ConnectionSerializer(SecretSerializer):
 
     def validate(self, attrs):
         if not attrs.get('base_url', getattr(self.instance,'base_url','')):
-            raise serializers.ValidationError({'base_url':['A base URL is required.']})
+            # The base URL defaults to the kind's first preset (OpenRouter for OpenAI-compatible).
+            kind = attrs.get('provider', getattr(self.instance,'provider',registry.OpenAICompatibleProvider.kind))
+            attrs['base_url'] = next((p.base_url for p in registry.PRESETS if p.kind == kind), registry.DEFAULT_BASE_URL)
         enabled = attrs.get('enabled', getattr(self.instance,'enabled',True))
         if not enabled:
             attrs['is_default'] = False

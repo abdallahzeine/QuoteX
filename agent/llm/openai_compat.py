@@ -6,9 +6,20 @@ not retry (``max_retries=0``); ``runtime.model_step`` owns retries (SPEC 6.5). R
 always ask for usage in the stream (``stream_options.include_usage``) and send the output
 limit as ``max_completion_tokens``; a server that needs ``max_tokens`` can be given it in
 the connection's ``params.extra``.
+
+``list_models`` reads ``/models`` and keeps every field the server sends. OpenRouter's
+rows already carry context length, output limit and supported parameters; for local
+servers the list is enriched from LM Studio's ``/api/v0/models``, Ollama's
+``/api/tags`` + ``/api/show``, or llama.cpp's per-model ``/props`` (best effort).
+Advertised llama.cpp servers are also supported behind remote/reverse-proxy URLs.
+Embedding models and, where the server says so, models without tool calling are left out:
+the agent cannot use them. A thinking level becomes ``reasoning_effort`` (OpenRouter:
+``reasoning``) in the request body.
 """
 
+import ipaddress
 import time
+from urllib.parse import urlsplit
 
 import httpx
 import openai
@@ -17,6 +28,8 @@ from langchain_openai import ChatOpenAI
 
 from agent.security.redact import redact
 
+from . import thinking as th
+from . import llamacpp_thinking as llama_thinking
 from .base import ConnectionCheck, ModelInfo, ProviderCapabilities, ProviderError
 from .base import ProviderErrorKind as Kind
 from .langchain_bridge import to_langchain, translate_stream
@@ -49,15 +62,80 @@ class OpenAICompatibleProvider:
 
     def list_models(self) -> list[ModelInfo]:
         try:
-            page = self._client().models.list()
-            return sorted((ModelInfo(item.id) for item in page), key=lambda info: info.id)
+            rows = [item.model_dump() for item in self._client().models.list()]
         except Exception as error:
             raise _as_provider_error(error) from error
+        local = {} if rows and all(row.get("owned_by") == "llamacpp" for row in rows) else self._local_metadata()
+        local.update(self._llamacpp_metadata(rows, local))
+        infos = [_model_info(row, local.get(row.get("id"), {})) for row in rows
+                 if isinstance(row.get("id"), str)]
+        return sorted((info for info in infos if info), key=lambda info: info.id)
+
+    def _llamacpp_metadata(self, rows: list[dict], known: dict) -> dict[str, dict]:
+        """Read advertised efforts without loading router models or changing server state.
+
+        Only probe remote servers that identify as llama.cpp. Local unknown servers can
+        answer /props too; known LM Studio/Ollama metadata needs no extra probe.
+        """
+        root = (self.config.base_url or "").rstrip("/")
+        if not root:
+            return {}
+        root = root.removesuffix("/v1")
+        local = bool(_server_root(self.config.base_url))
+        headers = {"Authorization": f"Bearer {self.config.api_key}"} if self.config.api_key else {}
+        found = {}
+        with self._http(timeout=5.0) as http:
+            for row in rows:
+                model = row.get("id")
+                if (not isinstance(model, str) or model in known
+                        or llama_thinking.efforts(row.get("chat_template_caps"))
+                        or (not local and row.get("owned_by") != "llamacpp")):
+                    continue
+                try:
+                    response = http.get(f"{root}/props", headers=headers,
+                                        params={"model": model, "autoload": "false"})
+                    props = response.json() if response.status_code == 200 else {}
+                    if isinstance(props, dict) and (isinstance(props.get("chat_template_caps"), dict)
+                            or any(isinstance(props.get(key), str) for key in llama_thinking.TEMPLATES)):
+                        found[model] = {"llamacpp": llama_thinking.metadata(props)}
+                except Exception:  # one unavailable/malformed model must not lose the catalogue
+                    continue
+        return found
+
+    def _local_metadata(self) -> dict[str, dict]:
+        """Extra metadata from LM Studio or Ollama native endpoints, keyed by model id."""
+        root = _server_root(self.config.base_url)
+        if not root:
+            return {}
+        try:
+            with self._http(timeout=5.0) as http:
+                studio = http.get(f"{root}/api/v0/models")
+                if studio.status_code == 200:
+                    return {row["id"]: {"lm_studio": row}
+                            for row in studio.json().get("data", [])
+                            if isinstance(row, dict) and isinstance(row.get("id"), str)}
+                tags = http.get(f"{root}/api/tags")
+                if tags.status_code != 200:
+                    return {}
+                found = {}
+                for row in tags.json().get("models", []):
+                    name = row.get("name") if isinstance(row, dict) else None
+                    if isinstance(name, str):
+                        shown = http.post(f"{root}/api/show", json={"model": name})
+                        found[name] = {"ollama": shown.json() if shown.status_code == 200 else {}}
+                return found
+        except Exception:  # enrichment only; the /models list stands without it
+            return {}
+
+    def _http(self, *, timeout: float):
+        if self._http_client is not None:
+            return _Borrowed(self._http_client)
+        return httpx.Client(timeout=timeout)
 
     def check(self) -> ConnectionCheck:
         model = self.config.default_model
         if not model:
-            return ConnectionCheck(False, "Choose a default model before testing.")
+            return ConnectionCheck(False, "The server lists no model to test; refresh models.")
         started = time.monotonic()
         try:
             supports, message = self._probe(model)
@@ -84,7 +162,12 @@ class OpenAICompatibleProvider:
 
     def _chat(self, request: ModelRequest) -> ChatOpenAI:
         config, params = self.config, dict(request.params)
-        extra = {**config.extra, **params.get("extra", {})}
+        thinking = _thinking_body(th.requested(params), config.base_url, params.get("thinking_style"))
+        if "chat_template_kwargs" in thinking:
+            saved = config.extra.get("chat_template_kwargs")
+            thinking["chat_template_kwargs"] = {
+                **(saved if isinstance(saved, dict) else {}), **thinking["chat_template_kwargs"]}
+        extra = {**config.extra, **thinking, **params.get("extra", {})}
         return ChatOpenAI(
             model=request.model or config.default_model, base_url=config.base_url or None,
             api_key=config.api_key or NO_KEY, timeout=config.timeout_s, max_retries=0,
@@ -99,6 +182,110 @@ class OpenAICompatibleProvider:
         return openai.OpenAI(api_key=config.api_key or NO_KEY, base_url=config.base_url or None,
                              timeout=config.timeout_s, max_retries=0,
                              http_client=self._http_client)
+
+
+class _Borrowed:
+    """A test's client, used in a ``with`` block without closing it."""
+
+    def __init__(self, client):
+        self._client = client
+
+    def __enter__(self):
+        return self._client
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _server_root(base_url: str) -> str:
+    """The root of a local server's native API (LM Studio, Ollama), or "" for a remote one."""
+    url = (base_url or "").rstrip("/")
+    host = urlsplit(url).hostname or ""
+    if not url.endswith("/v1") or not _is_local(host):
+        return ""
+    return url[:-3]
+
+
+def _is_local(host: str) -> bool:
+    try:
+        return host == "localhost" or ipaddress.ip_address(host).is_private             or ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host.endswith(".local")
+
+
+def _is_openrouter(base_url: str) -> bool:
+    return (urlsplit(base_url or "").hostname or "").endswith("openrouter.ai")
+
+
+def _thinking_body(level: str, base_url: str, style: str | None = None) -> dict:
+    if not level:
+        return {}
+    if style == llama_thinking.BUDGET_STYLE:
+        return llama_thinking.budget_body(level)
+    if _is_openrouter(base_url):
+        return {"reasoning": {"enabled": False} if level == th.OFF else {"effort": level}}
+    return {"reasoning_effort": "none" if level == th.OFF else level}
+
+
+def _model_info(row: dict, local: dict) -> ModelInfo | None:
+    """The model's metadata, or None for a model the agent cannot use (embeddings, or a
+    server that says the model cannot call tools)."""
+    supported = row.get("supported_parameters")
+    top = row.get("top_provider") if isinstance(row.get("top_provider"), dict) else {}
+    context = th.positive_int(row.get("context_length"))
+    output = th.positive_int(top.get("max_completion_tokens"))
+    supports_tools, reasoning, can_disable = None, False, False
+    if isinstance(supported, list):  # OpenRouter
+        supports_tools = "tools" in supported
+        reasoning = can_disable = "reasoning" in supported or "include_reasoning" in supported
+    label = str(row.get("name") or "")
+    details = {k: v for k, v in row.items() if k not in ("id", "object")}
+    studio = local.get("lm_studio")
+    if isinstance(studio, dict):
+        if studio.get("type") in ("embeddings", "embedding"):
+            return None
+        caps = studio.get("capabilities")
+        if isinstance(caps, list):
+            supports_tools = "tool_use" in caps or None
+            reasoning = any("reason" in str(c) or "think" in str(c) for c in caps)
+        context = th.positive_int(studio.get("max_context_length")) or context
+        details["lm_studio"] = studio
+    shown = local.get("ollama")
+    if isinstance(shown, dict) and shown:
+        caps = shown.get("capabilities")
+        if isinstance(caps, list) and caps:
+            if "completion" not in caps:
+                return None
+            supports_tools = "tools" in caps
+            reasoning = can_disable = "thinking" in caps
+        info = shown.get("model_info") if isinstance(shown.get("model_info"), dict) else {}
+        context = next((th.positive_int(v) for k, v in info.items()
+                        if k.endswith(".context_length") and th.positive_int(v)), context)
+        details["ollama"] = {k: shown[k] for k in ("details", "capabilities") if k in shown}
+    if supports_tools is False or ("embed" in row["id"].lower() and not supports_tools):
+        return None
+    levels = th.levels(can_disable=can_disable) if reasoning else []
+    props = local.get("llamacpp")
+    caps = props.get("chat_template_caps") if isinstance(props, dict) else row.get("chat_template_caps")
+    if row.get("owned_by") == "llamacpp" or isinstance(caps, dict) or isinstance(props, dict):
+        props = props if isinstance(props, dict) else row
+        meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+        context = th.positive_int(meta.get("n_ctx_train")) or context
+        caps = caps if isinstance(caps, dict) else {}
+        levels, style = llama_thinking.controls(props)
+        if style:
+            details["thinking_style"] = style
+        if style == llama_thinking.BUDGET_STYLE:
+            details["thinking_budget_presets"] = dict(llama_thinking.BUDGETS)
+        if caps.get("supports_tools") is False or caps.get("supports_tool_calls") is False:
+            return None
+        if caps.get("supports_tools") is True:
+            supports_tools = True
+        settings = props.get("default_generation_settings")
+        if isinstance(settings, dict):
+            context = th.positive_int(settings.get("n_ctx")) or context
+        details["llamacpp"] = llama_thinking.metadata(props)
+    return ModelInfo(row["id"], label, context, output, supports_tools, levels, details)
 
 
 def _check_request(model: str, *, with_tool: bool) -> ModelRequest:

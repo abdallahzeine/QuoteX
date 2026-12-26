@@ -90,7 +90,7 @@ def usable_connection(conversation: Conversation) -> LLMConnection:
         raise ConnectionUnusable(CONNECTION_DISABLED.format(name=connection.name))
     if connection.supports_tools(conversation.model) is False:
         raise ConnectionUnusable(MODEL_CANNOT_CALL_TOOLS.format(
-            model=conversation.model or connection.default_model))
+            model=connection.model_for(conversation.model)))
     return connection
 
 

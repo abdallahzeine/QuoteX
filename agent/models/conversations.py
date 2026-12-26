@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import models
 
-from .choices import MessageRole, PermissionMode
+from .choices import MessageRole, PermissionMode, ThinkingLevel
 
 
 class Conversation(models.Model):
@@ -26,7 +26,9 @@ class Conversation(models.Model):
     permission_mode = models.CharField(
         max_length=20, choices=PermissionMode.choices, default=PermissionMode.AUTO
     )
-    use_memory = models.BooleanField(default=True)
+    use_memory = models.BooleanField(default=True)  # always on; kept for old rows
+    thinking = models.CharField(max_length=10, choices=ThinkingLevel.choices, blank=True,
+                                default=ThinkingLevel.DEFAULT)
     grants = models.JSONField(default=list, blank=True)
     summary = models.TextField(blank=True)
     summary_upto_seq = models.PositiveIntegerField(default=0)

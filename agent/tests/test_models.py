@@ -68,7 +68,7 @@ class SchemaTests(TestCase):
         self.assertEqual(_values(ToolCallStatus), {
             "pending_approval", "approved", "denied", "running", "succeeded", "failed"})
         self.assertEqual(set(ACTIVE_RUN_STATUSES), {"queued", "running", "awaiting_approval"})
-        self.assertEqual(_values(ProviderKind), {"openai_compatible"})
+        self.assertEqual(_values(ProviderKind), {"openai_compatible", "anthropic_compatible", "google"})
         self.assertEqual(_values(PolicyRule), {"allow", "ask", "deny"})
         self.assertEqual(_values(PermissionMode), {"ask", "auto", "full_auto"})
         self.assertEqual(_values(MessageRole), {"user", "assistant"})

@@ -46,10 +46,11 @@ class AgentHttpTests(TestCase):
     def test_staff_write_boundaries(self):
         for method, path, data in [('post','connections/',{}), ('patch','settings/',{}),
             ('put','tools/policy/',[]), ('post','mcp-servers/',{}), ('post','skills/',{}),
-            ('post',f'connections/{self.connection.pk}/test/',{}),
-            ('post',f'connections/{self.connection.pk}/models/refresh/',{})]:
+            ('post',f'connections/{self.connection.pk}/test/',{})]:
             with self.subTest(path=path):
                 self.assertEqual(self.req(method,path,data).status_code,403)
+        # Anyone signed in may fetch the model list the chat's model picker shows.
+        self.assertNotEqual(self.req('post',f'connections/{self.connection.pk}/models/refresh/',{}).status_code,403)
 
     def test_other_owner_is_hidden_even_from_staff(self):
         self.client.force_authenticate(self.other)

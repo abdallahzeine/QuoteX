@@ -9,8 +9,9 @@ class ConversationSerializer(StrictSerializer):
 
     class Meta:
         model = Conversation
-        fields = ['id', 'title', 'connection', 'model', 'permission_mode', 'use_memory', 'archived', 'created_at', 'updated_at']
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        fields = ['id', 'title', 'connection', 'model', 'permission_mode', 'thinking', 'use_memory', 'archived', 'created_at', 'updated_at']
+        # Memory is always on.
+        read_only_fields = ['id', 'use_memory', 'created_at', 'updated_at']
 
     def validate(self, attrs):
         if self.instance is None:
@@ -20,6 +21,14 @@ class ConversationSerializer(StrictSerializer):
         model = attrs.get('model', getattr(self.instance, 'model', ''))
         if connection and connection.supports_tools(model) is False:
             raise serializers.ValidationError({'model': ['This model cannot call tools.']})
+        # A thinking level must be one the model's metadata offers; changing the model
+        # drops a level the new model does not offer.
+        thinking = attrs.get('thinking', getattr(self.instance, 'thinking', ''))
+        offered = (connection.model_info(model).get('thinking') or []) if connection else []
+        if thinking and thinking not in offered:
+            if 'thinking' in attrs:
+                raise serializers.ValidationError({'thinking': ['This model does not offer that thinking level.']})
+            attrs['thinking'] = ''
         return attrs
 
 

@@ -8,6 +8,21 @@ from django.db import models
 
 class ProviderKind(models.TextChoices):
     OPENAI_COMPATIBLE = "openai_compatible", "OpenAI-compatible"
+    ANTHROPIC_COMPATIBLE = "anthropic_compatible", "Anthropic-compatible"
+    GOOGLE = "google", "Google API"
+
+
+class ThinkingLevel(models.TextChoices):
+    """How much a reasoning model may think; empty leaves it to the model."""
+
+    DEFAULT = "", "Model default"
+    OFF = "off", "Off"
+    MINIMAL = "minimal", "Minimal"
+    LOW = "low", "Low"
+    MEDIUM = "medium", "Medium"
+    HIGH = "high", "High"
+    XHIGH = "xhigh", "Extra high"
+    MAX = "max", "Maximum"
 
 
 class PermissionMode(models.TextChoices):

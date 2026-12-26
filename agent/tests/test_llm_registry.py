@@ -29,9 +29,11 @@ class ProviderErrorTests(TestCase):
 
 
 class KindTests(TestCase):
-    def test_version_one_ships_openai_compatible(self):
-        self.assertEqual(registry.provider_kinds(), ("openai_compatible",))
+    def test_ships_openai_anthropic_and_google_kinds(self):
+        self.assertEqual(registry.provider_kinds(),
+                         ("openai_compatible", "anthropic_compatible", "google"))
         self.assertIs(registry.provider_factory("openai_compatible"), OpenAICompatibleProvider)
+        self.assertEqual(set(registry.KIND_LABELS), set(registry.provider_kinds()))
 
     def test_unknown_kind(self):
         with self.assertRaises(registry.UnknownProviderKind):
@@ -58,12 +60,13 @@ class KindTests(TestCase):
 
     def test_presets_are_data(self):
         names = [preset.name for preset in registry.PRESETS]
-        self.assertEqual(names, ["OpenAI", "OpenRouter", "Ollama", "LM Studio"])
+        self.assertEqual(names, ["OpenRouter", "OpenAI", "LM Studio", "Ollama", "Anthropic",
+                                 "Google Gemini"])
+        self.assertEqual(registry.PRESETS[0].base_url, registry.DEFAULT_BASE_URL)
         for preset in registry.PRESETS:
             with self.subTest(preset=preset.name):
-                self.assertEqual(preset.kind, "openai_compatible")
+                self.assertIn(preset.kind, registry.provider_kinds())
                 self.assertTrue(preset.base_url.startswith(("https://", "http://localhost")))
-                self.assertTrue(preset.example_model)
 
 
 class ConnectionConfigTests(TestCase):
