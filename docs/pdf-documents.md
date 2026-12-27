@@ -74,7 +74,7 @@ and resets to the built-in default. The other keys are below.
 | `style.header_layout` | `logo-left`, `logo-right`, `centered` | `logo-left` |
 | `style.logo_size` | `small`, `medium`, `large` | `medium` |
 | `style.running_header` | boolean: slim header on pages 2+ | true |
-| `currency` | text, max 8, may be empty | `""` |
+| `currency` | text, max 8, may be empty | `"SAR"` |
 | `due_days` | integer 0-365 or null | quote 14, delivery note null |
 | `terms_text` | text, max 2000; `{days}` becomes `due_days` | see below |
 | `footer_text` | text, max 200 | `""` |

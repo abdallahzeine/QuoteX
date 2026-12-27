@@ -6,7 +6,7 @@ import type {
 } from '../../../api/customers'
 import { Panel } from '../../../components/ui/Panel'
 import { StatusBadge } from '../../../components/ui/StatusBadge'
-import { formatDate, formatMoney } from '../../../shared/format'
+import { formatDate, formatPrice } from '../../../shared/format'
 
 type DocKind = 'quote' | 'delivery-note'
 
@@ -139,7 +139,7 @@ export function CustomerDocuments({
                     <td className="px-6 py-4">{statusBadge(doc.kind, doc.status)}</td>
                     <td className="px-6 py-4 text-right font-semibold text-quotex-text">
                       {doc.total !== undefined
-                        ? `$${formatMoney(doc.total)}`
+                        ? formatPrice(doc.total)
                         : '—'}
                     </td>
                     <td className="px-6 py-4 text-right">

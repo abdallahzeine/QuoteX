@@ -1,6 +1,7 @@
 import { useState, type DragEvent } from 'react'
 import { btnPrimary, inputClass } from '../../../components/ui/classes'
 import { openOnKey } from '../../../components/ui/openOnKey'
+import { formatPrice } from '../../../shared/format'
 import {
   checkQuoteLine,
   formatCents,
@@ -177,7 +178,7 @@ export function QuoteItemsEditor({
                     <span className="label-text font-medium text-quotex-text">Line Total</span>
                   </label>
                   <div className="py-2.5 px-4 bg-primary/10 rounded-lg border border-primary/20 text-right font-semibold text-primary break-all">
-                    {check.lineCents !== null ? `$${formatCents(check.lineCents)}` : '—'}
+                    {check.lineCents !== null ? formatPrice(formatCents(check.lineCents)) : '—'}
                   </div>
                 </div>
                 <div className="md:col-span-1 flex items-end justify-center">
@@ -217,15 +218,15 @@ export function QuoteItemsEditor({
         <div className="flex flex-wrap items-center gap-3">
           <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
             <span className="font-medium text-quotex-text">Subtotal: </span>
-            <span className="font-bold text-lg text-primary">${preview.subtotal}</span>
+            <span className="font-bold text-lg text-primary">{formatPrice(preview.subtotal)}</span>
           </div>
           <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
             <span className="font-medium text-quotex-text">Tax Amount: </span>
-            <span className="font-bold text-lg text-primary">${preview.taxAmount}</span>
+            <span className="font-bold text-lg text-primary">{formatPrice(preview.taxAmount)}</span>
           </div>
           <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
             <span className="font-medium text-quotex-text">Grand Total: </span>
-            <span className="font-bold text-lg text-primary">${preview.total}</span>
+            <span className="font-bold text-lg text-primary">{formatPrice(preview.total)}</span>
           </div>
         </div>
       </div>

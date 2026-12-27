@@ -1,21 +1,11 @@
 import type { QuoteDetail } from '../../../api/quotes'
-import { formatMoney } from '../../../shared/format'
+import { formatMoney, formatPrice } from '../../../shared/format'
 
 type Props = {
   quote: QuoteDetail
 }
 
-function signedMoney(value: string | number): { text: string; isLoss: boolean } {
-  const num = typeof value === 'number' ? value : parseFloat(value)
-  if (Number.isFinite(num) && num < 0) {
-    return { text: `-$${formatMoney(Math.abs(num))}`, isLoss: true }
-  }
-  return { text: `$${formatMoney(value)}`, isLoss: false }
-}
-
 export function QuoteDetailItems({ quote }: Props) {
-  const grossProfit = signedMoney(quote.total_profit)
-
   return (
     <div className="bg-quotex-surface border border-quotex-border rounded-xl overflow-hidden">
       <div className="p-6 border-b border-quotex-border">
@@ -35,7 +25,6 @@ export function QuoteDetailItems({ quote }: Props) {
           </thead>
           <tbody className="divide-y divide-quotex-border">
             {quote.items.map((item) => {
-              const itemProfit = signedMoney(item.item_profit)
               const marginLoss =
                 Number.isFinite(item.item_profit_margin) && item.item_profit_margin < 0
               return (
@@ -49,19 +38,19 @@ export function QuoteDetailItems({ quote }: Props) {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right text-quotex-text-muted">
-                    ${formatMoney(item.unit_price)}
+                    {formatPrice(item.unit_price)}
                   </td>
                   <td className="px-4 py-3 text-right text-quotex-text-muted">
-                    ${formatMoney(item.cost_price)}
+                    {formatPrice(item.cost_price)}
                   </td>
                   <td className="px-4 py-3 text-right text-quotex-text-muted">{item.quantity}</td>
                   <td className="px-4 py-3 text-right">
                     <div
                       className={`font-medium ${
-                        itemProfit.isLoss ? 'text-quotex-error' : 'text-quotex-success'
+                        Number(item.item_profit) < 0 ? 'text-quotex-error' : 'text-quotex-success'
                       }`}
                     >
-                      {itemProfit.text}
+                      {formatPrice(item.item_profit)}
                     </div>
                     <div
                       className={`text-xs ${
@@ -72,7 +61,7 @@ export function QuoteDetailItems({ quote }: Props) {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right font-medium text-quotex-text">
-                    ${formatMoney(item.total_price)}
+                    {formatPrice(item.total_price)}
                   </td>
                 </tr>
               )
@@ -84,20 +73,20 @@ export function QuoteDetailItems({ quote }: Props) {
                 <div className="flex flex-wrap justify-end gap-6 text-sm">
                   <div className="text-right">
                     <div className="text-quotex-text-muted">Subtotal</div>
-                    <div className="text-quotex-text">${formatMoney(quote.subtotal)}</div>
+                    <div className="text-quotex-text">{formatPrice(quote.subtotal)}</div>
                   </div>
                   <div className="text-right">
                     <div className="text-quotex-text-muted">Total Cost</div>
-                    <div className="text-quotex-error">${formatMoney(quote.total_cost)}</div>
+                    <div className="text-quotex-error">{formatPrice(quote.total_cost)}</div>
                   </div>
                   <div className="text-right">
                     <div className="text-quotex-text-muted">Gross Profit</div>
                     <div
                       className={`font-medium ${
-                        grossProfit.isLoss ? 'text-quotex-error' : 'text-quotex-success'
+                        Number(quote.total_profit) < 0 ? 'text-quotex-error' : 'text-quotex-success'
                       }`}
                     >
-                      {grossProfit.text}
+                      {formatPrice(quote.total_profit)}
                     </div>
                   </div>
                   <div className="text-right">
@@ -105,11 +94,11 @@ export function QuoteDetailItems({ quote }: Props) {
                       Tax ({quote.tax_display_name}) (
                       {formatMoney(quote.effective_tax_rate_percentage)}%)
                     </div>
-                    <div className="text-quotex-text">${formatMoney(quote.tax_amount)}</div>
+                    <div className="text-quotex-text">{formatPrice(quote.tax_amount)}</div>
                   </div>
                   <div className="text-right">
                     <div className="font-semibold text-quotex-text">Total</div>
-                    <div className="font-bold text-lg text-primary">${formatMoney(quote.total)}</div>
+                    <div className="font-bold text-lg text-primary">{formatPrice(quote.total)}</div>
                   </div>
                 </div>
               </td>

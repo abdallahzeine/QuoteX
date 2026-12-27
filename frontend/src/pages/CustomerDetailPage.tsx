@@ -21,7 +21,7 @@ import { CustomerDocuments } from '../features/customers/components/CustomerDocu
 import { CustomerFormDialog } from '../features/customers/components/CustomerFormDialog'
 import { apiErrorMessage, apiFieldErrors, type FieldErrors } from '../shared/apiError'
 import { listPath } from '../shared/listParams'
-import { formatDate, formatMoney } from '../shared/format'
+import { formatDate, formatPrice } from '../shared/format'
 
 function profileLoadError(err: unknown) {
   if (isAxiosError(err) && err.response?.status === 404)
@@ -264,7 +264,7 @@ export default function CustomerDetailPage() {
         />
         <StatCard
           label="Quoted Value"
-          value={`$${formatMoney(stats.quotes.total)}`}
+          value={formatPrice(stats.quotes.total)}
           note={`${stats.quotes.count} quotes`}
         />
       </div>
@@ -317,7 +317,7 @@ export default function CustomerDetailPage() {
           <div className="p-6 space-y-2">
             <InfoRow
               label="Quotes"
-              value={`${stats.quotes.count} · $${formatMoney(stats.quotes.total)}`}
+              value={`${stats.quotes.count} · ${formatPrice(stats.quotes.total)}`}
             />
             <InfoRow
               label="Delivery Notes"

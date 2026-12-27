@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { FormField } from '../../../components/ui/FormField'
 import { btnSecondary } from '../../../components/ui/classes'
-import { formatMoney } from '../../../shared/format'
+import { formatMoney, formatPrice } from '../../../shared/format'
 import type { Product } from '../../../api/products'
 
 type ProductDetailViewProps = {
@@ -28,10 +28,10 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
           <div className={readOnlyClass}>{product.model_number || '-'}</div>
         </FormField>
         <FormField label="Cost Price" hint="Base price without profit">
-          <div className={readOnlyClass}>{formatMoney(product.cost_price)}</div>
+          <div className={readOnlyClass}>{formatPrice(product.cost_price)}</div>
         </FormField>
         <FormField label="Selling Price" hint="Final selling price">
-          <div className={readOnlyClass}>{formatMoney(product.selling_price)}</div>
+          <div className={readOnlyClass}>{formatPrice(product.selling_price)}</div>
         </FormField>
       </div>
 
@@ -50,7 +50,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
           </div>
           <div>
             • Profit Amount:{' '}
-            <span className="font-medium text-quotex-success">{formatMoney(product.profit_amount)}</span>
+            <span className="font-medium text-quotex-success">{formatPrice(product.profit_amount)}</span>
           </div>
         </div>
       </div>

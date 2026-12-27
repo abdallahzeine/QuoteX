@@ -1,7 +1,14 @@
-/** Format currency-like amounts the way list/detail pages already do. */
+/** A number with two decimals, without the currency. */
 export function formatMoney(value: string | number): string {
   const n = typeof value === 'number' ? value : parseFloat(value)
   return Number.isFinite(n) ? n.toFixed(2) : String(value)
+}
+
+/** An amount in the app's currency: "SAR 23.00", "-SAR 5.00". */
+export function formatPrice(value: string | number): string {
+  const amount = formatMoney(value)
+  // The no-break space keeps the currency and the number on one line.
+  return amount.startsWith('-') ? `-SAR\u00a0${amount.slice(1)}` : `SAR\u00a0${amount}`
 }
 
 type DateStyle = 'short' | 'long'

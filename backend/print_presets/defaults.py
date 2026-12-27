@@ -155,7 +155,7 @@ def _config(
         "item_columns": _item_columns(show_prices=show_prices),
         "custom_blocks": [],
         "style": _style(),
-        "currency": "",
+        "currency": "SAR",
         "due_days": due_days,
         "terms_text": terms_text,
         "footer_text": "",

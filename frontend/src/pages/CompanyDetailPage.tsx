@@ -14,7 +14,7 @@ import { Panel } from '../components/ui/Panel'
 import { btnSecondary } from '../components/ui/classes'
 import { apiErrorMessage } from '../shared/apiError'
 import { listPath } from '../shared/listParams'
-import { formatDate, formatMoney } from '../shared/format'
+import { formatDate, formatPrice } from '../shared/format'
 
 function companyLoadError(err: unknown) {
   if (isAxiosError(err) && err.response?.status === 404) return 'Company not found.'
@@ -28,7 +28,7 @@ function StatCard({ label, count, total }: { label: string; count: number; total
       <div className="text-3xl font-bold text-quotex-accent">{count}</div>
       <div className="text-sm text-quotex-text mt-2">
         <span className="text-quotex-text-muted">Total: </span>
-        <span className="font-semibold">${formatMoney(total)}</span>
+        <span className="font-semibold">{formatPrice(total)}</span>
       </div>
     </div>
   )

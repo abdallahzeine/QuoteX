@@ -151,7 +151,7 @@ describe('Quote detail & profit loss presentation (D, E, H)', () => {
       </>,
     )
 
-    const minusAmounts = screen.getAllByText('-$20.00')
+    const minusAmounts = screen.getAllByText('-SAR 20.00')
     expect(minusAmounts.length).toBeGreaterThanOrEqual(2)
     for (const el of minusAmounts) {
       expect(el.className).toContain('text-quotex-error')
@@ -415,7 +415,7 @@ describe('Quote form validation, tax change warning, lock, leave guard, preselec
     expect(
       screen.getByText(/saved with 15%.*change it to 16%/i),
     ).toBeInTheDocument()
-    expect(screen.getByText('$116.00')).toBeInTheDocument()
+    expect(screen.getByText('SAR 116.00')).toBeInTheDocument()
 
     // Enter "1e3" in quantity -> should NOT parse as 1 and should block submit
     const qtyInput = screen.getByLabelText(/qty/i)
@@ -585,6 +585,6 @@ describe('Quote form validation, tax change warning, lock, leave guard, preselec
 
     expect(await screen.findByText(/Edit Quote #42/)).toBeInTheDocument()
     expect(screen.queryByText(/saving will change it/i)).toBeNull()
-    expect(screen.getByText('$115.00')).toBeInTheDocument()
+    expect(screen.getByText('SAR 115.00')).toBeInTheDocument()
   })
 })

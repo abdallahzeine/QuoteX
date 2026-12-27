@@ -122,7 +122,7 @@ class PrintTemplateAPITests(TestCase):
                     "running_header": True,
                 },
             )
-            self.assertEqual(config["currency"], "")
+            self.assertEqual(config["currency"], "SAR")
             self.assertEqual(config["due_days"], due_days)
             self.assertEqual(config["terms_text"], terms[document_type])
             self.assertEqual(config["footer_text"], "")

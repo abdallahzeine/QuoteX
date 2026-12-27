@@ -1,20 +1,12 @@
 import type { QuoteDetail } from '../../../api/quotes'
-import { formatMoney } from '../../../shared/format'
+import { formatMoney, formatPrice } from '../../../shared/format'
 
 type Props = {
   quote: QuoteDetail
 }
 
-function signedMoney(value: string | number): { text: string; isLoss: boolean } {
-  const num = typeof value === 'number' ? value : parseFloat(value)
-  if (Number.isFinite(num) && num < 0) {
-    return { text: `-$${formatMoney(Math.abs(num))}`, isLoss: true }
-  }
-  return { text: `$${formatMoney(value)}`, isLoss: false }
-}
-
 export function QuoteProfitSummary({ quote }: Props) {
-  const profit = signedMoney(quote.total_profit)
+  const isLoss = Number(quote.total_profit) < 0
   const marginLoss = Number.isFinite(quote.profit_margin_percentage) && quote.profit_margin_percentage < 0
 
   return (
@@ -23,7 +15,7 @@ export function QuoteProfitSummary({ quote }: Props) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
         <div
           className={`text-center p-4 rounded-lg border min-w-0 ${
-            profit.isLoss
+            isLoss
               ? 'bg-quotex-error/5 border-quotex-error/20'
               : 'bg-quotex-success/5 border-quotex-success/20'
           }`}
@@ -31,16 +23,16 @@ export function QuoteProfitSummary({ quote }: Props) {
           <p className="text-sm text-quotex-text-muted mb-1">Total Profit</p>
           <p
             className={`text-2xl font-bold break-words ${
-              profit.isLoss ? 'text-quotex-error' : 'text-quotex-success'
+              isLoss ? 'text-quotex-error' : 'text-quotex-success'
             }`}
           >
-            {profit.text}
+            {formatPrice(quote.total_profit)}
           </p>
         </div>
         <div className="text-center p-4 bg-primary/5 rounded-lg border border-primary/20 min-w-0">
           <p className="text-sm text-quotex-text-muted mb-1">Total Cost</p>
           <p className="text-2xl font-bold text-primary break-words">
-            ${formatMoney(quote.total_cost)}
+            {formatPrice(quote.total_cost)}
           </p>
         </div>
         <div

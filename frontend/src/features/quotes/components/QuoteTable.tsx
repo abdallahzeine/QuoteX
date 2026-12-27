@@ -1,5 +1,5 @@
 import type { QuoteListItem } from '../../../api/quotes'
-import { formatDate, formatMoney } from '../../../shared/format'
+import { formatDate, formatPrice } from '../../../shared/format'
 import { Link } from 'react-router-dom'
 import { LoadError } from '../../../components/ui/LoadError'
 import { Panel } from '../../../components/ui/Panel'
@@ -111,7 +111,7 @@ export function QuoteTable({
                   </td>
                   <td className="px-6 py-4">
                     <span className="text-lg font-bold text-quotex-success">
-                      ${formatMoney(quote.total)}
+                      {formatPrice(quote.total)}
                     </span>
                   </td>
                   <td className="px-6 py-4">
