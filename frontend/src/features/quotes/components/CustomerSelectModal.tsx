@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { searchQuoteCustomers, type QuoteCustomer } from '../../../api/quotes'
 import { LoadError } from '../../../components/ui/LoadError'
 import { Modal } from '../../../components/ui/Modal'
@@ -13,6 +13,7 @@ type Props = {
 }
 
 export default function CustomerSelectModal({ open, onClose, onSelect, onCreateNew }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null)
   const [session, setSession] = useState(0)
   const [wasOpen, setWasOpen] = useState(open)
 
@@ -22,10 +23,11 @@ export default function CustomerSelectModal({ open, onClose, onSelect, onCreateN
   }
 
   return (
-    <Modal open={open} onClose={onClose} labelledBy="customer-select-title" className="backdrop-blur-xl">
+    <Modal open={open} onClose={onClose} labelledBy="customer-select-title" initialFocus={inputRef} className="backdrop-blur-xl">
       {session > 0 ? (
         <CustomerSelectBody
           key={session}
+          inputRef={inputRef}
           onRequestClose={onClose}
           onSelect={onSelect}
           onCreateNew={onCreateNew}
@@ -36,10 +38,12 @@ export default function CustomerSelectModal({ open, onClose, onSelect, onCreateN
 }
 
 function CustomerSelectBody({
+  inputRef,
   onRequestClose,
   onSelect,
   onCreateNew,
 }: {
+  inputRef: RefObject<HTMLInputElement | null>
   onRequestClose: () => void
   onSelect: (customer: QuoteCustomer) => void
   onCreateNew?: () => void
@@ -48,12 +52,6 @@ function CustomerSelectBody({
     searchQuoteCustomers,
     'Failed to load customers.',
   )
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus(), 50)
-    return () => clearTimeout(t)
-  }, [])
 
   return (
     <div className="modal-box max-w-4xl w-full max-h-[min(90dvh,100%)] flex flex-col bg-quotex-surface border border-quotex-border">

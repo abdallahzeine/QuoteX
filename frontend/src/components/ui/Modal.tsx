@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 
 type ModalProps = {
   open: boolean
@@ -7,6 +7,8 @@ type ModalProps = {
   /** A save is running: the dialog must not be dismissed. */
   busy?: boolean
   labelledBy: string
+  /** The control that gets the keyboard on opening; the first one if left out. */
+  initialFocus?: RefObject<HTMLElement | null>
   className?: string
   children: ReactNode
 }
@@ -18,6 +20,7 @@ export function Modal({
   onClose,
   busy = false,
   labelledBy,
+  initialFocus,
   className = 'backdrop-blur-sm',
   children,
 }: ModalProps) {
@@ -27,11 +30,14 @@ export function Modal({
     const el = dialogRef.current
     if (!el) return
     if (open) {
-      if (!el.open) el.showModal()
+      if (!el.open) {
+        el.showModal()
+        initialFocus?.current?.focus()
+      }
     } else if (el.open) {
       el.close()
     }
-  }, [open])
+  }, [open, initialFocus])
 
   return (
     <dialog

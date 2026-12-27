@@ -43,12 +43,6 @@ export default function DeliveryNoteDetailPage() {
   const receivedByRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (!showDeliverDialog) return
-    const t = setTimeout(() => receivedByRef.current?.focus(), 50)
-    return () => clearTimeout(t)
-  }, [showDeliverDialog])
-
-  useEffect(() => {
     if (!id) return
     let cancelled = false
     queueMicrotask(() => {
@@ -320,6 +314,7 @@ export default function DeliveryNoteDetailPage() {
         onClose={closeDeliverDialog}
         busy={delivering}
         labelledBy="deliver-dialog-title"
+        initialFocus={receivedByRef}
       >
         <div className="modal-box bg-quotex-surface border border-quotex-border shadow-2xl space-y-4">
           <h3 id="deliver-dialog-title" className="text-lg font-semibold text-quotex-text">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { searchQuoteCustomers, type QuoteCustomer } from '../../../api/quotes'
 import { inputClass } from '../../../components/ui/classes'
 import { LoadError } from '../../../components/ui/LoadError'
@@ -20,6 +20,7 @@ type Props = {
 export default function CustomerFilterPicker({ value, onChange }: Props) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   return (
     <>
@@ -74,10 +75,12 @@ export default function CustomerFilterPicker({ value, onChange }: Props) {
         open={open}
         onClose={() => setOpen(false)}
         labelledBy="customer-filter-title"
+        initialFocus={inputRef}
         className="backdrop-blur-xl"
       >
         {open ? (
           <CustomerFilterBody
+            inputRef={inputRef}
             value={value}
             onRequestClose={() => setOpen(false)}
             onSelect={(customer) => {
@@ -92,10 +95,12 @@ export default function CustomerFilterPicker({ value, onChange }: Props) {
 }
 
 function CustomerFilterBody({
+  inputRef,
   value,
   onRequestClose,
   onSelect,
 }: {
+  inputRef: RefObject<HTMLInputElement | null>
   value: string
   onRequestClose: () => void
   onSelect: (customer: QuoteCustomer | null) => void
@@ -104,12 +109,6 @@ function CustomerFilterBody({
     searchQuoteCustomers,
     'Failed to load customers.',
   )
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus(), 50)
-    return () => clearTimeout(t)
-  }, [])
 
   return (
     <div className="modal-box max-w-4xl w-full max-h-[min(90dvh,100%)] flex flex-col bg-quotex-surface border border-quotex-border">

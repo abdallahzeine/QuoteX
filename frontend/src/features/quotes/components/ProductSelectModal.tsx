@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { searchQuoteProducts, type QuoteProduct } from '../../../api/quotes'
 import { LoadError } from '../../../components/ui/LoadError'
 import { Modal } from '../../../components/ui/Modal'
 import { TruncatedNote } from '../../../components/ui/TruncatedNote'
+import { formatPrice } from '../../../shared/format'
 import { useSelectorSearch } from '../../../shared/useSelectorSearch'
 
 type Props = {
@@ -18,6 +19,7 @@ export default function ProductSelectModal({
   onClose,
   onSelect,
 }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null)
   const [session, setSession] = useState(0)
   const [wasOpen, setWasOpen] = useState(open)
 
@@ -27,10 +29,11 @@ export default function ProductSelectModal({
   }
 
   return (
-    <Modal open={open} onClose={onClose} labelledBy="product-select-title" className="backdrop-blur-xl">
+    <Modal open={open} onClose={onClose} labelledBy="product-select-title" initialFocus={inputRef} className="backdrop-blur-xl">
       {session > 0 ? (
         <ProductSelectBody
           key={session}
+          inputRef={inputRef}
           manufacturers={manufacturers}
           onRequestClose={onClose}
           onSelect={onSelect}
@@ -41,10 +44,12 @@ export default function ProductSelectModal({
 }
 
 function ProductSelectBody({
+  inputRef,
   manufacturers,
   onRequestClose,
   onSelect,
 }: {
+  inputRef: RefObject<HTMLInputElement | null>
   manufacturers: string[]
   onRequestClose: () => void
   onSelect: (product: QuoteProduct) => void
@@ -59,12 +64,6 @@ function ProductSelectBody({
     'Failed to load products.',
     manufacturer,
   )
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus(), 50)
-    return () => clearTimeout(t)
-  }, [])
 
   return (
     <div className="modal-box max-w-4xl w-full max-h-[min(90dvh,100%)] flex flex-col bg-quotex-surface border border-quotex-border">
@@ -141,7 +140,7 @@ function ProductSelectBody({
                     </div>
                   </div>
                   <div className="font-semibold text-primary whitespace-nowrap">
-                    ${parseFloat(p.price || '0').toFixed(2)}
+                    {formatPrice(p.price || '0')}
                   </div>
                 </div>
               </button>

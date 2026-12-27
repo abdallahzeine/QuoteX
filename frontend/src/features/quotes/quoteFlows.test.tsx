@@ -14,6 +14,7 @@ import {
   fetchQuote,
   fetchQuoteFormOptions,
   searchQuoteCustomers,
+  searchQuoteProducts,
   updateQuote,
   type QuoteDetail,
   type QuoteFormOptions,
@@ -26,6 +27,7 @@ import QuoteDetailPage from '../../pages/QuoteDetailPage'
 import QuoteFormPage from '../../pages/QuoteFormPage'
 import { quoteToPdfModel } from '../pdf/adapters'
 import { formatDate as formatPdfDate } from '../pdf/document/format'
+import ProductSelectModal from './components/ProductSelectModal'
 import { QuoteDetailItems } from './components/QuoteDetailItems'
 import { QuoteProfitSummary } from './components/QuoteProfitSummary'
 import { QuoteTable } from './components/QuoteTable'
@@ -36,6 +38,7 @@ vi.mock('../../api/quotes', async (importOriginal) => ({
   fetchQuote: vi.fn(),
   fetchQuoteFormOptions: vi.fn(),
   searchQuoteCustomers: vi.fn(),
+  searchQuoteProducts: vi.fn(),
   createQuote: vi.fn(),
   updateQuote: vi.fn(),
   acceptQuote: vi.fn(),
@@ -586,5 +589,24 @@ describe('Quote form validation, tax change warning, lock, leave guard, preselec
     expect(await screen.findByText(/Edit Quote #42/)).toBeInTheDocument()
     expect(screen.queryByText(/saving will change it/i)).toBeNull()
     expect(screen.getByText('SAR 115.00')).toBeInTheDocument()
+  })
+})
+
+describe('Product picker', () => {
+  it('shows prices in SAR', async () => {
+    vi.mocked(searchQuoteProducts).mockResolvedValue({
+      data: {
+        results: [{ id: 3, name: 'Pump', model_number: 'P-1', manfacturer: '', price: '1000.00' }],
+        total: 1,
+      },
+    } as never)
+    const picker = (open: boolean) => (
+      <ProductSelectModal open={open} manufacturers={[]} onClose={vi.fn()} onSelect={vi.fn()} />
+    )
+    const { rerender } = render(picker(false))
+    rerender(picker(true))
+    const choice = await screen.findByRole('button', { name: /Pump/ })
+    expect(choice.textContent).toContain('SAR\u00a01000.00')
+    expect(choice.textContent).not.toContain('$')
   })
 })

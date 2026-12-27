@@ -2,6 +2,7 @@ import { FormField } from '../../../components/ui/FormField'
 import { inputClass } from '../../../components/ui/classes'
 import type { ProductPayload } from '../../../api/products'
 import type { FieldErrors } from '../../../shared/apiError'
+import { formatPrice } from '../../../shared/format'
 
 type ProductFormFieldsProps = {
   form: ProductPayload
@@ -125,7 +126,7 @@ export function ProductFormFields({ form, isEdit, errors, onChange }: ProductFor
           </h3>
           <div className="text-sm text-quotex-text-muted space-y-1">
             <div>
-              • Profit Amount: <span className={profitClass}>{profitAmount.toFixed(2)}</span>
+              • Profit Amount: <span className={profitClass}>{formatPrice(profitAmount)}</span>
             </div>
             <div>
               • Profit Margin: <span className={profitClass}>{profitMargin.toFixed(2)}%</span>
