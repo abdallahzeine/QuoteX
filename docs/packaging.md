@@ -9,30 +9,48 @@ change once any AI settings have been saved.**
 
 ## 1. Build it
 
-From the project root (Windows, with `.venv` and Node installed):
+From the project root (Windows, with [`uv`](https://docs.astral.sh/uv/) and Node
+installed):
 
 ```powershell
-.\build_exe.ps1                 # full build: frontend + collectstatic + PyInstaller
-.\build_exe.ps1 -SkipFrontend  # reuse an existing frontend/dist build
+.\build_exe.ps1                         # incremental build (rebuilds only what changed)
+.\build_exe.ps1 -Clean                  # full clean rebuild (clears PyInstaller cache + stamps)
+.\build_exe.ps1 -OutDir C:\path\to\out  # publish to a custom output folder
 ```
 
-`build_exe.ps1` does, in order:
+`build_exe.ps1` keeps its build state inside the git-ignored `.quotex-build/`
+folder and hashes the real inputs (frontend sources/configs/lockfile, Python
+sources/spec/`req.txt`/static inputs) before running:
 
-1. `frontend/` → `npm run build` (produces `frontend/dist/`).
-2. `python manage.py collectstatic --noinput` → `staticfiles/` (admin + DRF
-   assets).
-3. `python -m PyInstaller QuoteX.spec --noconfirm --clean` → `dist/QuoteX/`.
+1. **Isolated build venv (`.quotex-build/venv`, Python 3.12):** created and
+   synced via `uv` from `req.txt` plus pinned `pyinstaller==6.22.0` whenever
+   `req.txt` or the PyInstaller pin changes. The project's `.venv` is never
+   touched.
+2. **Frontend build (`frontend/` → `npm run build`):** runs only when frontend
+   inputs changed. If *only* the frontend changed, `build_exe.ps1` skips
+   `collectstatic` and PyInstaller and atomically replaces only
+   `_internal/frontend_dist/`.
+3. **Collect static (`manage.py collectstatic --noinput --clear`):** runs when
+   static inputs or dependencies changed.
+4. **PyInstaller (`QuoteX.spec`):** builds in one-directory mode into
+   `.quotex-build/dist/`, reusing the persistent `.quotex-build/work/` cache on
+   incremental Python rebuilds (`-Clean` clears the cache and passes `--clean`).
+5. **Atomic publish:** stages `_internal` and `QuoteX.exe` beside the live
+   output and swaps them in place, leaving `db.sqlite3`, `media/`, `.env`, and
+   `QuoteX.log` untouched. A build stamp is written inside `_internal/` only
+   after publish succeeds; if the stamp is missing/corrupt or the previous build
+   failed/was interrupted, the next run performs a full rebuild.
 
-PyInstaller is a **build-only** dependency; install it with
-`pip install pyinstaller`. Waitress is a runtime dependency and is listed in
-`req.txt`.
+When nothing changed since the last successful build, `build_exe.ps1` reports
+that nothing changed and exits in under a second.
 
-If the build surfaces a missing-module or missing-data error (most likely the
-first time the dependency stack changes), edit `QuoteX.spec`: add the package
-to the appropriate `collect_submodules` / `collect_data_files` /
-`collect_dynamic_libs` loop and rebuild. The spec already collects Django,
-`cryptography`, `PIL`, `pymupdf`/`fitz`, `langchain*`, `pydantic`, `tzdata`,
-admin/DRF data, the frontend build, and the collected static.
+If the build surfaces a missing-module or missing-data error (most likely when
+the dependency stack changes), edit `QuoteX.spec` and rebuild with `-Clean`. The
+spec collects Django (via PyInstaller's Django hook, excluding unused contrib
+apps and non-SQLite DB backends), `rest_framework` templates/assets,
+`corsheaders`, `cryptography`, `PIL.Image`, `pymupdf`/`fitz`, `httpx`,
+`pydantic`, `tzdata`, `tkinter` (for `legacy-transfer`), `frontend/dist`, and
+`staticfiles`.
 
 ---
 
@@ -40,7 +58,7 @@ admin/DRF data, the frontend build, and the collected static.
 
 ```
 QuoteX/
-├── QuoteX.exe          launcher (windowed: no console; logs to QuoteX.log)
+├── QuoteX.exe          launcher (console window: URL banner + live logs; mirrors to QuoteX.log)
 ├── _internal/          bundled, read-only runtime (Python, libs, frontend, static)
 │   ├── frontend_dist/  built React app (served by Django)
 │   └── staticfiles/    admin + DRF static assets
@@ -64,13 +82,15 @@ the sqlite3 `?mode=ro` flag and never writes to it.
 ## 3. First run (new machine)
 
 On a machine that has neither Python nor Node installed, double-click
-`QuoteX.exe` (or a shortcut to it). On first launch the launcher:
+`QuoteX.exe` (or a shortcut to it). On first launch the launcher opens its
+console window and:
 
 1. creates `media/` beside the `.exe`,
 2. seeds `.env` with a freshly generated `AI_ENCRYPTION_KEY` (only if absent —
    it is **never** overwritten afterwards),
 3. runs database migrations, creating a fresh `db.sqlite3`,
-4. starts the embedded Waitress server on `http://127.0.0.1:8000/`,
+4. starts the embedded Waitress server on `http://127.0.0.1:8000/` and prints
+   the `Open at: http://127.0.0.1:8000/` banner,
 5. opens the default browser at that address.
 
 Create an administrator login through the launcher's management mode:
@@ -104,8 +124,8 @@ were read, written, and skipped (and why). Re-running is safe:
 - **Replace** mode clears the business tables first (the admin user and AI
   settings are kept) and re-imports — deterministic on re-run.
 
-Entities that only exist in the new schema (sales orders, delivery notes,
-invoices, print presets, document counters, AI settings) are left empty; they
+Entities that only exist in the new schema (delivery notes, print presets,
+document counters, AI settings) are left empty; they
 are features the old version never had. Document numbering starts fresh from
 its own counters.
 
@@ -148,20 +168,22 @@ kept external from the start.
   another program produces a friendly message and writes the details to
   `QuoteX.log`. If QuoteX is already running, launching `QuoteX.exe` again
   simply reopens the browser to the existing instance.
-- **Closing the browser:** closing the browser does not stop the local server;
-  the `.exe` continues running in the background. Launch `QuoteX.exe` again to
-  reopen the app. To stop it completely, end `QuoteX.exe` in Task Manager (a
-  tray icon remains a deferred follow-up).
-- **Logs:** everything the launcher does is in `QuoteX.log` beside the
-  executable, including the resolved frozen paths at startup (useful if a
-  "blank page" report needs diagnosing).
-- **Console build:** for development, build with a console window so management
-  output is visible: edit `QuoteX.spec` to set `console=True`, or run
-  `pyinstaller QuoteX.spec --noconfirm --console`.
+- **Console window & stopping the app:** the packaged build uses `console=True`
+  so launching `QuoteX.exe` opens a dedicated terminal displaying the running
+  URL banner and live logs (and management commands like
+  `QuoteX.exe manage createsuperuser` print directly to the terminal). Closing
+  the browser does not stop the local server; closing the QuoteX console window
+  stops the app immediately.
+- **Logs:** launcher startup details, resolved frozen paths, and errors are
+  mirrored to `QuoteX.log` beside the executable so post-mortem diagnostics
+  remain available after the console window closes.
 - **Antivirus:** the one-directory layout (not one-file) and disabled UPX
   minimize false positives. Code signing is a deferred, optional follow-up.
-- **Bundle size:** ~170 MB, a consequence of keeping the full LangChain stack.
-  This is intentional and documented.
+- **Bundle size:** ~128 MB one-directory bundle (down from ~176 MB after
+  replacing LangChain with a direct `httpx` client, isolating the build venv,
+  and trimming unused PyInstaller collections). The largest remaining components
+  are PyMuPDF (~38 MB), Django/DRF (~19 MB), Pillow (~11 MB), `QuoteX.exe`
+  (~11 MB), Cryptography/OpenSSL (~17 MB), and the React/WASM frontend (~7 MB).
 
 ---
 
@@ -169,14 +191,14 @@ kept external from the start.
 
 | Check | Status |
 |---|---|
-| Executable starts, browser opens, login works against local address | ✅ Verified (frozen build, port 8059) |
+| Executable starts, browser opens, login works against local address | ✅ Verified (frozen build) |
 | Deep frontend routes survive a page refresh | ✅ `/quotes/5/` → 200 |
 | API protected; admin login redirects; admin static served | ✅ `/api/auth/me/` 403, `/admin/` 302, `/static/admin/...` 200 |
 | Migrations auto-run; db/media/.env created beside the .exe | ✅ Verified on first launch |
 | AI key seeded on first run, never overwritten | ✅ Verified |
 | Legacy transfer read-only + byte-identical legacy DB | ✅ unit tests; `--dry-run` against real DB |
 | Transfer refuses on double-run (Safe mode) / idempotent (Replace) | ✅ Unit-tested |
-| No console window in final build; log file captures events | ✅ `console=False`, `QuoteX.log` |
+| Console window shows URL banner + live logs; `QuoteX.log` mirrors events | ✅ `console=True`, `QuoteX.log` |
 | Clean-machine (no Python/Node) acceptance pass | ⏳ To run on a fresh OS image |
 | Local antivirus scan passes | ⏳ To run on the target machine |
 | Inno Setup installer / auto-update / tray / code signing | ⏸ Deferred (optional follow-ups) |

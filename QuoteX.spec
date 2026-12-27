@@ -24,9 +24,9 @@ Frozen-mode path mapping (see main/settings.py):
 from pathlib import Path
 
 from PyInstaller.utils.hooks import (
-    collect_submodules,
     collect_data_files,
     collect_dynamic_libs,
+    collect_submodules,
 )
 
 # Project root (where this .spec lives).
@@ -53,58 +53,67 @@ def _safe_collect(pkg, kind="sub"):
 
 
 # --------------------------------------------------------------------------- #
-# Django + project packages: import every submodule so Django's dynamic
-# loading (models, views, urls, middleware, management commands, migrations)
-# survives the freeze.
+# Project + Django app packages.
+# PyInstaller's built-in hook-django.py handles Django itself and INSTALLED_APPS;
+# here we explicitly pin dynamic modules (migrations, management commands, DRF,
+# CORS, and lazy imports) so nothing is missed at runtime.
 # --------------------------------------------------------------------------- #
 for pkg in [
-    "django",
-    "django.contrib",
     "main",
-    "backend",
+    "backend.migrations",
+    "backend.management",
     "rest_framework",
     "corsheaders",
 ]:
     hiddenimports += _safe_collect(pkg)
 
-# Django settings module is imported by path at runtime; make sure it's frozen.
-hiddenimports += ["main.settings", "main.urls", "main.wsgi", "main.asgi"]
+# Django settings / WSGI entry points loaded by string path at runtime.
+hiddenimports += [
+    "main.settings",
+    "main.urls",
+    "main.wsgi",
+    "backend.apps",
+    "backend.admin",
+    "backend.models",
+    "backend.urls",
+]
 
 # The launcher imports the legacy-transfer Tkinter UI lazily; pin it explicitly
 # so it is always frozen even if namespace-package walking misses it. The
-# tkinter submodules form the UI (widgets, dialogs, message boxes) are pinned
+# tkinter submodules for the UI (widgets, dialogs, message boxes) are pinned
 # too so PyInstaller's tkinter hook ships _tkinter + the tcl/tk runtime data.
 hiddenimports += [
     "backend.services.legacy_transfer_app",
+    "backend.services.legacy_import",
     "tkinter",
     "tkinter.ttk",
     "tkinter.filedialog",
     "tkinter.messagebox",
 ]
 
-# --------------------------------------------------------------------------- #
-# Django admin + DRF templates and static assets (collect_data_files preserves
-# the package-relative layout so APP_DIRS template loading still works frozen).
-# --------------------------------------------------------------------------- #
-for pkg in [
-    "django.contrib.admin",
-    "django.contrib.staticfiles",
-    "rest_framework",
-    "corsheaders",
-]:
-    datas += _safe_collect(pkg, "data")
+# DRF templates and static assets (Django admin/staticfiles data is already
+# collected by PyInstaller's hook-django.py and by collectstatic below).
+datas += _safe_collect("rest_framework", "data")
 
-# --------------------------------------------------------------------------- #
 # Timezone data — Windows does not ship a system zoneinfo, so tzdata must be
-# bundled for USE_TZ / timezone support to work.
-# --------------------------------------------------------------------------- #
-hiddenimports += _safe_collect("tzdata")
-datas += _safe_collect("tzdata", "data")
+# bundled for USE_TZ / timezone support. Pinning "tzdata" triggers
+# _pyinstaller_hooks_contrib's hook-tzdata.py (submodules + zoneinfo data).
+hiddenimports += ["tzdata"]
+
+# Pillow (used lazily by Django's ImageField) — pinning PIL.Image triggers
+# PyInstaller's hook-PIL.Image.py (ImagePlugin codecs) without pulling unused
+# PIL.ImageFont / ImageCms / ImageTk extensions or .pyi stubs.
+hiddenimports += ["PIL.Image"]
+
+# PyMuPDF (imported lazily as `fitz` for PDF-to-PNG page rendering) — collect
+# its Python modules and mupdfcpp64.dll, but NOT collect_data_files("pymupdf"),
+# which only bundles unused C/C++ headers and static .lib files (mupdf-devel/).
+hiddenimports += ["fitz", "pymupdf"]
+binaries += _safe_collect("pymupdf", "libs")
 
 # --------------------------------------------------------------------------- #
-# The built React app + collected static (admin/DRF + frontend). In frozen mode
-# these are served read-only from inside the runtime by main/frontend_views.py
-# and the /static/ route.
+# The built React app + collected static (admin/DRF). In frozen mode these are
+# served read-only from inside the runtime by main/frontend_views.py and /static/.
 # --------------------------------------------------------------------------- #
 _frontend = ROOT / "frontend" / "dist"
 if _frontend.is_dir():
@@ -124,36 +133,20 @@ else:
     )
 
 # --------------------------------------------------------------------------- #
-# Heavyweight dependencies that hide imports / data / native libs from static
-# analysis. Collect submodules + data + dynamic libs so the bundle is complete.
-# --------------------------------------------------------------------------- #
-for pkg in [
-    "cryptography",
-    "cffi",
-    "_cffi_backend",
-    "PIL",
-    "fitz",
-    "pymupdf",
-    "langchain_core",
-    "langchain_openai",
-    "openai",
-    "httpx",
-    "httpcore",
-    "pydantic",
-    "pydantic_core",
-]:
-    hiddenimports += _safe_collect(pkg)
-    datas += _safe_collect(pkg, "data")
-
-for pkg in ["cryptography", "cffi", "pymupdf", "fitz"]:
-    binaries += _safe_collect(pkg, "libs")
-
-# cryptography often needs its OpenSSL backend DLLs explicitly.
-binaries += _safe_collect("cryptography.hazmat.bindings._openssl", "libs")
-
-# --------------------------------------------------------------------------- #
 # Analysis
 # --------------------------------------------------------------------------- #
+# Contrib apps not listed in main.settings.INSTALLED_APPS, and DB backends not
+# used by SQLite-only DATABASES.
+_UNUSED_DJANGO_CONTRIB = (
+    "flatpages",
+    "gis",
+    "humanize",
+    "postgres",
+    "redirects",
+    "sitemaps",
+    "syndication",
+)
+
 a = Analysis(
     [str(ROOT / "launcher.py")],
     pathex=[str(ROOT)],
@@ -172,6 +165,14 @@ a = Analysis(
         "IPython",
         "jupyter",
         "notebook",
+        # Unused ASGI entrypoint (Waitress serves WSGI only).
+        "main.asgi",
+        # Unused Django database backends (app uses sqlite3 only).
+        "django.db.backends.mysql",
+        "django.db.backends.oracle",
+        "django.db.backends.postgresql",
+        # Unused Django contrib apps (not in INSTALLED_APPS).
+        *[f"django.contrib.{app}" for app in _UNUSED_DJANGO_CONTRIB],
         # NOTE: tkinter is intentionally NOT excluded — the built-in
         # ``legacy-transfer`` Tkinter UI (backend/services/legacy_transfer_app)
         # needs it in the frozen build.
@@ -179,20 +180,45 @@ a = Analysis(
     noarchive=False,
 )
 
-# PyInstaller's Django hook automatically discovers files matching db.* next
-# to manage.py. Those are user-owned databases, not application assets: the
-# frozen app must use BASE_DIR/db.sqlite3 beside QuoteX.exe, never a copied
-# database inside _internal. Remove both the active DB and its backup from the
-# collected data while keeping all code/schema migrations bundled.
+# 1. PyInstaller's Django hook automatically discovers files matching db.* next
+#    to manage.py. Those are user-owned databases, not application assets: the
+#    frozen app must use BASE_DIR/db.sqlite3 beside QuoteX.exe, never a copied
+#    database inside _internal.
+# 2. hook-django.py runs collect_all('django'), which adds data files for unused
+#    contrib apps even when those modules are in `excludes`. Drop those unused
+#    contrib data subtrees while keeping all INSTALLED_APPS data and migrations.
+# 3. Drop .pyi typing stub files (never used at runtime).
 _USER_DB_FILES = {
     str((ROOT / "db.sqlite3").resolve()).casefold(),
     str((ROOT / "db.sqlite3.bak").resolve()).casefold(),
 }
-a.datas = [
-    item for item in a.datas
-    if len(item) < 2
-    or str(Path(item[1]).resolve()).casefold() not in _USER_DB_FILES
-]
+_UNUSED_CONTRIB_PREFIXES = tuple(
+    f"django/contrib/{app}/" for app in _UNUSED_DJANGO_CONTRIB
+)
+_UNUSED_DB_BACKEND_PREFIXES = (
+    "django/db/backends/mysql/",
+    "django/db/backends/oracle/",
+    "django/db/backends/postgresql/",
+)
+
+
+def _keep_data(item):
+    if len(item) < 2:
+        return True
+    dest = str(item[0]).replace("\\", "/").casefold()
+    src = str(Path(item[1]).resolve()).casefold()
+    if src in _USER_DB_FILES:
+        return False
+    if dest.endswith(".pyi") or dest.endswith(".po"):
+        return False
+    if dest.startswith(_UNUSED_CONTRIB_PREFIXES):
+        return False
+    if dest.startswith(_UNUSED_DB_BACKEND_PREFIXES):
+        return False
+    return True
+
+
+a.datas = [item for item in a.datas if _keep_data(item)]
 
 pyz = PYZ(a.pure)
 
