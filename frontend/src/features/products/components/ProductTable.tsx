@@ -1,9 +1,14 @@
 import { Link } from 'react-router-dom'
 import type { Product } from '../../../api/products'
 import { btnPrimary } from '../../../components/ui/classes'
+import { LoadError } from '../../../components/ui/LoadError'
 
 type ProductTableProps = {
   products: Product[]
+  /** Products matching the search, on all pages. */
+  total: number
+  error: string | null
+  onRetry: () => void
   selected: Set<number>
   loading: boolean
   hasLoaded: boolean
@@ -16,6 +21,9 @@ type ProductTableProps = {
 
 export function ProductTable({
   products,
+  total,
+  error,
+  onRetry,
   selected,
   loading,
   hasLoaded,
@@ -42,12 +50,13 @@ export function ProductTable({
               }}
               onChange={(e) => onToggleAll(e.target.checked)}
               disabled={products.length === 0}
-              aria-label="Select all products"
             />
-            <span className="text-sm font-medium text-quotex-text">Select All Products</span>
+            <span className="text-sm font-medium text-quotex-text">
+              Select all on this page ({products.length})
+            </span>
           </label>
           <div className="flex flex-wrap items-center gap-2 text-sm text-quotex-text-muted min-w-0">
-            <span className="bg-quotex-bg px-3 py-1 rounded-full shrink-0">{products.length} Products</span>
+            <span className="bg-quotex-bg px-3 py-1 rounded-full shrink-0">{total} Products</span>
             {search ? (
               <span className="bg-primary/10 text-primary px-3 py-1 rounded-full max-w-full truncate">
                 Search: &quot;{search}&quot;
@@ -74,6 +83,12 @@ export function ProductTable({
               <tr>
                 <td colSpan={6} className="px-6 py-12 text-center" role="status" aria-label="Loading">
                   <span className="loading loading-spinner loading-md text-primary" aria-hidden />
+                </td>
+              </tr>
+            ) : error ? (
+              <tr>
+                <td colSpan={6}>
+                  <LoadError message={error} onRetry={onRetry} />
                 </td>
               </tr>
             ) : products.length === 0 ? (
@@ -128,7 +143,7 @@ export function ProductTable({
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex items-center space-x-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100 transition-opacity duration-200">
+                    <div className="flex items-center space-x-2">
                       <Link
                         to={`/products/${product.id}/`}
                         className="btn btn-xs bg-primary/10 text-primary hover:bg-primary hover:text-quotex-surface border-0"

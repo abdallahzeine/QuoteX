@@ -1,14 +1,17 @@
 import { FormField } from '../../../components/ui/FormField'
 import { inputClass } from '../../../components/ui/classes'
 import type { ProductPayload } from '../../../api/products'
+import type { FieldErrors } from '../../../shared/apiError'
 
 type ProductFormFieldsProps = {
   form: ProductPayload
   isEdit: boolean
+  errors: FieldErrors
   onChange: <K extends keyof ProductPayload>(key: K, value: ProductPayload[K]) => void
 }
 
-export function ProductFormFields({ form, isEdit, onChange }: ProductFormFieldsProps) {
+export function ProductFormFields({ form, isEdit, errors, onChange }: ProductFormFieldsProps) {
+  const errorOf = (key: string) => errors[key]?.join(' ')
   const cost = parseFloat(String(form.cost_price)) || 0
   const sell = parseFloat(String(form.selling_price)) || 0
   const profitAmount = sell - cost
@@ -18,7 +21,7 @@ export function ProductFormFields({ form, isEdit, onChange }: ProductFormFieldsP
   return (
     <>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 min-w-0">
-        <FormField label="Product Name" htmlFor="name" required>
+        <FormField label="Product Name" htmlFor="name" required error={errorOf('name')}>
           <input
             id="name"
             type="text"
@@ -30,7 +33,7 @@ export function ProductFormFields({ form, isEdit, onChange }: ProductFormFieldsP
           />
         </FormField>
 
-        <FormField label="Product Type" htmlFor="product_type">
+        <FormField label="Product Type" htmlFor="product_type" error={errorOf('product_type')}>
           <input
             id="product_type"
             type="text"
@@ -41,7 +44,7 @@ export function ProductFormFields({ form, isEdit, onChange }: ProductFormFieldsP
           />
         </FormField>
 
-        <FormField label="Manufacturer" htmlFor="manfacturer">
+        <FormField label="Manufacturer" htmlFor="manfacturer" error={errorOf('manfacturer')}>
           <input
             id="manfacturer"
             type="text"
@@ -52,7 +55,7 @@ export function ProductFormFields({ form, isEdit, onChange }: ProductFormFieldsP
           />
         </FormField>
 
-        <FormField label="Model Number" htmlFor="model_number">
+        <FormField label="Model Number" htmlFor="model_number" error={errorOf('model_number')}>
           <input
             id="model_number"
             type="text"
@@ -63,7 +66,13 @@ export function ProductFormFields({ form, isEdit, onChange }: ProductFormFieldsP
           />
         </FormField>
 
-        <FormField label="Cost Price" htmlFor="cost_price" required hint="Base price without profit">
+        <FormField
+          label="Cost Price"
+          htmlFor="cost_price"
+          required
+          hint="Base price without profit"
+          error={errorOf('cost_price')}
+        >
           <input
             id="cost_price"
             type="number"
@@ -77,7 +86,13 @@ export function ProductFormFields({ form, isEdit, onChange }: ProductFormFieldsP
           />
         </FormField>
 
-        <FormField label="Selling Price" htmlFor="selling_price" required hint="Final selling price">
+        <FormField
+          label="Selling Price"
+          htmlFor="selling_price"
+          required
+          hint="Final selling price"
+          error={errorOf('selling_price')}
+        >
           <input
             id="selling_price"
             type="number"
@@ -92,7 +107,7 @@ export function ProductFormFields({ form, isEdit, onChange }: ProductFormFieldsP
         </FormField>
       </div>
 
-      <FormField label="Description" htmlFor="description">
+      <FormField label="Description" htmlFor="description" error={errorOf('description')}>
         <textarea
           id="description"
           rows={3}

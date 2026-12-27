@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchQuoteCustomers, type QuoteCustomer } from '../../../api/quotes'
-import { useToast } from '../../../components/ui/ToastProvider'
+import { LoadError } from '../../../components/ui/LoadError'
+import { Modal } from '../../../components/ui/Modal'
+import { TruncatedNote } from '../../../components/ui/TruncatedNote'
+import { useSelectorSearch } from '../../../shared/useSelectorSearch'
 
 type Props = {
   open: boolean
@@ -10,7 +13,6 @@ type Props = {
 }
 
 export default function CustomerSelectModal({ open, onClose, onSelect, onCreateNew }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [session, setSession] = useState(0)
   const [wasOpen, setWasOpen] = useState(open)
 
@@ -19,43 +21,17 @@ export default function CustomerSelectModal({ open, onClose, onSelect, onCreateN
     if (open) setSession((s) => s + 1)
   }
 
-  useEffect(() => {
-    const el = dialogRef.current
-    if (!el) return
-    if (open) {
-      if (!el.open) el.showModal()
-    } else if (el.open) {
-      el.close()
-    }
-  }, [open])
-
-  function requestClose() {
-    dialogRef.current?.close()
-  }
-
   return (
-    <dialog
-      ref={dialogRef}
-      className="modal backdrop-blur-xl"
-      aria-labelledby="customer-select-title"
-      onClose={() => {
-        if (open) onClose()
-      }}
-    >
+    <Modal open={open} onClose={onClose} labelledBy="customer-select-title" className="backdrop-blur-xl">
       {session > 0 ? (
         <CustomerSelectBody
           key={session}
-          onRequestClose={requestClose}
+          onRequestClose={onClose}
           onSelect={onSelect}
           onCreateNew={onCreateNew}
         />
       ) : null}
-      <form method="dialog" className="modal-backdrop">
-        <button type="submit" aria-label="Close dialog">
-          close
-        </button>
-      </form>
-    </dialog>
+    </Modal>
   )
 }
 
@@ -68,49 +44,16 @@ function CustomerSelectBody({
   onSelect: (customer: QuoteCustomer) => void
   onCreateNew?: () => void
 }) {
-  const [search, setSearch] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const [fetched, setFetched] = useState<{
-    key: string
-    results: QuoteCustomer[]
-    error: string | null
-  } | null>(null)
+  const { search, setSearch, loading, results, total, error, retry } = useSelectorSearch(
+    searchQuoteCustomers,
+    'Failed to load customers.',
+  )
   const inputRef = useRef<HTMLInputElement>(null)
-  const toast = useToast()
-
-  const loading = fetched?.key !== debounced
-  const results = fetched?.key === debounced ? fetched.results : []
-  const error = fetched?.key === debounced ? fetched.error : null
-
-  useEffect(() => {
-    if (error) toast.error(error)
-  }, [error, toast])
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(search), 300)
-    return () => clearTimeout(t)
-  }, [search])
 
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 50)
     return () => clearTimeout(t)
   }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    searchQuoteCustomers(debounced)
-      .then((res) => {
-        if (!cancelled) setFetched({ key: debounced, results: res.data.results, error: null })
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFetched({ key: debounced, results: [], error: 'Failed to load customers.' })
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [debounced])
 
   return (
     <div className="modal-box max-w-4xl w-full max-h-[min(90dvh,100%)] flex flex-col bg-quotex-surface border border-quotex-border">
@@ -161,6 +104,8 @@ function CustomerSelectBody({
             <div className="text-center py-8" role="status" aria-label="Loading">
               <span className="loading loading-spinner loading-md text-primary" aria-hidden />
             </div>
+          ) : error ? (
+            <LoadError message={error} onRetry={retry} />
           ) : results.length === 0 ? (
             <p className="text-quotex-text-muted text-center py-8">No customers found.</p>
           ) : (
@@ -179,6 +124,7 @@ function CustomerSelectBody({
               </button>
             ))
           )}
+          <TruncatedNote shown={results.length} total={total} />
         </div>
       </div>
     </div>

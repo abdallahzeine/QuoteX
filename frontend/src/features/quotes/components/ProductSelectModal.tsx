@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchQuoteProducts, type QuoteProduct } from '../../../api/quotes'
-import { useToast } from '../../../components/ui/ToastProvider'
+import { LoadError } from '../../../components/ui/LoadError'
+import { Modal } from '../../../components/ui/Modal'
+import { TruncatedNote } from '../../../components/ui/TruncatedNote'
+import { useSelectorSearch } from '../../../shared/useSelectorSearch'
 
 type Props = {
   open: boolean
@@ -15,7 +18,6 @@ export default function ProductSelectModal({
   onClose,
   onSelect,
 }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [session, setSession] = useState(0)
   const [wasOpen, setWasOpen] = useState(open)
 
@@ -24,43 +26,17 @@ export default function ProductSelectModal({
     if (open) setSession((s) => s + 1)
   }
 
-  useEffect(() => {
-    const el = dialogRef.current
-    if (!el) return
-    if (open) {
-      if (!el.open) el.showModal()
-    } else if (el.open) {
-      el.close()
-    }
-  }, [open])
-
-  function requestClose() {
-    dialogRef.current?.close()
-  }
-
   return (
-    <dialog
-      ref={dialogRef}
-      className="modal backdrop-blur-xl"
-      aria-labelledby="product-select-title"
-      onClose={() => {
-        if (open) onClose()
-      }}
-    >
+    <Modal open={open} onClose={onClose} labelledBy="product-select-title" className="backdrop-blur-xl">
       {session > 0 ? (
         <ProductSelectBody
           key={session}
           manufacturers={manufacturers}
-          onRequestClose={requestClose}
+          onRequestClose={onClose}
           onSelect={onSelect}
         />
       ) : null}
-      <form method="dialog" className="modal-backdrop">
-        <button type="submit" aria-label="Close dialog">
-          close
-        </button>
-      </form>
-    </dialog>
+    </Modal>
   )
 }
 
@@ -73,56 +49,22 @@ function ProductSelectBody({
   onRequestClose: () => void
   onSelect: (product: QuoteProduct) => void
 }) {
-  const [search, setSearch] = useState('')
-  const [debounced, setDebounced] = useState('')
   const [manufacturer, setManufacturer] = useState('')
-  const [fetched, setFetched] = useState<{
-    key: string
-    results: QuoteProduct[]
-    error: string | null
-  } | null>(null)
+  const { search, setSearch, loading, results, total, error, retry } = useSelectorSearch(
+    (query) =>
+      searchQuoteProducts({
+        search: query || undefined,
+        manufacturer: manufacturer || undefined,
+      }),
+    'Failed to load products.',
+    manufacturer,
+  )
   const inputRef = useRef<HTMLInputElement>(null)
-  const toast = useToast()
-
-  const queryKey = `${debounced}\0${manufacturer}`
-  const loading = fetched?.key !== queryKey
-  const results = fetched?.key === queryKey ? fetched.results : []
-  const error = fetched?.key === queryKey ? fetched.error : null
-
-  useEffect(() => {
-    if (error) toast.error(error)
-  }, [error, toast])
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(search), 300)
-    return () => clearTimeout(t)
-  }, [search])
 
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 50)
     return () => clearTimeout(t)
   }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    searchQuoteProducts({
-      search: debounced || undefined,
-      manufacturer: manufacturer || undefined,
-    })
-      .then((res) => {
-        if (!cancelled) {
-          setFetched({ key: queryKey, results: res.data.results, error: null })
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFetched({ key: queryKey, results: [], error: 'Failed to load products.' })
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [queryKey, debounced, manufacturer])
 
   return (
     <div className="modal-box max-w-4xl w-full max-h-[min(90dvh,100%)] flex flex-col bg-quotex-surface border border-quotex-border">
@@ -150,7 +92,7 @@ function ProductSelectBody({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name or model..."
+            placeholder="Search name, model or description..."
             className="input input-bordered w-full sm:col-span-2 border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary"
           />
           <label className="sr-only" htmlFor="product-manufacturer">
@@ -175,6 +117,8 @@ function ProductSelectBody({
             <div className="text-center py-8" role="status" aria-label="Loading">
               <span className="loading loading-spinner loading-md text-primary" aria-hidden />
             </div>
+          ) : error ? (
+            <LoadError message={error} onRetry={retry} />
           ) : results.length === 0 ? (
             <p className="text-quotex-text-muted text-center py-8">No products found.</p>
           ) : (
@@ -203,6 +147,7 @@ function ProductSelectBody({
               </button>
             ))
           )}
+          <TruncatedNote shown={results.length} total={total} />
         </div>
       </div>
     </div>

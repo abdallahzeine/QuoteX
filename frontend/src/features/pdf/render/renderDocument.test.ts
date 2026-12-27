@@ -20,21 +20,19 @@ const column = (config: TemplateConfig, id: string) => config.item_columns.find(
 const count = (text: string, part: string) => text.split(part).length - 1
 const find = (page: ReadPage, text: string) => page.items.find((item) => item.text === text)!
 
-/** An invoice with every optional thing filled in, so each option has something to change. */
+/** A quote with every optional thing filled in, so each option has something to change. */
 const full: Edit = (config, model) => {
   config.fields['doc.reference'].visible = true
   section(config, 'signature').visible = true
   config.footer_text = 'Footer words'
-  model.payment = { status: 'paid', method: 'Cash', reference: 'RCPT-77', paidAt: '2026-03-20' }
+  model.reference = 'Quote 900'
   model.receivedBy = 'Receiver Person'
 }
 
-describe('the four document types', () => {
+describe('the two document types', () => {
   it.each([
     ['quote', ['Quotation', 'Quote no.', '1042', 'Valid until', '28 Mar 2026', 'PREPARED FOR']],
-    ['sales_order', ['Sales Order', 'SO-2026-0042', 'Quote 1042', 'SOLD TO']],
-    ['delivery_note', ['Delivery Note', 'DN-2026-0042', 'DELIVER TO', 'Received by', 'Signature']],
-    ['invoice', ['Invoice', 'INV-2026-0042', 'Due date', '13 Apr 2026', 'BILL TO', 'UNPAID']],
+    ['delivery_note', ['Delivery Note', 'DN-2026-0042', 'Quote 1042', 'DELIVER TO', 'Received by', 'Signature']],
   ] as const)('renders a one-page %s', async (type, expected) => {
     const pdf = await read(type)
     expect(pdf.pages).toHaveLength(1)
@@ -44,8 +42,8 @@ describe('the four document types', () => {
   })
 
   it('writes the title, author, language and creation date', async () => {
-    const { info } = await read('invoice')
-    expect(info.Title).toBe('Invoice INV-2026-0042')
+    const { info } = await read('quote')
+    expect(info.Title).toBe('Quotation 1042')
     expect(info.Author).toBe('Northstar Trading Co.')
     expect(info.Language).toBe('en')
     expect(info.CreationDate).toBe('D:20260314090000Z')
@@ -57,7 +55,7 @@ describe('the four document types', () => {
   })
 
   it('formats money with separators, and the tax with its rate', async () => {
-    const pdf = await read('invoice')
+    const pdf = await read('quote')
     for (const text of ['11,064.00', 'Tax (VAT 15%)', '1,659.60', '12,723.60']) {
       expect(pdf.text).toContain(text)
     }
@@ -71,7 +69,7 @@ describe('long documents', () => {
   }
 
   it('repeats the table header and footer, and ends with the totals', async () => {
-    const { pages, text } = await read('invoice', long)
+    const { pages, text } = await read('quote', long)
     expect(pages.length).toBeGreaterThan(2)
     pages.forEach((page, index) => {
       if (page.text.includes('Part number')) {
@@ -88,18 +86,18 @@ describe('long documents', () => {
   })
 
   it('adds the running header from the second page', async () => {
-    const { pages } = await read('invoice', long)
+    const { pages } = await read('quote', long)
     // Page 1 has the number in its header block; later pages in the running header.
-    expect(count(pages[0].text, 'INV-2026-0042')).toBe(1)
+    expect(count(pages[0].text, '1042')).toBe(1)
     expect(count(pages[0].text, 'Northstar Trading Co.')).toBe(1)
     for (const page of pages.slice(1)) {
       expect(page.text).toContain('Northstar Trading Co.')
-      expect(page.text).toContain('INV-2026-0042')
+      expect(page.text).toContain('1042')
     }
   })
 
   it('leaves the running header out when it is switched off', async () => {
-    const { pages } = await read('invoice', (config, model) => {
+    const { pages } = await read('quote', (config, model) => {
       long(config, model)
       config.style.running_header = false
     })
@@ -122,7 +120,7 @@ describe('long documents', () => {
 
 describe('characters', () => {
   it('draws Arabic values with an Arabic font', async () => {
-    const { pages, text } = await read('invoice', (_config, model) => {
+    const { pages, text } = await read('quote', (_config, model) => {
       model.customer.name = 'المنازل'
     })
     expect(text).toContain('المنازل')
@@ -176,7 +174,7 @@ describe('every style option changes the document', () => {
   ]
   const bytes = (patch: Partial<TemplateStyle>) =>
     render(
-      sampleInput('invoice', (config) => Object.assign(config.style, patch)),
+      sampleInput('quote', (config) => Object.assign(config.style, patch)),
       { logo: LOGO_PNG },
     )
 
@@ -198,7 +196,7 @@ describe('every style option changes the document', () => {
   })
 
   it('uses the accent for fills and picks readable text on it', async () => {
-    const dark = await read('invoice', (config) => {
+    const dark = await read('quote', (config) => {
       config.style.accent_color = '#112233'
       config.style.table_style = 'primary-header'
     })
@@ -243,7 +241,7 @@ describe('every text option is printed', () => {
     ['number_label', (c) => (c.number_label = 'Ref code'), 'Ref code'],
     ['currency', (c) => (c.currency = 'SAR'), 'SAR 12,723.60'],
     ['due_days', (c) => (c.due_days = 3), '17 Mar 2026'],
-    ['due_days in the terms', (c) => (c.due_days = 3), 'within 3 days'],
+    ['due_days in the terms', (c) => (c.due_days = 3), 'for 3 days'],
     ['terms_text', (c) => (c.terms_text = 'Own terms line'), 'Own terms line'],
     ['footer_text', (c) => (c.footer_text = 'Thanks a lot'), 'Thanks a lot'],
     ['watermark', (c) => (c.watermark = 'Void'), 'VOID'],
@@ -255,13 +253,13 @@ describe('every text option is printed', () => {
         id === 'footer' ? 'Section words' : 'SECTION WORDS',
       ],
     ),
-    ...(['customer', 'payment_status', 'terms'] as const).map((id): [string, Edit, string] => [
+    ...(['customer', 'terms'] as const).map((id): [string, Edit, string] => [
       `${id} section label`,
       (c) => (section(c, id).label = 'Section words'),
       'SECTION WORDS',
     ]),
   ])('%s', async (_name, edit, expected) => {
-    const pdf = await read('invoice', (config, model) => {
+    const pdf = await read('quote', (config, model) => {
       full(config, model)
       edit(config, model)
     })
@@ -278,18 +276,15 @@ describe('every text option is printed', () => {
     'company.commercial_registration': '1000000000',
     'customer.name': 'Acme Industrial Services Ltd.',
     'customer.phone': '+966 55 019 8842',
-    'doc.title': 'Invoice Invoice no.',
-    'doc.number': 'INV-2026-0042',
+    'doc.title': 'Quotation Quote no.',
+    'doc.number': '1042',
     'doc.date': '14 Mar 2026',
-    'doc.due_date': '13 Apr 2026',
-    'doc.reference': 'DN-2026-0042',
+    'doc.due_date': '28 Mar 2026',
+    'doc.reference': 'Quote 900',
     'doc.page_number': 'Page 1 of',
     'totals.subtotal': '11,064.00',
     'totals.tax': '1,659.60',
     'totals.total': '12,723.60',
-    'payment.method': 'Cash',
-    'payment.reference': 'RCPT-77',
-    'payment.paid_date': '20 Mar 2026',
   }
 
   it.each(Object.entries(values))('hides and labels %s', async (id, value) => {
@@ -299,13 +294,13 @@ describe('every text option is printed', () => {
       full(config, model)
       config.style.running_header = false
     }
-    const shown = await read('invoice', (config, model) => {
+    const shown = await read('quote', (config, model) => {
       base(config, model)
       config.fields[fieldId].label = 'Mylabel'
     })
     expect(shown.text).toContain('Mylabel')
 
-    const hidden = await read('invoice', (config, model) => {
+    const hidden = await read('quote', (config, model) => {
       base(config, model)
       config.fields[fieldId].visible = false
     })
@@ -322,12 +317,12 @@ describe('every text option is printed', () => {
 })
 
 describe('sections', () => {
-  const ids = ['header', 'customer', 'items', 'totals', 'payment_status', 'terms', 'signature', 'footer'] as const
-  const markers = ['Northstar Trading Co.', 'BILL TO', 'Model no.', 'Subtotal', 'PAYMENT STATUS', 'TERMS AND', 'Received by', 'Page 1']
+  const ids = ['header', 'customer', 'items', 'totals', 'terms', 'signature', 'footer'] as const
+  const markers = ['Northstar Trading Co.', 'PREPARED FOR', 'Model no.', 'Subtotal', 'TERMS AND', 'Received by', 'Page 1']
 
   it('renders every combination, printing exactly the visible ones', async () => {
     for (let mask = 0; mask < 2 ** ids.length; mask += 1) {
-      const { text } = await read('invoice', (config) => {
+      const { text } = await read('quote', (config) => {
         config.style.running_header = false
         ids.forEach((id, i) => (section(config, id).visible = Boolean(mask & (1 << i))))
       })
@@ -338,15 +333,15 @@ describe('sections', () => {
   }, 120_000)
 
   it('follows the section order, with the footer always last on the page', async () => {
-    const { pages } = await read('invoice', (config, model) => {
+    const { pages } = await read('quote', (config, model) => {
       config.sections.reverse()
       model.items = model.items.slice(0, 2)
     })
     expect(pages).toHaveLength(1)
     const y = (text: string) => find(pages[0], text).y
     expect(y('TERMS')).toBeLessThan(y('Subtotal'))
-    expect(y('Subtotal')).toBeLessThan(y('BILL'))
-    expect(y('BILL')).toBeLessThan(y('Northstar'))
+    expect(y('Subtotal')).toBeLessThan(y('PREPARED'))
+    expect(y('PREPARED')).toBeLessThan(y('Northstar'))
     expect(y('Northstar')).toBeLessThan(y('Page 1 of 1'))
   })
 
@@ -360,7 +355,7 @@ describe('sections', () => {
   ]
 
   it('places text blocks by placement and order, under hidden sections too', async () => {
-    const { pages } = await read('invoice', (config) => {
+    const { pages } = await read('quote', (config) => {
       section(config, 'totals').visible = false
       config.custom_blocks = placements.flatMap((placement, i) => [
         { id: `b${i}`, placement, title: '', content: `second-${placement}`, order: 2 },
@@ -373,7 +368,7 @@ describe('sections', () => {
       'Northstar',
       'first-header_after',
       'second-header_after',
-      'BILL',
+      'PREPARED',
       'first-customer_after',
       'second-customer_after',
       'Model',
@@ -449,7 +444,7 @@ describe('missing data', () => {
       }
       model.customer = { name: '', phone: '' }
       model.date = null
-      model.references = []
+      model.reference = ''
     })
     expect(text).toContain('DN-2026-0042')
     expect(text).not.toMatch(/Issue date|Reference|DELIVER TO|undefined|null|NaN/)
@@ -489,7 +484,7 @@ describe('page bands', () => {
   }
 
   it('never overlaps the body, however long their text is', async () => {
-    const { pages, text } = await read('invoice', crowded)
+    const { pages, text } = await read('quote', crowded)
     const body = /^(Part|clause-\d+\.|CLAUSES|Model)$/
     pages.forEach((page, index) => {
       const ys = page.items.filter((item) => body.test(item.text)).map((item) => item.y)

@@ -16,8 +16,6 @@ export const minimalTheme: PdfcnTheme = {
     mutedForeground: "#a1a1aa",
     primary: "#18181b",
     primaryForeground: "#ffffff",
-    success: "#15803d",
-    warning: "#a16207",
   },
   spacing: {
     page: {

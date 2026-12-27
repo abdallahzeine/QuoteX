@@ -13,41 +13,50 @@ import { btnPrimary } from '../components/ui/classes'
 import { QuoteFilters } from '../features/quotes/components/QuoteFilters'
 import { QuoteTable } from '../features/quotes/components/QuoteTable'
 import { apiErrorMessage } from '../shared/apiError'
+import { useListParams } from '../shared/listParams'
 import { useToast } from '../components/ui/ToastProvider'
 
 export default function QuotesPage() {
   const toast = useToast()
+  const { get, page, update } = useListParams()
+  const customerId = get('customer_id')
+  const dateFrom = get('date_from')
+  const dateTo = get('date_to')
+  const applied = {
+    customer_id: customerId,
+    customer: get('customer'),
+    date_from: dateFrom,
+    date_to: dateTo,
+  }
   const [data, setData] = useState<QuoteListResponse | null>(null)
-  const [customer, setCustomer] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [applied, setApplied] = useState({ customer: '', date_from: '', date_to: '' })
-  const [page, setPage] = useState(1)
+  const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<QuoteListItem | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const loadSeq = useRef(0)
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
     setLoading(true)
+    setError(null)
     try {
       const res = await fetchQuotes({
         page,
-        customer: applied.customer || undefined,
-        date_from: applied.date_from || undefined,
-        date_to: applied.date_to || undefined,
+        customer_id: customerId,
+        date_from: dateFrom,
+        date_to: dateTo,
       })
       if (seq !== loadSeq.current) return
       setData(res.data)
     } catch (err) {
       if (seq !== loadSeq.current) return
-      toast.error(apiErrorMessage(err, 'Failed to load quotes.'))
+      setError(apiErrorMessage(err, 'Failed to load quotes.'))
       setData(null)
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [page, applied, toast])
+  }, [page, customerId, dateFrom, dateTo])
 
   useEffect(() => {
     let cancelled = false
@@ -59,36 +68,24 @@ export default function QuotesPage() {
     }
   }, [load])
 
-  function applyFilters() {
-    setPage(1)
-    setApplied({ customer, date_from: dateFrom, date_to: dateTo })
-  }
-
-  function clearFilters() {
-    setCustomer('')
-    setDateFrom('')
-    setDateTo('')
-    setPage(1)
-    setApplied({ customer: '', date_from: '', date_to: '' })
-  }
-
   async function onConfirmDelete() {
     if (!deleteTarget) return
     setBusy(true)
+    setDeleteError(null)
     try {
       await deleteQuote(deleteTarget.id)
       toast.success('Quote deleted successfully.')
       setDeleteTarget(null)
       await load()
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Failed to delete quote.'))
+      setDeleteError(apiErrorMessage(err, 'Failed to delete quote.'))
     } finally {
       setBusy(false)
     }
   }
 
   const results = data?.results ?? []
-  const hasFilters = !!(applied.customer || applied.date_from || applied.date_to)
+  const hasFilters = !!(customerId || dateFrom || dateTo)
 
   return (
     <div className="space-y-8">
@@ -101,25 +98,21 @@ export default function QuotesPage() {
         </Link>
       </PageHeader>
 
-      <QuoteFilters
-        customer={customer}
-        dateFrom={dateFrom}
-        dateTo={dateTo}
-        applied={applied}
-        onCustomerChange={setCustomer}
-        onDateFromChange={setDateFrom}
-        onDateToChange={setDateTo}
-        onApply={applyFilters}
-        onClear={clearFilters}
-      />
+      <QuoteFilters applied={applied} onApply={update} />
 
       <QuoteTable
         results={results}
+        count={data?.count ?? 0}
+        error={error}
+        onRetry={() => void load()}
         loading={loading}
         hasData={!!data}
         hasFilters={hasFilters}
         busy={busy}
-        onDelete={setDeleteTarget}
+        onDelete={(quote) => {
+          setDeleteError(null)
+          setDeleteTarget(quote)
+        }}
       />
 
       {data && data.num_pages > 1 && (
@@ -129,7 +122,7 @@ export default function QuotesPage() {
             numPages={data.num_pages}
             hasPrevious={data.has_previous}
             hasNext={data.has_next}
-            onPageChange={setPage}
+            onPageChange={(next) => update({ page: next })}
             startIndex={data.start_index}
             endIndex={data.end_index}
             count={data.count}
@@ -142,6 +135,7 @@ export default function QuotesPage() {
         title="Delete Quote"
         confirmLabel="Delete Quote"
         busy={busy}
+        error={deleteError}
         onConfirm={() => void onConfirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       >

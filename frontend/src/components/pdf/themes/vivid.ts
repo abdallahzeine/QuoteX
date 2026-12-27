@@ -16,8 +16,6 @@ export const vividTheme: PdfcnTheme = {
     mutedForeground: "#7c3aed",
     primary: "#6d28d9",
     primaryForeground: "#ffffff",
-    success: "#16a34a",
-    warning: "#d97706",
   },
   spacing: {
     page: {

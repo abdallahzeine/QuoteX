@@ -33,25 +33,17 @@ export type PdfTotals = {
   total: string
 }
 
-type PdfPayment = {
-  status: 'paid' | 'unpaid'
-  method: string
-  reference: string
-  paidAt: string | null
-}
-
 export type PdfDocumentModel = {
   documentType: DocumentType
   number: string
   /** ISO date the document was issued. */
   date: string | null
-  /** Numbers of the documents this one came from, e.g. "SO-0012", "DN-0007". */
-  references: string[]
+  /** The quote this document came from, e.g. "Quote 12"; empty when none. */
+  reference: string
   company: PdfCompany
   customer: { name: string; phone: string }
   items: PdfDocumentItem[]
   totals: PdfTotals | null
-  payment: PdfPayment | null
   /** The company's own terms; the template's terms_text is added after them. */
   companyTerms: string
   /** Name already recorded as the receiver of a delivery, if any. */

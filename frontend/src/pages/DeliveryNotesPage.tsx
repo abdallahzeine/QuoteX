@@ -4,6 +4,7 @@ import {
   fetchDeliveryNotes,
   type DeliveryNoteListResponse,
 } from '../api/deliveryNotes'
+import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Pagination } from '../components/ui/Pagination'
 import { Panel } from '../components/ui/Panel'
@@ -11,42 +12,47 @@ import { btnPrimary, btnSecondary, inputClass, selectClass } from '../components
 import CustomerFilterPicker from '../features/customers/components/CustomerFilterPicker'
 import { DeliveryNoteStatusBadge } from '../features/delivery-notes/components/DeliveryNoteStatusBadge'
 import { apiErrorMessage } from '../shared/apiError'
-import { useToast } from '../components/ui/ToastProvider'
 import { formatDate } from '../shared/format'
+import { useDraft, useListParams } from '../shared/listParams'
+
+const NO_FILTERS = { customer_id: '', customer: '', status: '', date_from: '', date_to: '' }
 
 export default function DeliveryNotesPage() {
-  const toast = useToast()
+  const { get, page, update } = useListParams()
+  const customerId = get('customer_id')
+  const customer = get('customer')
+  const status = get('status')
+  const dateFrom = get('date_from')
+  const dateTo = get('date_to')
+  const applied = { customer_id: customerId, customer, status, date_from: dateFrom, date_to: dateTo }
+  const [draft, setDraft] = useDraft(applied)
   const [data, setData] = useState<DeliveryNoteListResponse | null>(null)
-  const [customer, setCustomer] = useState('')
-  const [status, setStatus] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [applied, setApplied] = useState({ customer: '', status: '', date_from: '', date_to: '' })
-  const [page, setPage] = useState(1)
+  const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const loadSeq = useRef(0)
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
     setLoading(true)
+    setError(null)
     try {
       const res = await fetchDeliveryNotes({
         page,
-        customer: applied.customer || undefined,
-        status: applied.status || undefined,
-        date_from: applied.date_from || undefined,
-        date_to: applied.date_to || undefined,
+        customer_id: customerId,
+        status,
+        date_from: dateFrom,
+        date_to: dateTo,
       })
       if (seq !== loadSeq.current) return
       setData(res.data)
     } catch (err) {
       if (seq !== loadSeq.current) return
-      toast.error(apiErrorMessage(err, 'Failed to load delivery notes.'))
+      setError(apiErrorMessage(err, 'Failed to load delivery notes.'))
       setData(null)
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [page, applied, toast])
+  }, [page, customerId, status, dateFrom, dateTo])
 
   useEffect(() => {
     let cancelled = false
@@ -58,28 +64,19 @@ export default function DeliveryNotesPage() {
     }
   }, [load])
 
-  function applyFilters() {
-    setPage(1)
-    setApplied({ customer, status, date_from: dateFrom, date_to: dateTo })
-  }
-
   function clearFilters() {
-    setCustomer('')
-    setStatus('')
-    setDateFrom('')
-    setDateTo('')
-    setPage(1)
-    setApplied({ customer: '', status: '', date_from: '', date_to: '' })
+    setDraft(NO_FILTERS)
+    update(NO_FILTERS)
   }
 
   const results = data?.results ?? []
-  const hasFilters = !!(applied.customer || applied.status || applied.date_from || applied.date_to)
+  const hasFilters = !!(customerId || status || dateFrom || dateTo)
 
   return (
     <div className="space-y-8">
       <PageHeader
         title="Delivery Notes"
-        description="Delivery notes generated from sales orders"
+        description="Delivery notes created from quotes"
       />
 
       <div className="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg p-6">
@@ -88,7 +85,16 @@ export default function DeliveryNotesPage() {
             <label className="label">
               <span className="label-text text-quotex-text font-medium">Filter by Customer</span>
             </label>
-            <CustomerFilterPicker value={customer} onChange={setCustomer} />
+            <CustomerFilterPicker
+              value={draft.customer}
+              onChange={(chosen) =>
+                setDraft({
+                  ...draft,
+                  customer_id: chosen ? String(chosen.id) : '',
+                  customer: chosen?.name ?? '',
+                })
+              }
+            />
           </div>
           <div className="flex-1 w-full min-w-0">
             <label className="label" htmlFor="filter-status">
@@ -96,8 +102,8 @@ export default function DeliveryNotesPage() {
             </label>
             <select
               id="filter-status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              value={draft.status}
+              onChange={(e) => setDraft({ ...draft, status: e.target.value })}
               className={selectClass}
             >
               <option value="">All Statuses</option>
@@ -112,8 +118,8 @@ export default function DeliveryNotesPage() {
             <input
               id="filter-from"
               type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              value={draft.date_from}
+              onChange={(e) => setDraft({ ...draft, date_from: e.target.value })}
               className={inputClass}
             />
           </div>
@@ -124,15 +130,15 @@ export default function DeliveryNotesPage() {
             <input
               id="filter-to"
               type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              value={draft.date_to}
+              onChange={(e) => setDraft({ ...draft, date_to: e.target.value })}
               className={inputClass}
             />
           </div>
           <div className="flex gap-2 w-full lg:w-auto">
             <button
               type="button"
-              onClick={applyFilters}
+              onClick={() => update(draft)}
               className={`${btnPrimary} flex-1 lg:flex-none`}
             >
               Filter
@@ -186,7 +192,7 @@ export default function DeliveryNotesPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <h2 className="text-lg font-semibold text-quotex-text">Delivery Note History</h2>
             <span className="bg-quotex-bg px-3 py-1 rounded-full text-sm text-quotex-text-muted shrink-0">
-              {results.length} Delivery Notes
+              {data?.count ?? 0} Delivery Notes
             </span>
           </div>
         }
@@ -196,7 +202,7 @@ export default function DeliveryNotesPage() {
             <thead className="bg-quotex-bg/50">
               <tr className="border-b border-quotex-border">
                 <th className="text-quotex-text font-semibold">Delivery #</th>
-                <th className="text-quotex-text font-semibold">Sales Order</th>
+                <th className="text-quotex-text font-semibold">Quote</th>
                 <th className="text-quotex-text font-semibold">Customer</th>
                 <th className="text-quotex-text font-semibold">Created</th>
                 <th className="text-quotex-text font-semibold">Delivery Date</th>
@@ -211,6 +217,12 @@ export default function DeliveryNotesPage() {
                     <span className="loading loading-spinner loading-md text-primary" aria-hidden />
                   </td>
                 </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={7}>
+                    <LoadError message={error} onRetry={() => void load()} />
+                  </td>
+                </tr>
               ) : results.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center">
@@ -219,7 +231,7 @@ export default function DeliveryNotesPage() {
                       <p className="text-quotex-text-muted">
                         {hasFilters
                           ? 'No delivery notes match the current filters.'
-                          : 'Create a delivery note from a sales order detail page.'}
+                          : 'Create a delivery note from a quote detail page.'}
                       </p>
                     </div>
                   </td>
@@ -239,23 +251,12 @@ export default function DeliveryNotesPage() {
                       </Link>
                     </td>
                     <td className="px-6 py-4">
-                      {note.sales_order ? (
-                        <Link
-                          to={`/sales-orders/${note.sales_order.id}/`}
-                          className="text-sm font-mono text-quotex-text-muted hover:text-primary"
-                        >
-                          {note.sales_order.order_number}
-                        </Link>
-                      ) : note.quote ? (
-                        <Link
-                          to={`/quotes/${note.quote.id}/`}
-                          className="text-sm font-mono text-quotex-text-muted hover:text-primary"
-                        >
-                          Quote #{note.quote.id}
-                        </Link>
-                      ) : (
-                        <span className="text-sm text-quotex-text-muted">—</span>
-                      )}
+                      <Link
+                        to={`/quotes/${note.quote.id}/`}
+                        className="text-sm font-mono text-quotex-text-muted hover:text-primary"
+                      >
+                        Quote #{note.quote.id}
+                      </Link>
                     </td>
                     <td className="px-6 py-4 min-w-0">
                       <div className="font-semibold text-quotex-text max-w-[14rem] truncate">
@@ -279,7 +280,7 @@ export default function DeliveryNotesPage() {
                       <DeliveryNoteStatusBadge status={note.status} />
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center space-x-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100 transition-opacity duration-200">
+                      <div className="flex items-center space-x-2">
                         <Link
                           to={`/delivery-notes/${note.id}/`}
                           className="btn btn-xs bg-primary/10 text-primary hover:bg-primary hover:text-quotex-surface border-0"
@@ -303,7 +304,7 @@ export default function DeliveryNotesPage() {
             numPages={data.num_pages}
             hasPrevious={data.has_previous}
             hasNext={data.has_next}
-            onPageChange={setPage}
+            onPageChange={(next) => update({ page: next })}
             startIndex={data.start_index}
             endIndex={data.end_index}
             count={data.count}

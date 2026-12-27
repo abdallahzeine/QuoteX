@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { isAxiosError } from 'axios'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { createCompany } from '../api/companies'
 import { createCustomer } from '../api/customers'
 import {
@@ -9,13 +8,15 @@ import {
   fetchQuoteFormOptions,
   updateQuote,
   type QuoteCustomer,
+  type QuoteDetail,
   type QuoteFormOptions,
   type QuoteProduct,
   type QuoteWritePayload,
 } from '../api/quotes'
-import { createTax, type TaxFieldErrors, type TaxPayload } from '../api/taxes'
+import { createTax, type TaxPayload } from '../api/taxes'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Panel } from '../components/ui/Panel'
+import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
 import { btnPrimary, btnSecondary } from '../components/ui/classes'
 import { CompanyFormDialog } from '../features/companies/components/CompanyFormDialog'
@@ -26,13 +27,21 @@ import {
   type CompanyFormState,
 } from '../features/companies/components/companyForm'
 import { CustomerFormDialog } from '../features/customers/components/CustomerFormDialog'
+import { useLeaveGuard } from '../features/pdf/editor/useLeaveGuard'
 import CustomerSelectModal from '../features/quotes/components/CustomerSelectModal'
 import ProductSelectModal from '../features/quotes/components/ProductSelectModal'
 import { QuoteFormMeta } from '../features/quotes/components/QuoteFormMeta'
 import { QuoteItemsEditor } from '../features/quotes/components/QuoteItemsEditor'
-import { newQuoteLine, type QuoteLineItem } from '../features/quotes/components/quoteLineItem'
+import {
+  checkQuoteLine,
+  formatCents,
+  newQuoteLine,
+  type QuoteLineItem,
+} from '../features/quotes/components/quoteLineItem'
 import { TaxFormDialog } from '../features/taxes/components/TaxFormDialog'
-import { apiErrorMessage, parseApiError } from '../shared/apiError'
+import { apiErrorMessage, apiFieldErrors, type FieldErrors } from '../shared/apiError'
+import { formatMoney } from '../shared/format'
+import { listPath } from '../shared/listParams'
 
 const emptyTaxForm: TaxPayload = {
   name: '',
@@ -41,25 +50,40 @@ const emptyTaxForm: TaxPayload = {
   is_active: true,
 }
 
-// ponytail: items field messages omit key prefix (matches prior form UX)
-function parseErrors(err: unknown): string[] {
-  if (!isAxiosError(err) || !err.response?.data || typeof err.response.data !== 'object') {
-    return ['Unable to save quote. Try again.']
-  }
-  const data = err.response.data as Record<string, unknown>
-  if (typeof data.detail === 'string') return [data.detail]
-  const msgs: string[] = []
-  for (const [k, v] of Object.entries(data)) {
-    if (Array.isArray(v))
-      msgs.push(...v.map((e) => (k === 'items' || k === 'detail' ? String(e) : `${k}: ${e}`)))
-    else if (typeof v === 'string') msgs.push(k === 'detail' ? v : `${k}: ${v}`)
-  }
-  return msgs.length ? msgs : ['Unable to save quote. Try again.']
+type LoadedTaxInfo = {
+  profileId: string
+  storedRate: string
+  storedPercentage: number
+}
+
+function formatPct(pct: number): string {
+  return String(Number(pct.toFixed(4)))
+}
+
+function formSnapshot(
+  customerId: number | null,
+  companyId: string,
+  taxProfileId: string,
+  lineItems: QuoteLineItem[],
+) {
+  return JSON.stringify({
+    customerId,
+    companyId,
+    taxProfileId,
+    items: lineItems.map(({ productId, unitPrice, costPrice, quantity }) => ({
+      productId,
+      unitPrice,
+      costPrice,
+      quantity,
+    })),
+  })
 }
 
 export default function QuoteFormPage() {
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
   const isEdit = Boolean(id)
+  const preselectCustomerId = !isEdit ? searchParams.get('customer') : null
   const navigate = useNavigate()
 
   const [options, setOptions] = useState<QuoteFormOptions | null>(null)
@@ -77,7 +101,12 @@ export default function QuoteFormPage() {
     rate: string
     percentage: number
   } | null>(null)
+  const [loadedTax, setLoadedTax] = useState<LoadedTaxInfo | null>(null)
+  const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<string | null>(null)
+  const [lockedNotes, setLockedNotes] = useState<QuoteDetail['delivery_notes']>([])
   const [items, setItems] = useState<QuoteLineItem[]>([newQuoteLine()])
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loaded, setLoaded] = useState(!isEdit)
   const [submitting, setSubmitting] = useState(false)
@@ -91,17 +120,17 @@ export default function QuoteFormPage() {
   const [customerCreateOpen, setCustomerCreateOpen] = useState(false)
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
-  const [customerFormError, setCustomerFormError] = useState<string | null>(null)
+  const [customerFormErrors, setCustomerFormErrors] = useState<FieldErrors>({})
   const [customerSaving, setCustomerSaving] = useState(false)
 
   const [companyCreateOpen, setCompanyCreateOpen] = useState(false)
   const [companyForm, setCompanyForm] = useState<CompanyFormState>(emptyCompanyForm)
-  const [companyFormError, setCompanyFormError] = useState<string | null>(null)
+  const [companyFormErrors, setCompanyFormErrors] = useState<FieldErrors>({})
   const [companySaving, setCompanySaving] = useState(false)
 
   const [taxCreateOpen, setTaxCreateOpen] = useState(false)
   const [taxForm, setTaxForm] = useState<TaxPayload>(emptyTaxForm)
-  const [taxFormErrors, setTaxFormErrors] = useState<TaxFieldErrors>({})
+  const [taxFormErrors, setTaxFormErrors] = useState<FieldErrors>({})
   const [taxSaving, setTaxSaving] = useState(false)
 
   useEffect(() => {
@@ -110,6 +139,8 @@ export default function QuoteFormPage() {
       setLoading(true)
       setLoaded(!id)
       setLoadError(null)
+      setLockedNotes([])
+      setSaved(false)
       try {
         const optRes = await fetchQuoteFormOptions()
         if (cancelled) return
@@ -118,11 +149,31 @@ export default function QuoteFormPage() {
           const qRes = await fetchQuote(Number(id))
           if (cancelled) return
           const q = qRes.data
+          if (q.delivery_notes.length > 0) {
+            setLockedNotes(q.delivery_notes)
+            setLoaded(true)
+            return
+          }
+          const nextCompanyId = q.company && q.company.id !== null ? String(q.company.id) : ''
+          const nextTaxId = q.tax_profile ? String(q.tax_profile.id) : ''
+          const nextItems = q.items.length
+            ? q.items.map((it) => ({
+                key: `item-${it.id}`,
+                productId: it.product.id,
+                productName: it.product.name,
+                modelNumber: it.product.model_number || '',
+                unitPrice: String(it.unit_price),
+                costPrice: String(it.cost_price ?? it.product.cost_price ?? '0'),
+                quantity: String(it.quantity),
+              }))
+            : [newQuoteLine()]
           setCustomer(q.customer)
-          setCompanyId(q.company ? String(q.company.id) : '')
-          setTaxProfileId(q.tax_profile ? String(q.tax_profile.id) : '')
+          setCompanyId(nextCompanyId)
+          setTaxProfileId(nextTaxId)
           setCompanyFallback(
-            q.company ? { id: q.company.id, name: q.company.name, city: q.company.city } : null,
+            q.company && q.company.id !== null
+              ? { id: q.company.id, name: q.company.name, city: q.company.city }
+              : null,
           )
           setTaxFallback(
             q.tax_profile
@@ -134,27 +185,33 @@ export default function QuoteFormPage() {
                 }
               : null,
           )
-          setItems(
-            q.items.length
-              ? q.items.map((it) => ({
-                  key: `item-${it.id}`,
-                  productId: it.product.id,
-                  productName: it.product.name,
-                  modelNumber: it.product.model_number || '',
-                  unitPrice: String(it.unit_price),
-                  costPrice: String(it.cost_price ?? it.product.cost_price ?? '0'),
-                  quantity: String(it.quantity),
-                }))
-              : [newQuoteLine()],
-          )
+          setLoadedTax({
+            profileId: nextTaxId,
+            storedRate: q.effective_tax_rate,
+            storedPercentage: q.effective_tax_rate_percentage,
+          })
+          setLoadedUpdatedAt(q.updated_at ?? null)
+          setItems(nextItems)
+          setSavedSnapshot(formSnapshot(q.customer.id, nextCompanyId, nextTaxId, nextItems))
+          setLoaded(true)
+        } else {
+          const initialCustomer = preselectCustomerId
+            ? optRes.data.customers.find((c) => String(c.id) === preselectCustomerId) ?? null
+            : null
+          const initialItems = [newQuoteLine()]
+          setCustomer(initialCustomer)
+          setCompanyId('')
+          setTaxProfileId('')
+          setCompanyFallback(null)
+          setTaxFallback(null)
+          setLoadedTax(null)
+          setLoadedUpdatedAt(null)
+          setItems(initialItems)
+          setSavedSnapshot(formSnapshot(initialCustomer?.id ?? null, '', '', initialItems))
           setLoaded(true)
         }
-      } catch {
-        if (!cancelled) {
-          const message = 'Failed to load form data.'
-          if (id) setLoadError(message)
-          toast.error(message)
-        }
+      } catch (err) {
+        if (!cancelled) setLoadError(apiErrorMessage(err, 'Failed to load form data.'))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -163,29 +220,59 @@ export default function QuoteFormPage() {
     return () => {
       cancelled = true
     }
-  }, [id, toast])
+  }, [id, preselectCustomerId])
 
-  const taxRate = useMemo(() => {
-    if (!taxProfileId) return 0
-    const t = options?.tax_profiles.find((x) => String(x.id) === taxProfileId)
-    if (t) return parseFloat(t.rate) || 0
+  const effectiveTax = useMemo(() => {
+    if (!taxProfileId) return { rate: 0, percentage: 0 }
+    const active = options?.tax_profiles.find((x) => String(x.id) === taxProfileId)
+    if (active) return { rate: parseFloat(active.rate) || 0, percentage: active.percentage }
     if (taxFallback && String(taxFallback.id) === taxProfileId) {
-      return parseFloat(taxFallback.rate) || 0
+      return { rate: parseFloat(taxFallback.rate) || 0, percentage: taxFallback.percentage }
     }
-    return 0
+    return { rate: 0, percentage: 0 }
   }, [taxProfileId, options, taxFallback])
 
-  // Live preview only — server totals win after save
-  const preview = useMemo(() => {
-    let subtotal = 0
-    for (const it of items) {
-      const price = parseFloat(it.unitPrice) || 0
-      const qty = parseInt(it.quantity, 10) || 0
-      subtotal += price * qty
+  const taxRateWarning = useMemo(() => {
+    if (!isEdit || !loadedTax) return null
+    const storedRate = parseFloat(loadedTax.storedRate) || 0
+    if (
+      taxProfileId === loadedTax.profileId &&
+      Math.abs(effectiveTax.rate - storedRate) > 1e-9
+    ) {
+      return `This quote was saved with ${formatPct(loadedTax.storedPercentage)}%. Saving will change it to ${formatPct(effectiveTax.percentage)}%.`
     }
-    const taxAmount = subtotal * taxRate
-    return { subtotal, taxAmount, total: subtotal + taxAmount }
-  }, [items, taxRate])
+    return null
+  }, [isEdit, loadedTax, taxProfileId, effectiveTax])
+
+  // Live preview matches what will be saved using strict line parsing
+  const preview = useMemo(() => {
+    let subtotalCents = 0n
+    for (const it of items) {
+      const check = checkQuoteLine(it)
+      if (check.lineCents !== null) subtotalCents += check.lineCents
+    }
+    const subtotalNum = Number(subtotalCents) / 100
+    const taxAmountNum = subtotalNum * effectiveTax.rate
+    return {
+      subtotal: formatCents(subtotalCents),
+      taxAmount: formatMoney(taxAmountNum),
+      total: formatMoney(subtotalNum + taxAmountNum),
+    }
+  }, [items, effectiveTax.rate])
+
+  const currentSnapshot = useMemo(
+    () => formSnapshot(customer?.id ?? null, companyId, taxProfileId, items),
+    [customer?.id, companyId, taxProfileId, items],
+  )
+  const dirty =
+    loaded &&
+    !loading &&
+    !loadError &&
+    lockedNotes.length === 0 &&
+    !saved &&
+    savedSnapshot !== null &&
+    currentSnapshot !== savedSnapshot
+  const guard = useLeaveGuard(dirty)
 
   function updateItem(key: string, patch: Partial<QuoteLineItem>) {
     setItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...patch } : it)))
@@ -226,14 +313,14 @@ export default function QuoteFormPage() {
   function openCreateCustomer() {
     setCustomerName('')
     setCustomerPhone('')
-    setCustomerFormError(null)
+    setCustomerFormErrors({})
     setCustomerModal(false)
     setCustomerCreateOpen(true)
   }
 
   function openCreateCompany() {
     setCompanyForm(emptyCompanyForm())
-    setCompanyFormError(null)
+    setCompanyFormErrors({})
     setCompanyCreateOpen(true)
   }
 
@@ -245,14 +332,14 @@ export default function QuoteFormPage() {
 
   async function onCreateCustomer(e: FormEvent) {
     e.preventDefault()
-    setCustomerFormError(null)
+    setCustomerFormErrors({})
     setCustomerSaving(true)
     try {
       const res = await createCustomer({ name: customerName, phone: customerPhone || undefined })
       setCustomer(res.data)
       setCustomerCreateOpen(false)
     } catch (err) {
-      setCustomerFormError(apiErrorMessage(err, 'Failed to add customer.'))
+      setCustomerFormErrors(apiFieldErrors(err, 'Failed to add customer.'))
     } finally {
       setCustomerSaving(false)
     }
@@ -260,7 +347,7 @@ export default function QuoteFormPage() {
 
   async function onCreateCompany(e: FormEvent) {
     e.preventDefault()
-    setCompanyFormError(null)
+    setCompanyFormErrors({})
     setCompanySaving(true)
     try {
       const res = await createCompany(companyFormToPayload(companyForm))
@@ -276,7 +363,7 @@ export default function QuoteFormPage() {
       setCompanyId(String(c.id))
       setCompanyCreateOpen(false)
     } catch (err) {
-      setCompanyFormError(apiErrorMessage(err, 'Please correct the errors below.'))
+      setCompanyFormErrors(apiFieldErrors(err, 'Failed to save the company.'))
     } finally {
       setCompanySaving(false)
     }
@@ -308,9 +395,7 @@ export default function QuoteFormPage() {
       setTaxProfileId(String(t.id))
       setTaxCreateOpen(false)
     } catch (err) {
-      const parsed = parseApiError(err, 'Failed to create tax profile.')
-      if (Object.keys(parsed.fields).length) setTaxFormErrors(parsed.fields)
-      else setTaxFormErrors({ name: [parsed.message] })
+      setTaxFormErrors(apiFieldErrors(err, 'Failed to create tax profile.'))
     } finally {
       setTaxSaving(false)
     }
@@ -325,16 +410,27 @@ export default function QuoteFormPage() {
     const local: string[] = []
     if (!customer) local.push('Please select a customer')
     if (!companyId) local.push('Please select a company')
-    let hasValid = false
+
+    const validItems: QuoteWritePayload['items'] = []
     items.forEach((it, i) => {
-      if (it.productId || it.unitPrice || it.quantity) {
-        if (!it.productId) local.push(`Item ${i + 1}: Please select a product`)
-        if (!it.unitPrice) local.push(`Item ${i + 1}: Please enter a unit price`)
-        if (!it.quantity) local.push(`Item ${i + 1}: Please enter a quantity`)
-        if (it.productId && it.unitPrice && it.quantity) hasValid = true
+      const check = checkQuoteLine(it)
+      if (check.isBlank) return
+      if (check.errors.length > 0) {
+        for (const msg of check.errors) {
+          local.push(`Item ${i + 1}: ${msg}`)
+        }
+        return
       }
+      validItems.push({
+        product: it.productId!,
+        unit_price: it.unitPrice.trim(),
+        cost_price: it.costPrice.trim() || '0',
+        quantity: check.quantity!,
+      })
     })
-    if (!hasValid) local.push('Please add at least one complete item to the quote')
+    if (validItems.length === 0 && local.every((m) => !m.startsWith('Item '))) {
+      local.push('Please add at least one complete item to the quote')
+    }
     if (local.length) {
       toast.error(local.join('\n'))
       return
@@ -344,29 +440,24 @@ export default function QuoteFormPage() {
       customer: customer!.id,
       company_profile: companyId ? Number(companyId) : null,
       tax_profile: taxProfileId ? Number(taxProfileId) : null,
-      items: items
-        .filter((it) => it.productId)
-        .map((it) => ({
-          product: it.productId!,
-          unit_price: it.unitPrice,
-          cost_price: it.costPrice || '0',
-          quantity: parseInt(it.quantity, 10) || 0,
-        })),
+      ...(isEdit && loadedUpdatedAt ? { updated_at: loadedUpdatedAt } : {}),
+      items: validItems,
     }
 
     setSubmitting(true)
     try {
       if (isEdit && id) {
         await updateQuote(Number(id), payload)
+        setSaved(true)
         toast.success('Quote updated.')
-        navigate('/quotes/')
+        navigate(listPath('/quotes/'))
       } else {
         const res = await createQuote(payload)
+        setSaved(true)
         navigate(`/quotes/${res.data.id}/`)
       }
     } catch (err) {
-      const parsed = parseErrors(err)
-      toast.error(parsed.length ? parsed.join('\n') : 'Failed to save quote.')
+      toast.error(apiErrorMessage(err, 'Unable to save quote. Try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -380,13 +471,51 @@ export default function QuoteFormPage() {
     )
   }
 
-  if (isEdit && !loaded) {
+  if (loadError || (isEdit && !loaded)) {
     return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-quotex-text-muted">{loadError ?? 'Failed to load form data.'}</p>
-        <Link to="/quotes/" className={btnSecondary}>
+      <LoadError message={loadError ?? 'Failed to load form data.'}>
+        <Link to={listPath('/quotes/')} className={btnSecondary}>
           Back to Quotes
         </Link>
+      </LoadError>
+    )
+  }
+
+  if (isEdit && lockedNotes.length > 0) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-6">
+        <PageHeader
+          title={`Quote #${id}`}
+          description="Editing locked"
+          leading={
+            <Link to={`/quotes/${id}/`} className={btnSecondary}>
+              Back to Quote
+            </Link>
+          }
+        />
+        <div
+          role="alert"
+          className="bg-quotex-surface border border-quotex-border rounded-xl p-6 space-y-4"
+        >
+          <p className="text-quotex-text font-medium">
+            This quote is locked for editing because it has a delivery note. Delete the delivery
+            note first to unlock it.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {lockedNotes.map((dn) => (
+              <Link
+                key={dn.id}
+                to={`/delivery-notes/${dn.id}/`}
+                className={btnPrimary}
+              >
+                {dn.delivery_number} →
+              </Link>
+            ))}
+            <Link to={`/quotes/${id}/`} className={btnSecondary}>
+              View Quote
+            </Link>
+          </div>
+        </div>
       </div>
     )
   }
@@ -404,7 +533,7 @@ export default function QuoteFormPage() {
         description={isEdit ? 'Update quote details and items' : 'Create a new quote for your customer'}
         leading={
           <Link
-            to="/quotes/"
+            to={listPath('/quotes/')}
             className="btn btn-circle btn-ghost hover:bg-quotex-bg"
             aria-label="Back to quotes"
           >
@@ -424,7 +553,7 @@ export default function QuoteFormPage() {
         }
         bodyClassName="p-6"
       >
-        <form onSubmit={onSubmit} className="space-y-8">
+        <form onSubmit={onSubmit} noValidate className="space-y-8">
           <QuoteFormMeta
             customerLabel={customerLabel}
             taxProfileId={taxProfileId}
@@ -432,6 +561,7 @@ export default function QuoteFormPage() {
             options={options}
             companyFallback={companyFallback}
             taxFallback={taxFallback}
+            taxRateWarning={taxRateWarning}
             onCustomerClick={() => setCustomerModal(true)}
             onTaxProfileChange={setTaxProfileId}
             onCompanyChange={setCompanyId}
@@ -451,7 +581,7 @@ export default function QuoteFormPage() {
           />
 
           <div className="flex justify-end space-x-3 pt-4 border-t border-quotex-border">
-            <Link to="/quotes/" className={btnSecondary}>
+            <Link to={listPath('/quotes/')} className={btnSecondary}>
               Cancel
             </Link>
             <button
@@ -496,7 +626,7 @@ export default function QuoteFormPage() {
         phone={customerPhone}
         onNameChange={setCustomerName}
         onPhoneChange={setCustomerPhone}
-        formError={customerFormError}
+        formErrors={customerFormErrors}
         saving={customerSaving}
         onSubmit={onCreateCustomer}
       />
@@ -504,7 +634,7 @@ export default function QuoteFormPage() {
         open={companyCreateOpen}
         editing={null}
         form={companyForm}
-        formError={companyFormError}
+        formErrors={companyFormErrors}
         saving={companySaving}
         onClose={() => setCompanyCreateOpen(false)}
         onSubmit={onCreateCompany}
@@ -521,15 +651,29 @@ export default function QuoteFormPage() {
         onClose={() => setTaxCreateOpen(false)}
       />
 
-      <ConfirmDialog
-        open={!!removeKey}
-        title="Remove Item"
-        confirmLabel="Remove"
-        onConfirm={() => removeKey && removeItem(removeKey)}
-        onCancel={() => setRemoveKey(null)}
-      >
-        <p>Are you sure you want to remove this item from your quote?</p>
-      </ConfirmDialog>
+      {removeKey ? (
+        <ConfirmDialog
+          open
+          title="Remove Item"
+          confirmLabel="Remove"
+          onConfirm={() => removeItem(removeKey)}
+          onCancel={() => setRemoveKey(null)}
+        >
+          <p>Are you sure you want to remove this item from your quote?</p>
+        </ConfirmDialog>
+      ) : null}
+      {guard.asking ? (
+        <ConfirmDialog
+          open
+          title="Discard unsaved changes?"
+          confirmLabel="Discard changes"
+          cancelLabel="Keep editing"
+          onConfirm={guard.leave}
+          onCancel={guard.stay}
+        >
+          Your changes to this quote have not been saved.
+        </ConfirmDialog>
+      ) : null}
     </div>
   )
 }

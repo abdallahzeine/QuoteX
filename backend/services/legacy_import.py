@@ -22,6 +22,7 @@ share the exact same numbers. Only the DATABASE is transferred — media files
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,8 @@ import sqlite3
 
 from django.conf import settings
 from django.db import connection, transaction
+
+from backend.models import COMPANY_SNAPSHOT_FIELDS
 
 
 class LegacyImportError(Exception):
@@ -42,9 +45,7 @@ class LegacyImportError(Exception):
 # backend_useraisettings are intentionally KEPT (admin user + AI config).
 # --------------------------------------------------------------------------- #
 CLEAR_TABLES = [
-    "backend_invoiceitem", "backend_invoice",
     "backend_deliverynoteitem", "backend_deliverynote",
-    "backend_salesorderitem", "backend_salesorder",
     "backend_quoteitem", "backend_quote",
     "backend_documentcounter",
     "backend_product", "backend_coustomer", "backend_company", "backend_tax",
@@ -106,15 +107,17 @@ TABLES = [
         "select": "id,created_at,quote_date,customer_profile_id,tax_rate,"
                   "tax_profile_id,company_profile_id",
         "insert": "id,created_at,quote_date,customer_profile_id,tax_rate,"
-                  "tax_profile_id,company_profile_id,status",
-        "extra": [("status", "active")],  # new field, default active
+                  "tax_profile_id,company_profile_id,status,updated_at,"
+                  "customer_name,customer_phone,tax_name,company_snapshot",
+        "extra": "quote_snapshot",
     },
     {
         "table": "backend_quoteitem",
         "select": "id,unit_price,quantity,total_price,product_id,quote_id",
         "insert": "id,unit_price,quantity,total_price,product_id,quote_id,"
-                  "cost_price",
-        "extra": "cost_price_snapshot",  # derived from Product.cost_price
+                  "cost_price,product_name,product_model_number,"
+                  "product_manufacturer",
+        "extra": "quoteitem_snapshot",
     },
 ]
 
@@ -214,10 +217,34 @@ def _new_business_counts(cur) -> dict[str, int]:
     return counts
 
 
-def _cost_map(con: sqlite3.Connection) -> dict[int, Any]:
+def _product_map(con: sqlite3.Connection) -> dict[int, sqlite3.Row]:
     return {
-        r["id"]: r["cost_price"]
-        for r in con.execute("SELECT id, cost_price FROM backend_product")
+        r["id"]: r
+        for r in con.execute(
+            "SELECT id, name, model_number, manfacturer, cost_price FROM backend_product"
+        )
+    }
+
+
+def _customer_map(con: sqlite3.Connection) -> dict[int, sqlite3.Row]:
+    return {
+        r["id"]: r
+        for r in con.execute("SELECT id, name, phone FROM backend_coustomer")
+    }
+
+
+def _company_map(con: sqlite3.Connection) -> dict[int, dict[str, str]]:
+    cols = ",".join(COMPANY_SNAPSHOT_FIELDS)
+    return {
+        r["id"]: {f: r[f] or "" for f in COMPANY_SNAPSHOT_FIELDS}
+        for r in con.execute(f"SELECT id, {cols} FROM backend_company")
+    }
+
+
+def _tax_map(con: sqlite3.Connection) -> dict[int, sqlite3.Row]:
+    return {
+        r["id"]: r
+        for r in con.execute("SELECT id, name, rate, is_active FROM backend_tax")
     }
 
 
@@ -284,7 +311,10 @@ def run_import(old_db: str | Path,
             )
             return result
 
-        cost_map = _cost_map(con)
+        product_map = _product_map(con)
+        customer_map = _customer_map(con)
+        company_map = _company_map(con)
+        tax_map = _tax_map(con)
 
         if dry_run:
             result["actions"] = {
@@ -327,22 +357,68 @@ def run_import(old_db: str | Path,
                 tuples = []
                 skipped: list[dict[str, Any]] = []
                 for r in rows:
-                    base = tuple(r[c] for c in sel_cols)
-                    if spec["extra"] == "cost_price_snapshot":
+                    if spec["extra"] == "quote_snapshot":
+                        cust = customer_map.get(r["customer_profile_id"])
+                        customer_name = cust["name"] if cust else ""
+                        customer_phone = (cust["phone"] or "") if cust else ""
+                        co_id = r["company_profile_id"]
+                        company_snapshot = (
+                            json.dumps(company_map[co_id])
+                            if co_id is not None and co_id in company_map
+                            else None
+                        )
+                        tax_id = r["tax_profile_id"]
+                        tax = tax_map.get(tax_id) if tax_id is not None else None
+                        if tax is not None and tax["is_active"]:
+                            effective_tax_rate = tax["rate"]
+                            tax_name = tax["name"] or ""
+                        else:
+                            effective_tax_rate = r["tax_rate"]
+                            tax_name = ""
+                        tuples.append(
+                            (
+                                r["id"],
+                                r["created_at"],
+                                r["quote_date"],
+                                r["customer_profile_id"],
+                                effective_tax_rate,
+                                r["tax_profile_id"],
+                                r["company_profile_id"],
+                                "active",
+                                r["created_at"],
+                                customer_name,
+                                customer_phone,
+                                tax_name,
+                                company_snapshot,
+                            )
+                        )
+                    elif spec["extra"] == "quoteitem_snapshot":
+                        base = tuple(r[c] for c in sel_cols)
                         pid = r["product_id"]
-                        cp = cost_map.get(pid, 0)
-                        if pid not in cost_map:
+                        prod = product_map.get(pid)
+                        if prod is None:
                             skipped.append({
                                 "id": r["id"], "reason": f"product {pid} missing "
                                 "(cost_price set to 0)",
                             })
-                        tuples.append(base + (cp,))
+                            tuples.append(base + (0, "", "", ""))
+                        else:
+                            tuples.append(
+                                base
+                                + (
+                                    prod["cost_price"],
+                                    prod["name"] or "",
+                                    prod["model_number"] or "",
+                                    prod["manfacturer"] or "",
+                                )
+                            )
                     elif spec["extra"]:
+                        base = tuple(r[c] for c in sel_cols)
                         tuples.append(
                             base + tuple(v for _, v in spec["extra"])
                         )
                     else:
-                        tuples.append(base)
+                        tuples.append(tuple(r[c] for c in sel_cols))
 
                 ins_cols = spec["insert"].split(",")
                 col_sql = ",".join(f'"{c}"' for c in ins_cols)

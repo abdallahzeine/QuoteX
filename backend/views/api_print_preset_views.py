@@ -7,7 +7,6 @@ templates (a missing row simply means "use the factory default").
 """
 
 from copy import deepcopy
-from typing import Mapping
 
 from django.db import transaction
 from django.urls import path
@@ -41,13 +40,6 @@ class _PrintTemplateAPIView(APIView):
         if isinstance(exc, RequestDataError):
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return super().handle_exception(exc)
-
-
-def _request_body(request) -> Mapping:
-    body = request.data
-    if not isinstance(body, Mapping):
-        raise RequestDataError("Request body must be a JSON object.")
-    return body
 
 
 def _document_type(value) -> str:
@@ -120,7 +112,7 @@ class PrintTemplateView(_PrintTemplateAPIView):
         return Response(_effective_template(request.user, document_type))
 
     def put(self, request):
-        body = _request_body(request)
+        body = request.data
         document_type = _document_type(body.get("document_type"))
         config = _validate_config_body(body, document_type)
         with transaction.atomic():

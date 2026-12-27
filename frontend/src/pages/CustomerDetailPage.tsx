@@ -9,6 +9,7 @@ import {
 } from '../api/customers'
 import { AsyncState } from '../components/ui/AsyncState'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import {
@@ -16,10 +17,10 @@ import {
   btnSecondary,
 } from '../components/ui/classes'
 import { useToast } from '../components/ui/ToastProvider'
-import { CustomerActions } from '../features/customers/components/CustomerActions'
 import { CustomerDocuments } from '../features/customers/components/CustomerDocuments'
 import { CustomerFormDialog } from '../features/customers/components/CustomerFormDialog'
-import { apiErrorMessage, parseApiError } from '../shared/apiError'
+import { apiErrorMessage, apiFieldErrors, type FieldErrors } from '../shared/apiError'
+import { listPath } from '../shared/listParams'
 import { formatDate, formatMoney } from '../shared/format'
 
 function profileLoadError(err: unknown) {
@@ -28,33 +29,12 @@ function profileLoadError(err: unknown) {
   return apiErrorMessage(err, 'Failed to load customer.')
 }
 
-type Accent = 'accent' | 'success' | 'error' | 'neutral'
-
-const accentClasses: Record<Accent, string> = {
-  accent: 'text-quotex-accent',
-  success: 'text-quotex-success',
-  error: 'text-quotex-error',
-  neutral: 'text-quotex-text',
-}
-
-function StatCard({
-  label,
-  value,
-  note,
-  accent = 'accent',
-}: {
-  label: string
-  value: string
-  note?: string
-  accent?: Accent
-}) {
+function StatCard({ label, value, note }: { label: string; value: string; note: string }) {
   return (
     <div className="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg p-5">
       <div className="text-sm text-quotex-text-muted mb-2">{label}</div>
-      <div className={`text-3xl font-bold ${accentClasses[accent]}`}>{value}</div>
-      {note ? (
-        <div className="text-xs text-quotex-text-muted mt-2">{note}</div>
-      ) : null}
+      <div className="text-3xl font-bold text-quotex-accent">{value}</div>
+      <div className="text-xs text-quotex-text-muted mt-2">{note}</div>
     </div>
   )
 }
@@ -84,7 +64,7 @@ export default function CustomerDetailPage() {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [editSaving, setEditSaving] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
+  const [formErrors, setFormErrors] = useState<FieldErrors>({})
 
   // Delete dialog
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -119,7 +99,7 @@ export default function CustomerDetailPage() {
 
   function openEdit() {
     if (!profile) return
-    setFormError(null)
+    setFormErrors({})
     setName(profile.customer.name)
     setPhone(profile.customer.phone ?? '')
     setEditOpen(true)
@@ -129,7 +109,7 @@ export default function CustomerDetailPage() {
     e.preventDefault()
     if (!profile) return
     setEditSaving(true)
-    setFormError(null)
+    setFormErrors({})
     try {
       const res = await updateCustomer(profile.customer.id, {
         name: name.trim(),
@@ -141,8 +121,7 @@ export default function CustomerDetailPage() {
       setEditOpen(false)
       toast.success('Customer updated.')
     } catch (err) {
-      const parsed = parseApiError(err, 'Failed to update customer.')
-      setFormError(parsed.message)
+      setFormErrors(apiFieldErrors(err, 'Failed to update customer.'))
     } finally {
       setEditSaving(false)
     }
@@ -156,7 +135,7 @@ export default function CustomerDetailPage() {
       await deleteCustomer(profile.customer.id)
       toast.success('Customer deleted.')
       setDeleteOpen(false)
-      navigate('/customers/')
+      navigate(listPath('/customers/'))
     } catch (err) {
       const message = apiErrorMessage(
         err,
@@ -174,28 +153,24 @@ export default function CustomerDetailPage() {
 
   if (error || !profile) {
     return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-quotex-text-muted">
-          {error ?? 'Customer not found.'}
-        </p>
-        <Link to="/customers/" className={btnSecondary}>
+      <LoadError message={error ?? 'Customer not found.'}>
+        <Link to={listPath('/customers/')} className={btnSecondary}>
           Back to Customers
         </Link>
-      </div>
+      </LoadError>
     )
   }
 
-  const { customer, stats, documents, actions } = profile
-  const unpaidInvoices = stats.invoices.count - stats.invoices.paid
+  const { customer, stats, documents } = profile
 
   return (
     <div className="space-y-8">
       <PageHeader
         title={customer.name}
-        description="Customer profile, related documents, and follow-up actions"
+        description="Customer profile and related documents"
         leading={
           <Link
-            to="/customers/"
+            to={listPath('/customers/')}
             className="btn btn-circle btn-ghost hover:bg-quotex-bg"
             aria-label="Back to customers"
           >
@@ -281,32 +256,20 @@ export default function CustomerDetailPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <StatCard
           label="Total Documents"
           value={String(stats.total_documents)}
-          note={`${stats.quotes.count} quotes · ${stats.sales_orders.count} orders · ${stats.delivery_notes.count} deliveries · ${stats.invoices.count} invoices`}
+          note={`${stats.quotes.count} quotes · ${stats.delivery_notes.count} deliveries`}
         />
         <StatCard
           label="Quoted Value"
           value={`$${formatMoney(stats.quotes.total)}`}
           note={`${stats.quotes.count} quotes`}
         />
-        <StatCard
-          label="Invoiced Value"
-          value={`$${formatMoney(stats.invoices.total)}`}
-          note={`${stats.invoices.count} invoices · ${stats.invoices.paid} paid`}
-          accent="success"
-        />
-        <StatCard
-          label="Outstanding Balance"
-          value={`$${formatMoney(stats.outstanding_balance)}`}
-          note={`${unpaidInvoices} unpaid invoice${unpaidInvoices === 1 ? '' : 's'}`}
-          accent={stats.outstanding_balance !== '0.00' ? 'error' : 'neutral'}
-        />
       </div>
 
-      {/* Profile details + actions overview */}
+      {/* Profile details and document summary */}
       <div className="grid gap-6 lg:grid-cols-2 items-start">
         <Panel
           header={
@@ -335,10 +298,6 @@ export default function CustomerDetailPage() {
                   : null
               }
             />
-            <InfoRow
-              label="Open Actions"
-              value={String(stats.open_actions)}
-            />
           </div>
         </Panel>
 
@@ -347,7 +306,7 @@ export default function CustomerDetailPage() {
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-bold text-quotex-text">Document Summary</h2>
               <Link
-                to="/quotes/add/"
+                to={`/quotes/add/?customer=${customer.id}`}
                 className="btn btn-xs bg-quotex-primary/10 text-quotex-primary hover:bg-quotex-primary hover:text-quotex-surface border-0"
               >
                 + New Quote
@@ -361,16 +320,8 @@ export default function CustomerDetailPage() {
               value={`${stats.quotes.count} · $${formatMoney(stats.quotes.total)}`}
             />
             <InfoRow
-              label="Sales Orders"
-              value={`${stats.sales_orders.count} · $${formatMoney(stats.sales_orders.total)}`}
-            />
-            <InfoRow
               label="Delivery Notes"
               value={`${stats.delivery_notes.count} (${stats.delivery_notes.delivered} delivered)`}
-            />
-            <InfoRow
-              label="Invoices"
-              value={`${stats.invoices.count} · $${formatMoney(stats.invoices.total)} (${stats.invoices.paid} paid)`}
             />
           </div>
         </Panel>
@@ -378,12 +329,6 @@ export default function CustomerDetailPage() {
 
       {/* Related documents */}
       <CustomerDocuments documents={documents} />
-
-      {/* Follow-up actions */}
-      <CustomerActions
-        customerId={customer.id}
-        initialActions={actions}
-      />
 
       {/* Edit dialog (reuses the shared customer form) */}
       <CustomerFormDialog
@@ -393,7 +338,7 @@ export default function CustomerDetailPage() {
         phone={phone}
         onNameChange={setName}
         onPhoneChange={setPhone}
-        formError={formError}
+        formErrors={formErrors}
         saving={editSaving}
         onSubmit={onEditSubmit}
         mode="edit"

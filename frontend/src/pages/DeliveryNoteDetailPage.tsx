@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   deliverDeliveryNote,
@@ -7,17 +7,20 @@ import {
   undeliverDeliveryNote,
   type DeliveryNoteDetail,
 } from '../api/deliveryNotes'
-import { createInvoiceFromDeliveryNote } from '../api/invoices'
 import { deliveryNoteToPdfModel } from '../features/pdf/adapters'
 import { PdfActions } from '../features/pdf/components/PdfActions'
 import { DeliveryNoteStatusBadge } from '../features/delivery-notes/components/DeliveryNoteStatusBadge'
 import { apiErrorMessage } from '../shared/apiError'
 import { formatDate } from '../shared/format'
+import { listPath } from '../shared/listParams'
 import { isAxiosError } from 'axios'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { LoadError } from '../components/ui/LoadError'
+import { Modal } from '../components/ui/Modal'
 import { PageHeader } from '../components/ui/PageHeader'
 import { btnPrimary, btnSecondary, inputClass } from '../components/ui/classes'
 import { useToast } from '../components/ui/ToastProvider'
+
 function loadError(err: unknown) {
   if (isAxiosError(err) && err.response?.status === 404) return 'Delivery note not found.'
   return apiErrorMessage(err, 'Failed to load delivery note.')
@@ -30,13 +33,20 @@ export default function DeliveryNoteDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [delivering, setDelivering] = useState(false)
-  const [creatingInvoice, setCreatingInvoice] = useState(false)
   const [showDeliverDialog, setShowDeliverDialog] = useState(false)
+  const [deliverError, setDeliverError] = useState<string | null>(null)
   const [revertOpen, setRevertOpen] = useState(false)
   const [reverting, setReverting] = useState(false)
   const [revertError, setRevertError] = useState<string | null>(null)
   const toast = useToast()
   const [receivedBy, setReceivedBy] = useState('')
+  const receivedByRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!showDeliverDialog) return
+    const t = setTimeout(() => receivedByRef.current?.focus(), 50)
+    return () => clearTimeout(t)
+  }, [showDeliverDialog])
 
   useEffect(() => {
     if (!id) return
@@ -68,6 +78,7 @@ export default function DeliveryNoteDetailPage() {
   async function onDeliver() {
     if (!note) return
     setDelivering(true)
+    setDeliverError(null)
     try {
       const res = await deliverDeliveryNote(note.id, receivedBy)
       setNote(res.data)
@@ -75,7 +86,7 @@ export default function DeliveryNoteDetailPage() {
       setReceivedBy('')
       toast.success('Delivery note marked as delivered.')
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Failed to mark delivery note as delivered.'))
+      setDeliverError(apiErrorMessage(err, 'Failed to mark delivery note as delivered.'))
     } finally {
       setDelivering(false)
     }
@@ -102,13 +113,7 @@ export default function DeliveryNoteDetailPage() {
     try {
       await revertDeliveryNote(note.id)
       setRevertOpen(false)
-      if (note.sales_order) {
-        navigate(`/sales-orders/${note.sales_order.id}/`)
-      } else if (note.quote) {
-        navigate(`/quotes/${note.quote.id}/`)
-      } else {
-        navigate('/delivery-notes/')
-      }
+      navigate(`/quotes/${note.quote.id}/`)
       toast.success('Delivery note deleted.')
     } catch (err) {
       setRevertError(apiErrorMessage(err, 'Failed to delete delivery note.'))
@@ -117,22 +122,10 @@ export default function DeliveryNoteDetailPage() {
     }
   }
 
-  async function onCreateInvoice() {
-    if (!note) return
-    setCreatingInvoice(true)
-    try {
-      const res = await createInvoiceFromDeliveryNote(note.id)
-      navigate(`/invoices/${res.data.id}/`)
-    } catch (err) {
-      toast.error(apiErrorMessage(err, 'Failed to create invoice.'))
-    } finally {
-      setCreatingInvoice(false)
-    }
-  }
-
   function closeDeliverDialog() {
     setShowDeliverDialog(false)
     setReceivedBy('')
+    setDeliverError(null)
   }
 
   if (loading) {
@@ -145,12 +138,11 @@ export default function DeliveryNoteDetailPage() {
 
   if (error || !note) {
     return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-quotex-text-muted">{error ?? 'Delivery note not found.'}</p>
-        <Link to="/delivery-notes/" className={btnSecondary}>
+      <LoadError message={error ?? 'Delivery note not found.'}>
+        <Link to={listPath('/delivery-notes/')} className={btnSecondary}>
           Back to Delivery Notes
         </Link>
-      </div>
+      </LoadError>
     )
   }
 
@@ -162,65 +154,32 @@ export default function DeliveryNoteDetailPage() {
         title={`Delivery Note ${note.delivery_number}`}
         description={`Created on ${formatDate(note.created_at, 'long')}`}
         leading={
-          <Link to="/delivery-notes/" className={btnSecondary}>
+          <Link to={listPath('/delivery-notes/')} className={btnSecondary}>
             Back to Delivery Notes
           </Link>
         }
       >
         <DeliveryNoteStatusBadge status={note.status} />
-        {note.sales_order ? (
-          <Link
-            to={`/sales-orders/${note.sales_order.id}/`}
-            className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-quotex-bg text-quotex-text-muted border border-quotex-border hover:text-primary"
-          >
-            {note.sales_order.order_number} →
-          </Link>
-        ) : note.quote ? (
-          <Link
-            to={`/quotes/${note.quote.id}/`}
-            className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-quotex-bg text-quotex-text-muted border border-quotex-border hover:text-primary"
-          >
-            Quote #{note.quote.id} →
-          </Link>
-        ) : null}
+        <Link
+          to={`/quotes/${note.quote.id}/`}
+          className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-quotex-bg text-quotex-text-muted border border-quotex-border hover:text-primary"
+        >
+          Quote #{note.quote.id} →
+        </Link>
         <PdfActions
           key={note.id}
           documentType="delivery_note"
-          companyId={note.company?.id ?? null}
           title={`Delivery Note ${note.delivery_number}`}
-          toModel={(company) => deliveryNoteToPdfModel(note, company)}
+          toModel={() => deliveryNoteToPdfModel(note)}
         />
-        {note.invoices.length > 0 ? (
-          note.invoices.map((invoice) => (
-            <Link
-              key={invoice.id}
-              to={`/invoices/${invoice.id}/`}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-quotex-bg text-quotex-text border border-quotex-border hover:text-primary hover:border-primary/40"
-            >
-              <span className="font-mono">{invoice.invoice_number}</span>
-              <span className={invoice.status === 'paid' ? 'text-quotex-success' : 'text-quotex-text-muted'}>
-                {invoice.status === 'paid' ? 'Paid' : 'Unpaid'}
-              </span>
-            </Link>
-          ))
-        ) : (
-          <button
-            type="button"
-            disabled={creatingInvoice}
-            onClick={() => void onCreateInvoice()}
-            className={btnSecondary}
-          >
-            {creatingInvoice ? (
-              <span className="loading loading-spinner loading-sm" aria-hidden />
-            ) : (
-              'Create Invoice'
-            )}
-          </button>
-        )}
         {!isDelivered ? (
           <button
             type="button"
-            onClick={() => setShowDeliverDialog(true)}
+            onClick={() => {
+              setDeliverError(null)
+              setReceivedBy('')
+              setShowDeliverDialog(true)
+            }}
             className={btnPrimary}
           >
             Mark as Delivered
@@ -241,6 +200,12 @@ export default function DeliveryNoteDetailPage() {
         )}
         <button
           type="button"
+          disabled={isDelivered}
+          title={
+            isDelivered
+              ? 'Mark this delivery note as pending before deleting it.'
+              : undefined
+          }
           onClick={() => {
             setRevertError(null)
             setRevertOpen(true)
@@ -252,9 +217,12 @@ export default function DeliveryNoteDetailPage() {
       </PageHeader>
 
       {isDelivered ? (
-        <div className="bg-quotex-success/10 border border-quotex-success/20 rounded-xl p-4">
+        <div className="bg-quotex-success/10 border border-quotex-success/20 rounded-xl p-4 space-y-1">
           <p className="text-sm font-medium text-quotex-success">
             Delivered on {formatDate(note.delivery_date, 'long')} — received by {note.received_by || '—'}
+          </p>
+          <p className="text-xs text-quotex-text-muted">
+            Mark this delivery note as pending first if you need to delete it.
           </p>
         </div>
       ) : null}
@@ -274,7 +242,7 @@ export default function DeliveryNoteDetailPage() {
             <div>
               <p className="font-medium text-quotex-text">No Company Recorded</p>
               <p className="text-sm text-quotex-text-muted">
-                The source sales order had no company selected
+                The source quote had no company selected
               </p>
             </div>
           )}
@@ -344,63 +312,70 @@ export default function DeliveryNoteDetailPage() {
         onConfirm={() => void onRevert()}
         onCancel={() => setRevertOpen(false)}
       >
-        <p>
-          Permanently delete delivery note {note.delivery_number}?{' '}
-          {note.invoices.length > 0 ? (
-            <span className="font-semibold text-quotex-error">
-              The attached invoice will also be deleted.
-            </span>
-          ) : null}
-        </p>
+        <p>Permanently delete delivery note {note.delivery_number}?</p>
       </ConfirmDialog>
 
-      {showDeliverDialog ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-quotex-surface border border-quotex-border rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="text-lg font-semibold text-quotex-text">Mark as Delivered</h3>
-            <p className="text-sm text-quotex-text-muted">
-              Confirm that delivery note {note.delivery_number} has been delivered.
-            </p>
-            <div>
-              <label className="label" htmlFor="received-by">
-                <span className="label-text text-quotex-text font-medium">Received by (optional)</span>
-              </label>
-              <input
-                id="received-by"
-                type="text"
-                value={receivedBy}
-                onChange={(e) => setReceivedBy(e.target.value)}
-                placeholder="Recipient name…"
-                className={inputClass}
-                maxLength={100}
-                autoFocus
-              />
+      <Modal
+        open={showDeliverDialog}
+        onClose={closeDeliverDialog}
+        busy={delivering}
+        labelledBy="deliver-dialog-title"
+      >
+        <div className="modal-box bg-quotex-surface border border-quotex-border shadow-2xl space-y-4">
+          <h3 id="deliver-dialog-title" className="text-lg font-semibold text-quotex-text">
+            Mark as Delivered
+          </h3>
+          <p className="text-sm text-quotex-text-muted">
+            Confirm that delivery note {note.delivery_number} has been delivered.
+          </p>
+          {deliverError ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-quotex-error/40 bg-quotex-error/10 px-3 py-2 text-sm text-quotex-error"
+            >
+              {deliverError}
             </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeDeliverDialog}
-                className={btnSecondary}
-                disabled={delivering}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void onDeliver()}
-                className={btnPrimary}
-                disabled={delivering}
-              >
-                {delivering ? (
-                  <span className="loading loading-spinner loading-sm" aria-hidden />
-                ) : (
-                  'Confirm Delivery'
-                )}
-              </button>
-            </div>
+          ) : null}
+          <div>
+            <label className="label" htmlFor="received-by">
+              <span className="label-text text-quotex-text font-medium">Received by (optional)</span>
+            </label>
+            <input
+              id="received-by"
+              ref={receivedByRef}
+              type="text"
+              value={receivedBy}
+              onChange={(e) => setReceivedBy(e.target.value)}
+              placeholder="Recipient name…"
+              className={inputClass}
+              maxLength={100}
+              disabled={delivering}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={closeDeliverDialog}
+              className={btnSecondary}
+              disabled={delivering}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void onDeliver()}
+              className={btnPrimary}
+              disabled={delivering}
+            >
+              {delivering ? (
+                <span className="loading loading-spinner loading-sm" aria-hidden />
+              ) : (
+                'Confirm Delivery'
+              )}
+            </button>
           </div>
         </div>
-      ) : null}
+      </Modal>
     </div>
   )
 }

@@ -3,11 +3,15 @@ import { isAxiosError } from 'axios'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { fetchMe, login as loginRequest, logout as logoutRequest } from '../api/auth'
 import type { LoginPayload, User } from '../api/auth'
+import { onSessionExpired } from '../api/client'
 import { SessionContext, useSession, type Status } from './session'
+import { Unreachable } from './Unreachable'
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [status, setStatus] = useState<Status>('loading')
+  const [expired, setExpired] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -19,23 +23,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        // 403 = anonymous session; anything else (incl. no response) = failure
-        if (isAxiosError(err) && err.response?.status === 403) {
-          setUser(null)
-          setStatus('anonymous')
-        } else {
-          setUser(null)
-          setStatus('error')
-        }
+        // Not signed in is an answer; anything else (incl. none) is a failure.
+        const anonymous = isAxiosError(err) && err.response?.status === 403
+        setUser(null)
+        setStatus(anonymous ? 'anonymous' : 'error')
       })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [attempt])
+
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    const stop = onSessionExpired(() => {
+      // Once only: the call below is refused for the same reason.
+      stop()
+      setUser(null)
+      setExpired(true)
+      setStatus('anonymous')
+      // Renews the CSRF cookie the sign-in form needs, in case it went too.
+      fetchMe().catch(() => {})
+    })
+    return stop
+  }, [status])
+
+  function retry() {
+    setStatus('loading')
+    setAttempt((n) => n + 1)
+  }
 
   async function login(data: LoginPayload) {
     const res = await loginRequest(data)
     setUser(res.data)
+    setExpired(false)
     setStatus('authenticated')
   }
 
@@ -46,12 +66,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <SessionContext value={{ user, status, login, logout }}>{children}</SessionContext>
+    <SessionContext value={{ user, status, expired, retry, login, logout }}>
+      {children}
+    </SessionContext>
   )
 }
 
 export function RequireAuth() {
-  const { status } = useSession()
+  const { status, retry } = useSession()
   const location = useLocation()
 
   if (status === 'loading') {
@@ -66,13 +88,7 @@ export function RequireAuth() {
     )
   }
 
-  if (status === 'error') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-quotex-bg text-quotex-error">
-        Unable to reach the server. Refresh and try again.
-      </div>
-    )
-  }
+  if (status === 'error') return <Unreachable onRetry={retry} />
 
   if (status !== 'authenticated') {
     return <Navigate to="/login" replace state={{ from: location }} />

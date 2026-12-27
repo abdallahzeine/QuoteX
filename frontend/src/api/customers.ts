@@ -43,7 +43,7 @@ export function deleteCustomer(id: number) {
   return api.delete(`/api/customers/${id}/`)
 }
 
-// ---- Customer profile: stats + related documents + actions ----
+// ---- Customer profile: stats + related documents ----
 
 export type CustomerDoc = {
   id: number
@@ -51,7 +51,6 @@ export type CustomerDoc = {
   date: string | null
   status: string
   total?: string
-  paid_at?: string | null
 }
 
 export type CustomerProfile = {
@@ -59,69 +58,16 @@ export type CustomerProfile = {
   stats: {
     total_documents: number
     quotes: { count: number; total: string }
-    sales_orders: { count: number; total: string }
     delivery_notes: { count: number; delivered: number }
-    invoices: {
-      count: number
-      total: string
-      paid: number
-      outstanding: string
-    }
-    outstanding_balance: string
-    open_actions: number
     first_activity: string | null
     last_activity: string | null
   }
   documents: {
     quotes: CustomerDoc[]
-    sales_orders: CustomerDoc[]
     delivery_notes: CustomerDoc[]
-    invoices: CustomerDoc[]
   }
-  actions: CustomerAction[]
 }
 
 export function getCustomerProfile(id: number) {
   return api.get<CustomerProfile>(`/api/customers/${id}/profile/`)
-}
-
-// ---- Follow-up actions (per-customer to-do list) ----
-
-export type CustomerAction = {
-  id: number
-  title: string
-  note: string
-  done: boolean
-  due_date: string | null
-  created_at: string | null
-  updated_at: string | null
-}
-
-type CustomerActionWritePayload = {
-  title?: string
-  note?: string
-  due_date?: string | null
-  done?: boolean
-}
-
-export function createCustomerAction(
-  customerId: number,
-  data: CustomerActionWritePayload,
-) {
-  return api.post<CustomerAction>(`/api/customers/${customerId}/actions/`, data)
-}
-
-export function updateCustomerAction(
-  customerId: number,
-  actionId: number,
-  data: CustomerActionWritePayload,
-) {
-  return api.patch<CustomerAction>(
-    `/api/customers/${customerId}/actions/${actionId}/`,
-    data,
-  )
-}
-
-export function deleteCustomerAction(customerId: number, actionId: number) {
-  return api.delete(`/api/customers/${customerId}/actions/${actionId}/`)
 }

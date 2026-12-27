@@ -16,8 +16,6 @@ export const blueprintTheme: PdfcnTheme = {
     mutedForeground: "#475569",
     primary: "#0f172a",
     primaryForeground: "#f0f9ff",
-    success: "#059669",
-    warning: "#d97706",
   },
   spacing: {
     page: {

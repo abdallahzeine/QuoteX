@@ -1,6 +1,9 @@
-import { useEffect, useRef, type FormEvent } from 'react'
-import type { TaxFieldErrors, TaxPayload } from '../../../api/taxes'
+import type { FormEvent } from 'react'
+import type { TaxPayload } from '../../../api/taxes'
+import { FormErrors } from '../../../components/ui/FormErrors'
+import { Modal } from '../../../components/ui/Modal'
 import { btnPrimary, btnSecondary } from '../../../components/ui/classes'
+import type { FieldErrors } from '../../../shared/apiError'
 import { TaxFormFields } from './TaxFormFields'
 
 type TaxFormDialogProps = {
@@ -8,7 +11,7 @@ type TaxFormDialogProps = {
   mode: 'add' | 'edit'
   form: TaxPayload
   setForm: (form: TaxPayload) => void
-  formErrors: TaxFieldErrors
+  formErrors: FieldErrors
   submitting: boolean
   onSubmit: (e: FormEvent) => void
   onClose: () => void
@@ -24,37 +27,11 @@ export function TaxFormDialog({
   onSubmit,
   onClose,
 }: TaxFormDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
-
-  useEffect(() => {
-    const el = dialogRef.current
-    if (!el) return
-    if (open) {
-      if (!el.open) el.showModal()
-    } else if (el.open) {
-      el.close()
-    }
-  }, [open])
-
-  function requestClose() {
-    if (!submitting) dialogRef.current?.close()
-  }
-
   const isAdd = mode === 'add'
   const titleId = `tax-form-title-${mode}`
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="modal backdrop-blur-sm"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        if (submitting) e.preventDefault()
-      }}
-      onClose={() => {
-        if (open) onClose()
-      }}
-    >
+    <Modal open={open} onClose={onClose} busy={submitting} labelledBy={titleId}>
       <div className="modal-box max-w-3xl max-h-[min(90dvh,100%)] flex flex-col bg-quotex-surface border border-quotex-border shadow-2xl rounded-xl">
         <div className="flex justify-between items-center mb-6 shrink-0">
           <div>
@@ -69,7 +46,7 @@ export function TaxFormDialog({
           </div>
           <button
             type="button"
-            onClick={requestClose}
+            onClick={onClose}
             disabled={submitting}
             className="btn btn-circle btn-ghost hover:bg-quotex-bg"
             aria-label="Close"
@@ -84,6 +61,11 @@ export function TaxFormDialog({
             </svg>
           </button>
         </div>
+
+        <FormErrors
+          errors={formErrors}
+          fields={{ name: 'Tax Name', rate: 'Tax Rate', description: 'Description' }}
+        />
 
         <form onSubmit={onSubmit} className="space-y-6 min-h-0 flex-1 overflow-y-auto">
           <TaxFormFields
@@ -111,7 +93,7 @@ export function TaxFormDialog({
             <div className="flex justify-end space-x-3">
               <button
                 type="button"
-                onClick={requestClose}
+                onClick={onClose}
                 disabled={submitting}
                 className={btnSecondary}
               >
@@ -133,11 +115,6 @@ export function TaxFormDialog({
           )}
         </form>
       </div>
-      <form method="dialog" className="modal-backdrop">
-        <button type="submit" disabled={submitting} aria-label="Close dialog">
-          close
-        </button>
-      </form>
-    </dialog>
+    </Modal>
   )
 }

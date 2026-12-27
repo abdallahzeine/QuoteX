@@ -10,9 +10,22 @@ import { Panel } from '../components/ui/Panel'
 import { AsyncState } from '../components/ui/AsyncState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { btnPrimary, btnSecondary } from '../components/ui/classes'
-import { parseApiError } from '../shared/apiError'
+import { apiErrorMessage, apiFieldErrors, type FieldErrors } from '../shared/apiError'
+import { listPath } from '../shared/listParams'
 import { useToast } from '../components/ui/ToastProvider'
+import { FormErrors } from '../components/ui/FormErrors'
+import { LoadError } from '../components/ui/LoadError'
 import { ProductFormFields } from '../features/products/components/ProductFormFields'
+
+const FIELD_LABELS = {
+  name: 'Product Name',
+  product_type: 'Product Type',
+  manfacturer: 'Manufacturer',
+  model_number: 'Model Number',
+  cost_price: 'Cost Price',
+  selling_price: 'Selling Price',
+  description: 'Description',
+}
 
 function emptyForm(): ProductPayload {
   return {
@@ -35,7 +48,8 @@ export default function ProductFormPage() {
   const [loading, setLoading] = useState(isEdit)
   const [loaded, setLoaded] = useState(!isEdit)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [formErrors, setFormErrors] = useState<FieldErrors>({})
 
   useEffect(() => {
     if (!id) return
@@ -44,7 +58,7 @@ export default function ProductFormPage() {
       if (cancelled) return
       setLoading(true)
       setLoaded(false)
-      setError(null)
+      setLoadError(null)
       fetchProduct(Number(id))
         .then((res) => {
           if (cancelled) return
@@ -61,9 +75,7 @@ export default function ProductFormPage() {
         })
         .catch((err: unknown) => {
           if (!cancelled) {
-            const message = parseApiError(err, 'Failed to load product.').message
-            setError(message)
-            toast.error(message)
+            setLoadError(apiErrorMessage(err, 'Failed to load product.'))
           }
         })
         .finally(() => {
@@ -73,7 +85,7 @@ export default function ProductFormPage() {
     return () => {
       cancelled = true
     }
-  }, [id, toast])
+  }, [id])
 
   function setField<K extends keyof ProductPayload>(key: K, value: ProductPayload[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -82,7 +94,7 @@ export default function ProductFormPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSubmitting(true)
-    setError(null)
+    setFormErrors({})
     try {
       if (isEdit && id) {
         await updateProduct(Number(id), form)
@@ -90,20 +102,9 @@ export default function ProductFormPage() {
         await createProduct(form)
       }
       toast.success(isEdit ? 'Product updated.' : 'Product created.')
-      navigate('/products/')
+      navigate(listPath('/products/'))
     } catch (err) {
-      const parsed = parseApiError(err, 'Unable to save product. Try again.')
-      const fieldList = [
-        ...(parsed.fields.__all__ ?? []),
-        ...Object.entries(parsed.fields)
-          .filter(([k]) => k !== '__all__')
-          .flatMap(([k, errs]) => errs.map((e) => `${k}: ${e}`)),
-      ]
-      const message = fieldList.length
-        ? ['Please correct the errors below:', ...fieldList].join('\n')
-        : parsed.message
-      setError(message)
-      toast.error(message)
+      setFormErrors(apiFieldErrors(err, 'Unable to save product. Try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -115,12 +116,11 @@ export default function ProductFormPage() {
 
   if (isEdit && !loaded) {
     return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-quotex-text-muted">{error ?? 'Failed to load product.'}</p>
-        <Link to="/products/" className={btnSecondary}>
+      <LoadError message={loadError ?? 'Failed to load product.'}>
+        <Link to={listPath('/products/')} className={btnSecondary}>
           Back to Products
         </Link>
-      </div>
+      </LoadError>
     )
   }
 
@@ -130,7 +130,7 @@ export default function ProductFormPage() {
         title={isEdit ? 'Edit Product' : 'Add New Product'}
         description={isEdit ? 'Update product details and pricing' : 'Add a new product to your catalog'}
         leading={
-          <Link to="/products/" className="btn btn-circle btn-ghost hover:bg-quotex-bg" aria-label="Back to products">
+          <Link to={listPath('/products/')} className="btn btn-circle btn-ghost hover:bg-quotex-bg" aria-label="Back to products">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
             </svg>
@@ -150,10 +150,13 @@ export default function ProductFormPage() {
         bodyClassName="p-6"
       >
         <form onSubmit={onSubmit} className="space-y-6">
-          <ProductFormFields form={form} isEdit={isEdit} onChange={setField} />
+          <ProductFormFields form={form} isEdit={isEdit} errors={formErrors} onChange={setField} />
+
+          {/* Next to the submit button, which is where the eye is. */}
+          <FormErrors errors={formErrors} fields={FIELD_LABELS} />
 
           <div className="flex justify-end space-x-3 pt-4 border-t border-quotex-border">
-            <Link to="/products/" className={btnSecondary}>
+            <Link to={listPath('/products/')} className={btnSecondary}>
               Cancel
             </Link>
             <button

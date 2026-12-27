@@ -14,6 +14,7 @@ import { Panel } from '../components/ui/Panel'
 import { btnPrimary, btnSecondary } from '../components/ui/classes'
 import { useToast } from '../components/ui/ToastProvider'
 import { apiErrorMessage } from '../shared/apiError'
+import { listPath } from '../shared/listParams'
 import { batchFilesByRatio, prepareImportFiles } from '../shared/compressUpload'
 
 type ReviewRow = {
@@ -214,7 +215,7 @@ export default function ProductImportPage() {
     setLoading(true)
     try {
       const res = await commitImportedProducts(payloads)
-      navigate('/products/', {
+      navigate(listPath('/products/'), {
         state: { imported: res.data.created },
       })
     } catch (err) {
@@ -256,7 +257,7 @@ export default function ProductImportPage() {
         }
         leading={
           <Link
-            to="/products/"
+            to={listPath('/products/')}
             className="btn btn-circle btn-ghost hover:bg-quotex-bg"
             aria-label="Back to products"
           >
@@ -313,7 +314,7 @@ export default function ProductImportPage() {
             ) : null}
             <div className="flex flex-wrap justify-end gap-3 pt-4 border-t border-quotex-border">
               <Link
-                to="/products/"
+                to={listPath('/products/')}
                 className={btnSecondary}
               >
                 Cancel

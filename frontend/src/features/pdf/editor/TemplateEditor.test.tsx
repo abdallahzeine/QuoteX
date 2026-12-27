@@ -31,9 +31,7 @@ vi.mock('../../../shared/pdfjs', async (importOriginal) => ({
 
 const models = {
   quote: testModel('quote'),
-  sales_order: testModel('sales_order'),
   delivery_note: testModel('delivery_note'),
-  invoice: testModel('invoice'),
 }
 
 beforeEach(() => {
@@ -100,20 +98,20 @@ async function retype(user: User, element: HTMLElement, text: string) {
 }
 
 describe('template list', () => {
-  it('lists the four templates and opens one', async () => {
+  it('lists both templates and opens one', async () => {
     const user = userEvent.setup()
     render(<MemoryRouter initialEntries={['/settings/print-templates/']}>{page()}</MemoryRouter>)
 
     expect(await screen.findByText('PDF Templates')).toBeInTheDocument()
-    for (const name of ['Quote', 'Sales Order', 'Delivery Note', 'Invoice']) {
+    for (const name of ['Quote', 'Delivery Note']) {
       expect(button(`Edit ${name} template`)).toBeInTheDocument()
     }
     expect(screen.getByText('Customized')).toBeInTheDocument()
-    expect(screen.getAllByText('Default')).toHaveLength(3)
+    expect(screen.getAllByText('Default')).toHaveLength(1)
 
-    await openEditor(user, 'Invoice')
+    await openEditor(user, 'Delivery Note')
     expect(screen.getByText('Edit PDF Template')).toBeInTheDocument()
-    await waitFor(() => expect(sampleModelFor).toHaveBeenCalledWith('invoice'))
+    await waitFor(() => expect(sampleModelFor).toHaveBeenCalledWith('delivery_note'))
   })
 
   it('can retry when the templates do not load', async () => {
@@ -174,7 +172,6 @@ describe('template editor tabs', () => {
       'items',
       'customer',
       'totals',
-      'payment_status',
       'terms',
       'signature',
       'footer',
@@ -189,15 +186,13 @@ describe('template editor tabs', () => {
     await retype(user, textbox('Number label'), 'Offer no.')
     await user.click(checkbox('Show Company address'))
     await user.click(checkbox('Show Page number'))
-    await retype(user, textbox('Paid date label'), 'Settled')
 
     const config = await save(user)
     expect(config.title).toBe('Offer')
     expect(config.number_label).toBe('Offer no.')
     expect(config.fields['company.address'].visible).toBe(false)
     expect(config.fields['doc.page_number'].visible).toBe(false)
-    expect(config.fields['payment.paid_date']).toEqual({ visible: true, label: 'Settled' })
-    expect(screen.getAllByRole('checkbox')).toHaveLength(22)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(19)
   })
 
   it('adds, edits, places, reorders and removes text blocks', async () => {

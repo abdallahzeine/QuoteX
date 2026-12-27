@@ -105,8 +105,6 @@ export function MetaList({
               flexGrow: 1,
               flexBasis: 0,
               textAlign: valueAlign,
-              // A value holding several references lists one per line.
-              whiteSpace: 'pre-line',
               fontWeight: row.strong ? 600 : 400,
               fontSize: row.size,
             }}

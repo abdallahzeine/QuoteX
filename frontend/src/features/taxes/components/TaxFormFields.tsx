@@ -1,11 +1,12 @@
-import type { TaxFieldErrors, TaxPayload } from '../../../api/taxes'
+import type { TaxPayload } from '../../../api/taxes'
 import { FormField } from '../../../components/ui/FormField'
 import { inputClass, textareaClass } from '../../../components/ui/classes'
+import type { FieldErrors } from '../../../shared/apiError'
 
 type TaxFormFieldsProps = {
   form: TaxPayload
   setForm: (form: TaxPayload) => void
-  formErrors: TaxFieldErrors
+  formErrors: FieldErrors
   idPrefix: string
 }
 

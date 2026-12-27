@@ -4,10 +4,11 @@ import { Link, useParams } from 'react-router-dom'
 import { fetchProduct, type Product } from '../api/products'
 import { Panel } from '../components/ui/Panel'
 import { AsyncState } from '../components/ui/AsyncState'
+import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
 import { btnSecondary } from '../components/ui/classes'
-import { useToast } from '../components/ui/ToastProvider'
 import { apiErrorMessage } from '../shared/apiError'
+import { listPath } from '../shared/listParams'
 import { ProductDetailView } from '../features/products/components/ProductDetailView'
 
 function productLoadError(err: unknown) {
@@ -17,7 +18,6 @@ function productLoadError(err: unknown) {
 
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const toast = useToast()
   const [product, setProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -35,9 +35,7 @@ export default function ProductDetailPage() {
         })
         .catch((err: unknown) => {
           if (!cancelled) {
-            const message = productLoadError(err)
-            setError(message)
-            toast.error(message)
+            setError(productLoadError(err))
           }
         })
         .finally(() => {
@@ -47,7 +45,7 @@ export default function ProductDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [id, toast])
+  }, [id])
 
   if (loading) {
     return <AsyncState loading>{null}</AsyncState>
@@ -55,12 +53,11 @@ export default function ProductDetailPage() {
 
   if (error || !product) {
     return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-quotex-text-muted">{error ?? 'Product not found.'}</p>
-        <Link to="/products/" className={btnSecondary}>
+      <LoadError message={error ?? 'Product not found.'}>
+        <Link to={listPath('/products/')} className={btnSecondary}>
           Back to Products
         </Link>
-      </div>
+      </LoadError>
     )
   }
 
@@ -70,7 +67,7 @@ export default function ProductDetailPage() {
         title="Product Details"
         description={`View information for ${product.name}`}
         leading={
-          <Link to="/products/" className="btn btn-circle btn-ghost hover:bg-quotex-bg" aria-label="Back to products">
+          <Link to={listPath('/products/')} className="btn btn-circle btn-ghost hover:bg-quotex-bg" aria-label="Back to products">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
             </svg>

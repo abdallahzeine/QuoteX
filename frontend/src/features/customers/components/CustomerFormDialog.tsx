@@ -1,7 +1,9 @@
-import { useEffect, useRef, type FormEvent } from 'react'
+import type { FormEvent } from 'react'
+import { FormErrors } from '../../../components/ui/FormErrors'
 import { FormField } from '../../../components/ui/FormField'
+import { Modal } from '../../../components/ui/Modal'
 import { btnPrimary, btnSecondary, inputClass } from '../../../components/ui/classes'
-import { useToast } from '../../../components/ui/ToastProvider'
+import type { FieldErrors } from '../../../shared/apiError'
 
 type CustomerFormDialogProps = {
   open: boolean
@@ -10,7 +12,7 @@ type CustomerFormDialogProps = {
   phone: string
   onNameChange: (value: string) => void
   onPhoneChange: (value: string) => void
-  formError: string | null
+  formErrors: FieldErrors
   saving: boolean
   onSubmit: (e: FormEvent) => void
   mode?: 'create' | 'edit'
@@ -23,45 +25,13 @@ export function CustomerFormDialog({
   phone,
   onNameChange,
   onPhoneChange,
-  formError,
+  formErrors,
   saving,
   onSubmit,
   mode = 'create',
 }: CustomerFormDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const toast = useToast()
-
-  useEffect(() => {
-    if (!formError) return
-    toast.error(formError, { dedupe: false })
-  }, [formError, toast])
-
-  useEffect(() => {
-    const el = dialogRef.current
-    if (!el) return
-    if (open) {
-      if (!el.open) el.showModal()
-    } else if (el.open) {
-      el.close()
-    }
-  }, [open])
-
-  function requestClose() {
-    if (!saving) dialogRef.current?.close()
-  }
-
   return (
-    <dialog
-      ref={dialogRef}
-      className="modal backdrop-blur-sm"
-      aria-labelledby="customer-form-title"
-      onCancel={(e) => {
-        if (saving) e.preventDefault()
-      }}
-      onClose={() => {
-        if (open) onClose()
-      }}
-    >
+    <Modal open={open} onClose={onClose} busy={saving} labelledBy="customer-form-title">
       <div className="modal-box max-w-3xl max-h-[min(90dvh,100%)] flex flex-col bg-quotex-surface border border-quotex-border shadow-2xl rounded-xl">
         <div className="flex justify-between items-center mb-6 shrink-0">
           <div>
@@ -76,7 +46,7 @@ export function CustomerFormDialog({
           </div>
           <button
             type="button"
-            onClick={requestClose}
+            onClick={onClose}
             disabled={saving}
             className="btn btn-circle btn-ghost hover:bg-quotex-bg"
             aria-label="Close"
@@ -91,6 +61,8 @@ export function CustomerFormDialog({
             </svg>
           </button>
         </div>
+
+        <FormErrors errors={formErrors} fields={{ name: 'Customer Name', phone: 'Phone Number' }} />
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <form onSubmit={onSubmit} className="space-y-6">
@@ -119,7 +91,12 @@ export function CustomerFormDialog({
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <FormField label="Customer Name" htmlFor="cust-name" required>
+                <FormField
+                  label="Customer Name"
+                  htmlFor="cust-name"
+                  required
+                  error={formErrors.name?.join(' ')}
+                >
                   <input
                     id="cust-name"
                     type="text"
@@ -130,10 +107,15 @@ export function CustomerFormDialog({
                     placeholder="Enter customer full name"
                   />
                 </FormField>
-                <FormField label="Phone Number" htmlFor="cust-phone">
+                <FormField
+                  label="Phone Number"
+                  htmlFor="cust-phone"
+                  error={formErrors.phone?.join(' ')}
+                >
                   <input
                     id="cust-phone"
                     type="tel"
+                    maxLength={30}
                     value={phone}
                     onChange={(e) => onPhoneChange(e.target.value)}
                     className={inputClass}
@@ -146,7 +128,7 @@ export function CustomerFormDialog({
             <div className="flex justify-end space-x-3">
               <button
                 type="button"
-                onClick={requestClose}
+                onClick={onClose}
                 disabled={saving}
                 className={btnSecondary}
               >
@@ -178,11 +160,6 @@ export function CustomerFormDialog({
           </form>
         </div>
       </div>
-      <form method="dialog" className="modal-backdrop">
-        <button type="submit" disabled={saving} aria-label="Close dialog">
-          close
-        </button>
-      </form>
-    </dialog>
+    </Modal>
   )
 }

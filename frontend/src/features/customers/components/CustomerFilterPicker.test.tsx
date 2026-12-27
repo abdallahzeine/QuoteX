@@ -19,7 +19,7 @@ afterEach(() => {
 })
 
 describe('CustomerFilterPicker', () => {
-  it('opens a searchable modal and selects a customer by name', async () => {
+  it('opens a searchable modal and hands back the chosen customer', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     vi.mocked(searchQuoteCustomers).mockResolvedValue({
@@ -44,7 +44,7 @@ describe('CustomerFilterPicker', () => {
     await waitFor(() => expect(screen.getByText('Acme Manufacturing')).toBeInTheDocument())
 
     await user.click(screen.getByText('Acme Manufacturing'))
-    expect(onChange).toHaveBeenCalledWith('Acme Manufacturing')
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
   })
 
   it('clears the selection with the inline clear button', async () => {
@@ -57,7 +57,7 @@ describe('CustomerFilterPicker', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Clear customer filter' }))
-    expect(onChange).toHaveBeenCalledWith('')
+    expect(onChange).toHaveBeenCalledWith(null)
   })
 
   it('removes the filter via the All customers option', async () => {
@@ -73,6 +73,6 @@ describe('CustomerFilterPicker', () => {
 
     await user.click(screen.getByRole('button', { name: 'Filter by customer' }))
     await user.click(screen.getByRole('button', { name: /All customers/ }))
-    expect(onChange).toHaveBeenCalledWith('')
+    expect(onChange).toHaveBeenCalledWith(null)
   })
 })

@@ -26,7 +26,7 @@ const ITEMS: PdfDocumentItem[] = ROWS.map(
   }),
 )
 
-const BASE: Omit<PdfDocumentModel, 'documentType' | 'number' | 'references'> = {
+const BASE: Omit<PdfDocumentModel, 'documentType' | 'number' | 'reference'> = {
   date: '2026-03-14',
   company: {
     name: 'Northstar Trading Co.',
@@ -41,24 +41,17 @@ const BASE: Omit<PdfDocumentModel, 'documentType' | 'number' | 'references'> = {
   customer: { name: 'Acme Industrial Services Ltd.', phone: '+966 55 019 8842' },
   items: ITEMS,
   totals: { subtotal: '11064.00', taxLabel: 'VAT 15%', taxAmount: '1659.60', total: '12723.60' },
-  payment: null,
   companyTerms: 'Goods remain the property of the seller until paid for in full.',
   receivedBy: '',
 }
 
 const SAMPLES: Record<DocumentType, PdfDocumentModel> = {
-  quote: { ...BASE, documentType: 'quote', number: '1042', references: [] },
-  sales_order: {
-    ...BASE,
-    documentType: 'sales_order',
-    number: 'SO-2026-0042',
-    references: ['Quote 1042'],
-  },
+  quote: { ...BASE, documentType: 'quote', number: '1042', reference: '' },
   delivery_note: {
     ...BASE,
     documentType: 'delivery_note',
     number: 'DN-2026-0042',
-    references: ['SO-2026-0042'],
+    reference: 'Quote 1042',
     items: ITEMS.map(({ id, name, modelNumber, manufacturer, quantity }) => ({
       id,
       name,
@@ -68,13 +61,6 @@ const SAMPLES: Record<DocumentType, PdfDocumentModel> = {
     })),
     totals: null,
     companyTerms: '',
-  },
-  invoice: {
-    ...BASE,
-    documentType: 'invoice',
-    number: 'INV-2026-0042',
-    references: ['SO-2026-0042', 'DN-2026-0042'],
-    payment: { status: 'unpaid', method: '', reference: '', paidAt: null },
   },
 }
 

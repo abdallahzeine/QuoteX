@@ -57,6 +57,7 @@ export type CompanyWritePayload = {
   website?: string
   is_active?: boolean
   logo?: File | null
+  remove_logo?: boolean
 }
 
 const FIELDS = [
@@ -85,6 +86,8 @@ function toFormData(data: CompanyWritePayload) {
   }
   fd.append('is_active', data.is_active ? 'true' : 'false')
   if (data.logo instanceof File) fd.append('logo', data.logo)
+  // The name Django's file field reads to clear the stored file.
+  if (data.remove_logo) fd.append('logo-clear', 'true')
   return fd
 }
 
@@ -112,8 +115,6 @@ export function updateCompany(id: number, data: CompanyWritePayload) {
 
 export type CompanyStats = {
   quotes: { count: number; total: number }
-  sales_orders: { count: number; total: number }
-  invoices: { count: number; total: number; paid: number }
   created_at: string | null
 }
 
@@ -130,5 +131,5 @@ export function deleteCompany(id: number, options: { force?: boolean } = {}) {
 export type CompanyDeleteRestriction = {
   code: 'restricted'
   detail: string
-  stats: { quotes: number; sales_orders: number; invoices: number }
+  stats: { quotes: number }
 }

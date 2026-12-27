@@ -8,11 +8,12 @@ import {
   type CompanyStats,
 } from '../api/companies'
 import { AsyncState } from '../components/ui/AsyncState'
+import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { btnSecondary } from '../components/ui/classes'
-import { useToast } from '../components/ui/ToastProvider'
 import { apiErrorMessage } from '../shared/apiError'
+import { listPath } from '../shared/listParams'
 import { formatDate, formatMoney } from '../shared/format'
 
 function companyLoadError(err: unknown) {
@@ -20,32 +21,15 @@ function companyLoadError(err: unknown) {
   return apiErrorMessage(err, 'Failed to load company.')
 }
 
-type StatCardProps = {
-  label: string
-  count: number
-  total?: number
-  note?: string
-  accent?: 'success' | 'error' | 'accent'
-}
-
-const accentClasses: Record<NonNullable<StatCardProps['accent']>, string> = {
-  success: 'text-quotex-success',
-  error: 'text-quotex-error',
-  accent: 'text-quotex-accent',
-}
-
-function StatCard({ label, count, total, note, accent = 'accent' }: StatCardProps) {
+function StatCard({ label, count, total }: { label: string; count: number; total: number }) {
   return (
     <div className="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg p-5">
       <div className="text-sm text-quotex-text-muted mb-2">{label}</div>
-      <div className={`text-3xl font-bold ${accentClasses[accent]}`}>{count}</div>
-      {total !== undefined && (
-        <div className="text-sm text-quotex-text mt-2">
-          <span className="text-quotex-text-muted">Total: </span>
-          <span className="font-semibold">${formatMoney(total)}</span>
-        </div>
-      )}
-      {note ? <div className="text-xs text-quotex-text-muted mt-1">{note}</div> : null}
+      <div className="text-3xl font-bold text-quotex-accent">{count}</div>
+      <div className="text-sm text-quotex-text mt-2">
+        <span className="text-quotex-text-muted">Total: </span>
+        <span className="font-semibold">${formatMoney(total)}</span>
+      </div>
     </div>
   )
 }
@@ -61,7 +45,7 @@ function InfoRow({ label, value, mono = false }: InfoRowProps) {
     <div className="flex justify-between gap-4 py-2 border-b border-quotex-border last:border-0">
       <span className="text-sm text-quotex-text-muted shrink-0">{label}</span>
       <span
-        className={`text-sm text-quotex-text text-right break-words ${
+        className={`text-sm text-quotex-text text-right break-words whitespace-pre-line min-w-0 ${
           mono ? 'font-mono' : ''
         }`}
       >
@@ -74,7 +58,6 @@ function InfoRow({ label, value, mono = false }: InfoRowProps) {
 export default function CompanyDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const toast = useToast()
   const [company, setCompany] = useState<Company | null>(null)
   const [stats, setStats] = useState<CompanyStats | null>(null)
   const [loading, setLoading] = useState(true)
@@ -97,7 +80,6 @@ export default function CompanyDetailPage() {
           if (cancelled) return
           const message = companyLoadError(err)
           setError(message)
-          toast.error(message)
         })
         .finally(() => {
           if (!cancelled) setLoading(false)
@@ -106,7 +88,15 @@ export default function CompanyDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [id, toast])
+  }, [id])
+
+  /** The list owns the edit and delete dialogs; keep its filters. */
+  function openInList(action: 'edit' | 'delete', companyId: number) {
+    const [path, query] = listPath('/companies/').split('?')
+    const params = new URLSearchParams(query)
+    params.set(action, String(companyId))
+    navigate(`${path}?${params}`)
+  }
 
   if (loading) {
     return <AsyncState loading>{null}</AsyncState>
@@ -114,19 +104,13 @@ export default function CompanyDetailPage() {
 
   if (error || !company) {
     return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-quotex-text-muted">{error ?? 'Company not found.'}</p>
-        <Link to="/companies/" className={btnSecondary}>
+      <LoadError message={error ?? 'Company not found.'}>
+        <Link to={listPath('/companies/')} className={btnSecondary}>
           Back to Companies
         </Link>
-      </div>
+      </LoadError>
     )
   }
-
-  const linkedTotal =
-    (stats?.quotes.count ?? 0) +
-    (stats?.sales_orders.count ?? 0) +
-    (stats?.invoices.count ?? 0)
 
   return (
     <div className="space-y-8">
@@ -135,7 +119,7 @@ export default function CompanyDetailPage() {
         description={`Company stats and profile information`}
         leading={
           <Link
-            to="/companies/"
+            to={listPath('/companies/')}
             className="btn btn-circle btn-ghost hover:bg-quotex-bg"
             aria-label="Back to companies"
           >
@@ -149,7 +133,7 @@ export default function CompanyDetailPage() {
           <button
             type="button"
             className={btnSecondary}
-            onClick={() => navigate(`/companies/?edit=${company.id}`)}
+            onClick={() => openInList('edit', company.id)}
           >
             <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -164,7 +148,7 @@ export default function CompanyDetailPage() {
           <button
             type="button"
             className="btn border border-quotex-error text-quotex-error hover:bg-quotex-error hover:text-quotex-surface"
-            onClick={() => navigate(`/companies/?delete=${company.id}`)}
+            onClick={() => openInList('delete', company.id)}
           >
             <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -212,25 +196,10 @@ export default function CompanyDetailPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Linked Documents" count={linkedTotal} accent="accent" />
         <StatCard
           label="Quotes"
           count={stats?.quotes.count ?? 0}
-          total={stats?.quotes.total}
-          accent="accent"
-        />
-        <StatCard
-          label="Sales Orders"
-          count={stats?.sales_orders.count ?? 0}
-          total={stats?.sales_orders.total}
-          accent="accent"
-        />
-        <StatCard
-          label="Invoices"
-          count={stats?.invoices.count ?? 0}
-          total={stats?.invoices.total}
-          note={`${stats?.invoices.paid ?? 0} paid`}
-          accent="success"
+          total={stats?.quotes.total ?? 0}
         />
       </div>
 

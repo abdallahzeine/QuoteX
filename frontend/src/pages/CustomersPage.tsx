@@ -14,7 +14,8 @@ import { Panel } from '../components/ui/Panel'
 import { btnPrimary, btnSecondary, inputClass } from '../components/ui/classes'
 import { CustomerFormDialog } from '../features/customers/components/CustomerFormDialog'
 import { CustomerTable } from '../features/customers/components/CustomerTable'
-import { apiErrorMessage } from '../shared/apiError'
+import { apiErrorMessage, apiFieldErrors, type FieldErrors } from '../shared/apiError'
+import { useListParams, useSearchBox } from '../shared/listParams'
 import { useToast } from '../components/ui/ToastProvider'
 
 const emptyPage: CustomerListResponse = {
@@ -31,26 +32,28 @@ const emptyPage: CustomerListResponse = {
 
 export default function CustomersPage() {
   const toast = useToast()
+  const { get, page, update } = useListParams()
+  const search = get('search')
+  const ordering = get('ordering') || 'name'
+  const [searchInput, setSearchInput] = useSearchBox(search, (q) => update({ search: q }), 350)
   const [data, setData] = useState<CustomerListResponse>(emptyPage)
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [ordering, setOrdering] = useState('name')
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
-  const appliedSearchRef = useRef('')
   const [loading, setLoading] = useState(true)
   const [formOpen, setFormOpen] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
+  const [formErrors, setFormErrors] = useState<FieldErrors>({})
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Customer | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const loadSeq = useRef(0)
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
     setLoading(true)
+    setLoadError(null)
     try {
       const res = await fetchCustomers({
         page,
@@ -61,12 +64,12 @@ export default function CustomersPage() {
       setData(res.data)
     } catch (err) {
       if (seq !== loadSeq.current) return
-      toast.error(apiErrorMessage(err, 'Failed to load customers.'))
+      setLoadError(apiErrorMessage(err, 'Failed to load customers.'))
       setData(emptyPage)
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [page, search, ordering, toast])
+  }, [page, search, ordering])
 
   useEffect(() => {
     let cancelled = false
@@ -78,27 +81,8 @@ export default function CustomersPage() {
     }
   }, [load])
 
-  // Debounced live search: apply the query 350ms after typing stops.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const q = searchInput.trim()
-      if (q !== appliedSearchRef.current) {
-        appliedSearchRef.current = q
-        setPage(1)
-        setSearch(q)
-      }
-    }, 350)
-    return () => clearTimeout(t)
-  }, [searchInput])
-
-  function applySearch(q: string) {
-    appliedSearchRef.current = q
-    setSearch(q)
-    setPage(1)
-  }
-
   function openDialog() {
-    setFormError(null)
+    setFormErrors({})
     setName('')
     setPhone('')
     setEditingCustomer(null)
@@ -106,7 +90,7 @@ export default function CustomersPage() {
   }
 
   function openEditDialog(customer: Customer) {
-    setFormError(null)
+    setFormErrors({})
     setName(customer.name)
     setPhone(customer.phone ?? '')
     setEditingCustomer(customer)
@@ -120,21 +104,21 @@ export default function CustomersPage() {
 
   function onSearchSubmit(e: FormEvent) {
     e.preventDefault()
-    applySearch(searchInput.trim())
+    update({ search: searchInput.trim() })
   }
 
   function onSort(key: 'name' | 'phone') {
-    setOrdering((prev) => {
-      const base = prev.replace('-', '')
-      if (base === key) return prev.startsWith('-') ? key : `-${key}`
-      return key
-    })
-    setPage(1)
+    update({ ordering: ordering === key ? `-${key}` : key })
+  }
+
+  function openDelete(customer: Customer) {
+    setDeleteError(null)
+    setPendingDelete(customer)
   }
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
-    setFormError(null)
+    setFormErrors({})
     setSaving(true)
     const customer = editingCustomer
     try {
@@ -149,12 +133,12 @@ export default function CustomersPage() {
         await load()
       } else {
         const wasDefaultView = page === 1 && !search
-        applySearch('')
         setSearchInput('')
+        update({ search: '' })
         if (wasDefaultView) await load()
       }
     } catch (err) {
-      setFormError(apiErrorMessage(err, customer ? 'Failed to update customer.' : 'Failed to add customer.'))
+      setFormErrors(apiFieldErrors(err, customer ? 'Failed to update customer.' : 'Failed to add customer.'))
     } finally {
       setSaving(false)
     }
@@ -164,14 +148,14 @@ export default function CustomersPage() {
     if (!pendingDelete) return
     const customer = pendingDelete
     setDeletingId(customer.id)
+    setDeleteError(null)
     try {
       await deleteCustomer(customer.id)
       toast.success('Customer deleted successfully.')
       setPendingDelete(null)
       await load()
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Failed to delete customer.'))
-      setPendingDelete(null)
+      setDeleteError(apiErrorMessage(err, 'Failed to delete customer.'))
     } finally {
       setDeletingId(null)
     }
@@ -202,7 +186,7 @@ export default function CustomersPage() {
         phone={phone}
         onNameChange={setName}
         onPhoneChange={setPhone}
-        formError={formError}
+        formErrors={formErrors}
         saving={saving}
         onSubmit={onCreate}
         mode={editingCustomer ? 'edit' : 'create'}
@@ -213,6 +197,7 @@ export default function CustomersPage() {
         title="Delete Customer"
         confirmLabel="Delete"
         busy={deletingId != null}
+        error={deleteError}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setPendingDelete(null)}
       >
@@ -247,6 +232,8 @@ export default function CustomersPage() {
         }
       >
         <CustomerTable
+          error={loadError}
+          onRetry={() => void load()}
           customers={data.results}
           loading={loading}
           search={search}
@@ -254,7 +241,7 @@ export default function CustomersPage() {
           ordering={ordering}
           onSort={onSort}
           onEdit={openEditDialog}
-          onDelete={setPendingDelete}
+          onDelete={openDelete}
           onAdd={openDialog}
         />
 
@@ -263,7 +250,7 @@ export default function CustomersPage() {
           numPages={data.num_pages}
           hasPrevious={data.has_previous}
           hasNext={data.has_next}
-          onPageChange={setPage}
+          onPageChange={(next) => update({ page: next })}
           startIndex={data.start_index}
           endIndex={data.end_index}
           count={data.count}

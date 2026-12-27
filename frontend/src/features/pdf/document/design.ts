@@ -66,8 +66,6 @@ export function resolveDesign(style: TemplateStyle): Design {
     mutedForeground: readableOn(preset.colors.mutedForeground, muted),
     primary: accent,
     primaryForeground: onAccent,
-    success: readableOn(preset.colors.success, WHITE),
-    warning: readableOn(preset.colors.warning, WHITE),
   }
 
   const body = preset.typography.body.fontSize + density.text

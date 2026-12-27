@@ -1,11 +1,14 @@
 import { Link } from 'react-router-dom'
 import type { Customer } from '../../../api/customers'
 import { btnPrimary } from '../../../components/ui/classes'
+import { LoadError } from '../../../components/ui/LoadError'
 
 type SortKey = 'name' | 'phone'
 
 type CustomerTableProps = {
   customers: Customer[]
+  error: string | null
+  onRetry: () => void
   loading: boolean
   search: string
   deletingId: number | null
@@ -57,6 +60,8 @@ function SortHeader({
 
 export function CustomerTable({
   customers,
+  error,
+  onRetry,
   loading,
   search,
   deletingId,
@@ -81,6 +86,12 @@ export function CustomerTable({
             <tr>
               <td colSpan={3} className="px-6 py-12 text-center" role="status" aria-label="Loading">
                 <span className="loading loading-spinner loading-md text-primary" aria-hidden />
+              </td>
+            </tr>
+          ) : error ? (
+            <tr>
+              <td colSpan={3}>
+                <LoadError message={error} onRetry={onRetry} />
               </td>
             </tr>
           ) : customers.length === 0 ? (
@@ -197,7 +208,7 @@ export function CustomerTable({
                   )}
                 </td>
                 <td className="px-6 py-4">
-                  <div className="flex items-center space-x-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100 transition-opacity duration-200">
+                  <div className="flex items-center space-x-2">
                     <Link
                       to={`/customers/${customer.id}/`}
                       className="btn btn-xs bg-quotex-primary/10 text-quotex-primary hover:bg-quotex-primary hover:text-quotex-surface border-0 transition-all duration-200"

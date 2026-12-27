@@ -1,3 +1,5 @@
+import logging
+
 from django.core.paginator import Paginator
 from django.db.models import DecimalField, Q, Sum
 from django.db.models.functions import Coalesce
@@ -7,10 +9,23 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..forms import company_form
+from ..forms import company_form, with_current_values
 from ..models import Company
 
 PAGE_SIZE = 9
+
+logger = logging.getLogger(__name__)
+
+
+def _delete_unused_logo(name):
+    """Remove a logo file from disk once no company points at it."""
+    if not name or Company.objects.filter(logo=name).exists():
+        return
+    try:
+        Company._meta.get_field("logo").storage.delete(name)
+    except OSError:
+        # The company is already saved; a leftover file is not worth an error.
+        logger.warning("Could not delete the old logo %s", name, exc_info=True)
 
 
 def _company_payload(company):
@@ -42,11 +57,7 @@ def _form_errors(form):
 
 def _company_stats(company):
     """Count of documents linked to a company profile (the delete restriction)."""
-    return {
-        "quotes": company.quotes.count(),
-        "sales_orders": company.sales_orders.count(),
-        "invoices": company.invoices.count(),
-    }
+    return {"quotes": company.quotes.count()}
 
 
 def _filter_companies(search_query="", status_filter=""):
@@ -100,36 +111,20 @@ class CompanyListCreateView(APIView):
 
 
 class CompanyStatsView(APIView):
-    """Basic stats for a company: linked document counts and totals."""
+    """Basic stats for a company: linked quote count and total."""
 
     def get(self, request, company_id):
         company = get_object_or_404(Company, id=company_id)
-
-        def totals(qs):
-            """Sum of item subtotals for a document queryset."""
-            return float(
-                qs.aggregate(
-                    total=Coalesce(
-                        Sum("items__total_price"), 0, output_field=DecimalField()
-                    )
-                )["total"]
-                or 0
-            )
+        # Sum of item subtotals over the company's quotes.
+        total = company.quotes.aggregate(
+            total=Coalesce(Sum("items__total_price"), 0, output_field=DecimalField())
+        )["total"]
 
         return Response(
             {
                 "quotes": {
                     "count": company.quotes.count(),
-                    "total": totals(company.quotes),
-                },
-                "sales_orders": {
-                    "count": company.sales_orders.count(),
-                    "total": totals(company.sales_orders),
-                },
-                "invoices": {
-                    "count": company.invoices.count(),
-                    "total": totals(company.invoices),
-                    "paid": company.invoices.filter(status="paid").count(),
+                    "total": float(total or 0),
                 },
                 "created_at": (
                     company.created_at.isoformat() if company.created_at else None
@@ -153,10 +148,17 @@ class CompanyDetailView(APIView):
 
     def _update(self, request, company_id):
         company = get_object_or_404(Company, id=company_id)
-        form = company_form(data=request.data, files=request.FILES, instance=company)
+        old_logo = company.logo.name
+        form = company_form(
+            data=with_current_values(company_form, company, request.data),
+            files=request.FILES,
+            instance=company,
+        )
         if not form.is_valid():
             return Response(_form_errors(form), status=status.HTTP_400_BAD_REQUEST)
         company = form.save()
+        if company.logo.name != old_logo:
+            _delete_unused_logo(old_logo)
         return Response(_company_payload(company))
 
     def delete(self, request, company_id):
@@ -177,16 +179,15 @@ class CompanyDetailView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
         if linked:
-            # Force delete: unlink the company profile from its documents
-            # (all three FKs are nullable), then remove the company completely.
+            # Force delete: unlink the company profile from its quotes
+            # (the FK is nullable), then remove the company completely.
             company.quotes.update(company_profile=None)
-            company.sales_orders.update(company_profile=None)
-            company.invoices.update(company_profile=None)
+        logo = company.logo.name
         company.delete()
+        _delete_unused_logo(logo)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-# Module list only — not wired into backend/urls.py yet.
 urlpatterns = [
     path("api/companies/", CompanyListCreateView.as_view(), name="api_company_list"),
     path(

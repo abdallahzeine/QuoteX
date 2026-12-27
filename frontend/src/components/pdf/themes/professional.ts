@@ -16,8 +16,6 @@ export const professionalTheme: PdfcnTheme = {
     mutedForeground: "#71717a",
     primary: "#18181b",
     primaryForeground: "#ffffff",
-    success: "#16a34a",
-    warning: "#d97706",
   },
   spacing: {
     page: {

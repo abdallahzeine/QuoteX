@@ -39,9 +39,6 @@ _DEFAULT_FIELD_LABELS = {
     "totals.subtotal": "Subtotal",
     "totals.tax": "Tax",
     "totals.total": "Total",
-    "payment.method": "Payment method",
-    "payment.reference": "Payment reference",
-    "payment.paid_date": "Paid on",
 }
 
 _DEFAULT_ITEM_COLUMN_LABELS = {
@@ -102,14 +99,12 @@ def _style():
     }
 
 
-def _sections(customer_label, *, totals_visible, payment_visible, terms_visible,
-              signature_visible):
+def _sections(customer_label, *, totals_visible, terms_visible, signature_visible):
     visibility = {
         "header": True,
         "customer": True,
         "items": True,
         "totals": totals_visible,
-        "payment_status": payment_visible,
         "terms": terms_visible,
         "signature": signature_visible,
         "footer": True,
@@ -131,7 +126,6 @@ def _config(
     *,
     show_prices=True,
     totals_visible=True,
-    payment_visible=False,
     terms_visible=True,
     signature_visible=False,
     reference_visible=False,
@@ -150,7 +144,6 @@ def _config(
         "sections": _sections(
             customer_label,
             totals_visible=totals_visible,
-            payment_visible=payment_visible,
             terms_visible=terms_visible,
             signature_visible=signature_visible,
         ),
@@ -182,13 +175,6 @@ _FACTORY_DEFAULTS = {
         due_days=14,
         terms_text="This quote is valid for {days} days from the issue date.",
     ),
-    "sales_order": _config(
-        "sales_order",
-        "Sales Order",
-        "Order no.",
-        "Sold to",
-        reference_visible=True,
-    ),
     "delivery_note": _config(
         "delivery_note",
         "Delivery Note",
@@ -199,17 +185,6 @@ _FACTORY_DEFAULTS = {
         terms_visible=False,
         signature_visible=True,
         reference_visible=True,
-    ),
-    "invoice": _config(
-        "invoice",
-        "Invoice",
-        "Invoice no.",
-        "Bill to",
-        payment_visible=True,
-        reference_visible=True,
-        due_date_visible=True,
-        due_days=30,
-        terms_text="Payment is due within {days} days of the invoice date.",
     ),
 }
 

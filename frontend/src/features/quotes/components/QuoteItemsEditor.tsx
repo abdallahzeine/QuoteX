@@ -1,12 +1,16 @@
 import { useState, type DragEvent } from 'react'
 import { btnPrimary, inputClass } from '../../../components/ui/classes'
-import { formatMoney } from '../../../shared/format'
-import type { QuoteLineItem } from './quoteLineItem'
+import { openOnKey } from '../../../components/ui/openOnKey'
+import {
+  checkQuoteLine,
+  formatCents,
+  type QuoteLineItem,
+} from './quoteLineItem'
 
 type Preview = {
-  subtotal: number
-  taxAmount: number
-  total: number
+  subtotal: string
+  taxAmount: string
+  total: string
 }
 
 type Props = {
@@ -61,7 +65,11 @@ export function QuoteItemsEditor({
       <h3 className="text-lg font-semibold text-quotex-text mb-4">Quote Items</h3>
       <div className="space-y-4">
         {items.map((it, index) => {
-          const line = (parseFloat(it.unitPrice) || 0) * (parseInt(it.quantity, 10) || 0)
+          const check = checkQuoteLine(it)
+          const showInlineErrors =
+            !check.isBlank &&
+            check.errors.filter((msg) => msg !== 'Please select a product.' && msg !== 'Please enter a unit price.')
+          const inlineErrors = showInlineErrors ? showInlineErrors : []
           const productId = `quote-item-${it.key}-product`
           const priceId = `quote-item-${it.key}-price`
           const qtyId = `quote-item-${it.key}-quantity`
@@ -77,7 +85,9 @@ export function QuoteItemsEditor({
                   ? 'opacity-40 border-primary'
                   : isOver
                     ? 'border-primary border-dashed'
-                    : 'border-quotex-border'
+                    : inlineErrors.length > 0
+                      ? 'border-quotex-error/60'
+                      : 'border-quotex-border'
               }`}
             >
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 min-w-0">
@@ -109,6 +119,8 @@ export function QuoteItemsEditor({
                     value={it.productName}
                     placeholder="Select a product"
                     onClick={() => onSelectProduct(it.key)}
+                    onKeyDown={openOnKey(() => onSelectProduct(it.key))}
+                    aria-haspopup="dialog"
                     className={`${inputClass} cursor-pointer`}
                   />
                   {it.modelNumber && (
@@ -125,9 +137,8 @@ export function QuoteItemsEditor({
                   </label>
                   <input
                     id={priceId}
-                    type="number"
-                    step="0.01"
-                    min="0"
+                    type="text"
+                    inputMode="decimal"
                     value={it.unitPrice}
                     onChange={(e) => onUpdate(it.key, { unitPrice: e.target.value })}
                     className={inputClass}
@@ -139,9 +150,8 @@ export function QuoteItemsEditor({
                   </label>
                   <input
                     id={`quote-item-${it.key}-cost`}
-                    type="number"
-                    step="0.01"
-                    min="0"
+                    type="text"
+                    inputMode="decimal"
                     value={it.costPrice}
                     onChange={(e) => onUpdate(it.key, { costPrice: e.target.value })}
                     className={inputClass}
@@ -155,8 +165,8 @@ export function QuoteItemsEditor({
                   </label>
                   <input
                     id={qtyId}
-                    type="number"
-                    min="1"
+                    type="text"
+                    inputMode="numeric"
                     value={it.quantity}
                     onChange={(e) => onUpdate(it.key, { quantity: e.target.value })}
                     className={inputClass}
@@ -167,7 +177,7 @@ export function QuoteItemsEditor({
                     <span className="label-text font-medium text-quotex-text">Line Total</span>
                   </label>
                   <div className="py-2.5 px-4 bg-primary/10 rounded-lg border border-primary/20 text-right font-semibold text-primary break-all">
-                    ${formatMoney(line)}
+                    {check.lineCents !== null ? `$${formatCents(check.lineCents)}` : '—'}
                   </div>
                 </div>
                 <div className="md:col-span-1 flex items-end justify-center">
@@ -184,6 +194,13 @@ export function QuoteItemsEditor({
                   )}
                 </div>
               </div>
+              {inlineErrors.length > 0 ? (
+                <div role="alert" className="mt-3 text-xs text-quotex-error space-y-0.5">
+                  {inlineErrors.map((msg) => (
+                    <p key={msg}>{msg}</p>
+                  ))}
+                </div>
+              ) : null}
             </div>
           )
         })}
@@ -200,15 +217,15 @@ export function QuoteItemsEditor({
         <div className="flex flex-wrap items-center gap-3">
           <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
             <span className="font-medium text-quotex-text">Subtotal: </span>
-            <span className="font-bold text-lg text-primary">${formatMoney(preview.subtotal)}</span>
+            <span className="font-bold text-lg text-primary">${preview.subtotal}</span>
           </div>
           <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
             <span className="font-medium text-quotex-text">Tax Amount: </span>
-            <span className="font-bold text-lg text-primary">${formatMoney(preview.taxAmount)}</span>
+            <span className="font-bold text-lg text-primary">${preview.taxAmount}</span>
           </div>
           <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
             <span className="font-medium text-quotex-text">Grand Total: </span>
-            <span className="font-bold text-lg text-primary">${formatMoney(preview.total)}</span>
+            <span className="font-bold text-lg text-primary">${preview.total}</span>
           </div>
         </div>
       </div>

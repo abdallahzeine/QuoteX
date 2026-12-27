@@ -24,8 +24,6 @@ describe('theme and accent contrast', () => {
         [colors.foreground, colors.muted],
         [colors.mutedForeground, '#ffffff'],
         [colors.mutedForeground, colors.muted],
-        [colors.success, '#ffffff'],
-        [colors.warning, '#ffffff'],
       ]
       for (const [text, background] of pairs) {
         expect(contrastRatio(text, background), `${text} on ${background}`).toBeGreaterThanOrEqual(4.5)

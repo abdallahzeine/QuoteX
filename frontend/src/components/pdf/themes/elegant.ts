@@ -16,8 +16,6 @@ export const elegantTheme: PdfcnTheme = {
     mutedForeground: "#78716c",
     primary: "#78350f",
     primaryForeground: "#fffbeb",
-    success: "#16a34a",
-    warning: "#d97706",
   },
   spacing: {
     page: {

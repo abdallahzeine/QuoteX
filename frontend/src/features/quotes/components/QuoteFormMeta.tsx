@@ -1,4 +1,5 @@
 import type { QuoteFormOptions } from '../../../api/quotes'
+import { openOnKey } from '../../../components/ui/openOnKey'
 import { inputClass, selectClass } from '../../../components/ui/classes'
 
 type CompanyOption = { id: number; name: string; city: string }
@@ -11,6 +12,7 @@ type Props = {
   options: QuoteFormOptions | null
   companyFallback?: CompanyOption | null
   taxFallback?: TaxOption | null
+  taxRateWarning?: string | null
   onCustomerClick: () => void
   onTaxProfileChange: (value: string) => void
   onCompanyChange: (value: string) => void
@@ -26,6 +28,7 @@ export function QuoteFormMeta({
   options,
   companyFallback = null,
   taxFallback = null,
+  taxRateWarning = null,
   onCustomerClick,
   onTaxProfileChange,
   onCompanyChange,
@@ -35,16 +38,10 @@ export function QuoteFormMeta({
 }: Props) {
   const taxProfiles = options?.tax_profiles ?? []
   const companies = options?.companies ?? []
-  const taxMissing =
-    taxProfileId &&
-    !taxProfiles.some((t) => String(t.id) === taxProfileId) &&
-    taxFallback &&
-    String(taxFallback.id) === taxProfileId
-  const companyMissing =
-    companyId &&
-    !companies.some((c) => String(c.id) === companyId) &&
-    companyFallback &&
-    String(companyFallback.id) === companyId
+  const showTaxFallback =
+    taxFallback !== null && !taxProfiles.some((t) => t.id === taxFallback.id)
+  const showCompanyFallback =
+    companyFallback !== null && !companies.some((c) => c.id === companyFallback.id)
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
@@ -71,6 +68,8 @@ export function QuoteFormMeta({
           value={customerLabel}
           placeholder="Select a customer"
           onClick={onCustomerClick}
+          onKeyDown={openOnKey(onCustomerClick)}
+          aria-haspopup="dialog"
           className={`${inputClass} cursor-pointer`}
         />
       </div>
@@ -92,9 +91,9 @@ export function QuoteFormMeta({
           className={selectClass}
         >
           <option value="">No Tax (0%)</option>
-          {taxMissing ? (
+          {showTaxFallback ? (
             <option value={taxFallback.id}>
-              {taxFallback.name} ({taxFallback.percentage}%)
+              {taxFallback.name} ({taxFallback.percentage}%) (paused)
             </option>
           ) : null}
           {taxProfiles.map((t) => (
@@ -103,11 +102,20 @@ export function QuoteFormMeta({
             </option>
           ))}
         </select>
-        <div className="label">
-          <span className="label-text-alt text-quotex-text-muted">
-            Choose a predefined tax profile or select &quot;No Tax&quot; for 0% tax rate
-          </span>
-        </div>
+        {taxRateWarning ? (
+          <div
+            role="alert"
+            className="mt-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-quotex-text"
+          >
+            {taxRateWarning}
+          </div>
+        ) : (
+          <div className="label">
+            <span className="label-text-alt text-quotex-text-muted">
+              Choose a predefined tax profile or select &quot;No Tax&quot; for 0% tax rate
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="bg-quotex-bg/30 border md:col-span-2 border-quotex-border rounded-lg p-4 sm:p-6 min-w-0">
@@ -133,10 +141,10 @@ export function QuoteFormMeta({
           className={selectClass}
         >
           <option value="">Choose a company...</option>
-          {companyMissing ? (
+          {showCompanyFallback ? (
             <option value={companyFallback.id}>
               {companyFallback.name}
-              {companyFallback.city ? ` (${companyFallback.city})` : ''}
+              {companyFallback.city ? ` (${companyFallback.city})` : ''} (inactive)
             </option>
           ) : null}
           {companies.map((c) => (

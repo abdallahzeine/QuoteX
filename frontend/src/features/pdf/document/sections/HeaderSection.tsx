@@ -57,7 +57,7 @@ function metaRows({ config, model }: SectionProps): MetaRow[] {
     { label: labelOf(config, 'doc.due_date'), value: valueOf(config, 'doc.due_date', due) },
     {
       label: labelOf(config, 'doc.reference'),
-      value: valueOf(config, 'doc.reference', model.references.join('\n')),
+      value: valueOf(config, 'doc.reference', model.reference),
     },
   ].filter((row) => row.value)
 }
@@ -179,7 +179,7 @@ export function HeaderSection(props: Props) {
                       {row.label}
                     </Text>
                   ) : null}
-                  <Text style={{ ...WRAP, whiteSpace: 'pre-line', fontWeight: row.strong ? 700 : 600, textAlign: 'center' }}>
+                  <Text style={{ ...WRAP, fontWeight: row.strong ? 700 : 600, textAlign: 'center' }}>
                     {row.value}
                   </Text>
                 </View>

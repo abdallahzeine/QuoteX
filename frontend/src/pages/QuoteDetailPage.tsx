@@ -1,13 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { fetchQuote, type QuoteDetail } from '../api/quotes'
-import {
-  acceptQuote,
-  convertQuoteToDeliveryNote,
-  convertQuoteToInvoice,
-  convertQuoteToSalesOrder,
-  unacceptQuote,
-} from '../api/salesOrders'
+import { acceptQuote, fetchQuote, unacceptQuote, type QuoteDetail } from '../api/quotes'
+import { convertQuoteToDeliveryNote } from '../api/deliveryNotes'
 import { QuoteDetailItems } from '../features/quotes/components/QuoteDetailItems'
 import { QuoteParties } from '../features/quotes/components/QuoteParties'
 import { quoteToPdfModel } from '../features/pdf/adapters'
@@ -16,8 +10,10 @@ import { QuoteProfitSummary } from '../features/quotes/components/QuoteProfitSum
 import { useToast } from '../components/ui/ToastProvider'
 import { apiErrorMessage } from '../shared/apiError'
 import { formatDate } from '../shared/format'
+import { listPath } from '../shared/listParams'
 import { isAxiosError } from 'axios'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { btnPrimary, btnSecondary } from '../components/ui/classes'
@@ -25,14 +21,6 @@ import { btnPrimary, btnSecondary } from '../components/ui/classes'
 function loadError(err: unknown) {
   if (isAxiosError(err) && err.response?.status === 404) return 'Quote not found.'
   return apiErrorMessage(err, 'Failed to load quote.')
-}
-
-type ConvertTarget = 'sales-order' | 'delivery-note' | 'invoice' | null
-
-const CONVERT_LABELS: Record<Exclude<ConvertTarget, null>, string> = {
-  'sales-order': 'Convert to Sales Order',
-  'delivery-note': 'Convert to Delivery Note',
-  invoice: 'Convert to Invoice',
 }
 
 export default function QuoteDetailPage() {
@@ -43,7 +31,6 @@ export default function QuoteDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [accepting, setAccepting] = useState(false)
   const [convertOpen, setConvertOpen] = useState(false)
-  const [convertTarget, setConvertTarget] = useState<ConvertTarget>(null)
   const [converting, setConverting] = useState(false)
   const [convertError, setConvertError] = useState<string | null>(null)
   const toast = useToast()
@@ -104,23 +91,13 @@ export default function QuoteDetailPage() {
   }
 
   async function onConvert() {
-    if (!quote || !convertTarget) return
+    if (!quote) return
     setConverting(true)
     setConvertError(null)
     try {
-      if (convertTarget === 'sales-order') {
-        const res = await convertQuoteToSalesOrder(quote.id)
-        setConvertOpen(false)
-        navigate(`/sales-orders/${res.data.id}/`)
-      } else if (convertTarget === 'delivery-note') {
-        const res = await convertQuoteToDeliveryNote(quote.id)
-        setConvertOpen(false)
-        navigate(`/delivery-notes/${res.data.id}/`)
-      } else {
-        const res = await convertQuoteToInvoice(quote.id)
-        setConvertOpen(false)
-        navigate(`/invoices/${res.data.id}/`)
-      }
+      const res = await convertQuoteToDeliveryNote(quote.id)
+      setConvertOpen(false)
+      navigate(`/delivery-notes/${res.data.id}/`)
     } catch (err) {
       setConvertError(apiErrorMessage(err, 'Failed to convert quote.'))
     } finally {
@@ -138,24 +115,24 @@ export default function QuoteDetailPage() {
 
   if (error || !quote) {
     return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-quotex-text-muted">{error ?? 'Quote not found.'}</p>
-        <Link to="/quotes/" className={btnSecondary}>
+      <LoadError message={error ?? 'Quote not found.'}>
+        <Link to={listPath('/quotes/')} className={btnSecondary}>
           Back to Quotes
         </Link>
-      </div>
+      </LoadError>
     )
   }
 
   const isAccepted = quote.status === 'accepted'
+  const isLocked = quote.delivery_notes.length > 0
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <PageHeader
         title={`Quote #${quote.id}`}
-        description={`Created on ${formatDate(quote.created_at, 'long')}`}
+        description={`Created on ${formatDate(quote.quote_date || quote.created_at, 'long')}`}
         leading={
-          <Link to="/quotes/" className={btnSecondary}>
+          <Link to={listPath('/quotes/')} className={btnSecondary}>
             Back to Quotes
           </Link>
         }
@@ -164,14 +141,6 @@ export default function QuoteDetailPage() {
           label={isAccepted ? 'Accepted' : 'Active'}
           tone={isAccepted ? 'success' : 'info'}
         />
-        {quote.sales_order ? (
-          <Link
-            to={`/sales-orders/${quote.sales_order.id}/`}
-            className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20"
-          >
-            Sales Order {quote.sales_order.order_number} →
-          </Link>
-        ) : null}
         {quote.delivery_notes.map((dn) => (
           <Link
             key={dn.id}
@@ -181,21 +150,11 @@ export default function QuoteDetailPage() {
             {dn.delivery_number} →
           </Link>
         ))}
-        {quote.invoices.map((inv) => (
-          <Link
-            key={inv.id}
-            to={`/invoices/${inv.id}/`}
-            className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-quotex-bg text-quotex-text-muted border border-quotex-border hover:text-primary"
-          >
-            {inv.invoice_number} →
-          </Link>
-        ))}
         <PdfActions
           key={quote.id}
           documentType="quote"
-          companyId={quote.company?.id ?? null}
           title={`Quote #${quote.id}`}
-          toModel={(company) => quoteToPdfModel(quote, company)}
+          toModel={() => quoteToPdfModel(quote)}
         />
         {!isAccepted ? (
           <button
@@ -224,90 +183,61 @@ export default function QuoteDetailPage() {
             )}
           </button>
         )}
-        {!quote.sales_order ? (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                setConvertError(null)
-                setConvertTarget('sales-order')
-                setConvertOpen(true)
-              }}
-              className={btnPrimary}
-            >
-              Convert to Sales Order
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConvertError(null)
-                setConvertTarget('delivery-note')
-                setConvertOpen(true)
-              }}
-              className={btnSecondary}
-            >
-              Convert to Delivery Note
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConvertError(null)
-                setConvertTarget('invoice')
-                setConvertOpen(true)
-              }}
-              className={btnSecondary}
-            >
-              Convert to Invoice
-            </button>
-          </>
+        {!isLocked ? (
+          <button
+            type="button"
+            onClick={() => {
+              setConvertError(null)
+              setConvertOpen(true)
+            }}
+            className={btnSecondary}
+          >
+            Convert to Delivery Note
+          </button>
         ) : null}
-        <Link
-          to={`/quotes/${quote.id}/edit/`}
-          className={btnPrimary}
-        >
-          Edit Quote
-        </Link>
+        {isLocked ? (
+          <button
+            type="button"
+            disabled
+            title="Delete the delivery note first to unlock editing."
+            className={btnSecondary}
+          >
+            Edit Quote
+          </button>
+        ) : (
+          <Link
+            to={`/quotes/${quote.id}/edit/`}
+            className={btnPrimary}
+          >
+            Edit Quote
+          </Link>
+        )}
       </PageHeader>
+
+      {isLocked ? (
+        <div
+          role="status"
+          className="bg-quotex-bg/60 border border-quotex-border rounded-xl px-4 py-3 text-sm text-quotex-text-muted"
+        >
+          This quote is locked for editing because it has a delivery note. Delete the delivery note
+          first to unlock it.
+        </div>
+      ) : null}
 
       <QuoteParties quote={quote} />
       <QuoteDetailItems quote={quote} />
       <QuoteProfitSummary quote={quote} />
 
-      <div className="bg-quotex-surface border border-quotex-border rounded-xl p-6">
-        <h3 className="text-lg font-semibold text-quotex-text mb-2">Notes</h3>
-        <p className="text-quotex-text-muted">
-          Thank you for your business! This quote is valid for 30 days from the date of issue.
-        </p>
-      </div>
-
       <ConfirmDialog
         open={convertOpen}
-        title={convertTarget ? CONVERT_LABELS[convertTarget] : 'Convert'}
-        confirmLabel={convertTarget ? CONVERT_LABELS[convertTarget] : 'Convert'}
+        title="Convert to Delivery Note"
+        confirmLabel="Convert to Delivery Note"
         busy={converting}
         error={convertError}
         onConfirm={() => void onConvert()}
-        onCancel={() => {
-          setConvertOpen(false)
-          setConvertTarget(null)
-        }}
+        onCancel={() => setConvertOpen(false)}
       >
-        {convertTarget === 'sales-order' ? (
-          <p>
-            Convert this quote into a sales order? Items and prices are copied onto the
-            sales order.
-          </p>
-        ) : convertTarget === 'delivery-note' ? (
-          <p>
-            Create a delivery note directly from this quote? No sales order is created —
-            items are copied straight from the quote.
-          </p>
-        ) : (
-          <p>
-            Create an invoice directly from this quote? No sales order is created — items
-            and prices are copied straight from the quote.
-          </p>
-        )}
+        <p>Create a delivery note from this quote? Items are copied straight from the quote.</p>
       </ConfirmDialog>
     </div>
   )

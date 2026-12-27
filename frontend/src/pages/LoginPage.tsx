@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { isAxiosError } from 'axios'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, useLocation, type Location } from 'react-router-dom'
 import { useSession } from '../auth/session'
+import { Unreachable } from '../auth/Unreachable'
 import { btnPrimary, inputClass } from '../components/ui/classes'
 import { useToast } from '../components/ui/ToastProvider'
 import { apiErrorMessage } from '../shared/apiError'
@@ -16,11 +17,11 @@ function loginErrorMessage(err: unknown) {
 }
 
 export default function LoginPage() {
-  const { status, login } = useSession()
+  const { status, expired, retry, login } = useSession()
   const toast = useToast()
   const location = useLocation()
-  const from =
-    (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? '/'
+  // The whole location, so list filters and page numbers come back too.
+  const from = (location.state as { from?: Location } | null)?.from ?? '/'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
@@ -37,6 +38,8 @@ export default function LoginPage() {
       </div>
     )
   }
+
+  if (status === 'error') return <Unreachable onRetry={retry} />
 
   if (status === 'authenticated') {
     return <Navigate to={from} replace />
@@ -64,9 +67,18 @@ export default function LoginPage() {
           <div className="flex justify-center mb-4">
             <img src="/logo/QuoteX.svg" alt="QuoteX Logo" className="h-16" />
           </div>
-          <p className="text-quotex-text-muted">Financial Management System</p>
+          <p className="text-quotex-text-muted">Quotes &amp; Delivery Notes</p>
           <h2 className="mt-6 text-xl font-semibold text-quotex-text">Sign in to your account</h2>
         </div>
+
+        {expired ? (
+          <p
+            role="status"
+            className="rounded-lg border border-quotex-border bg-quotex-surface p-3 text-center text-sm text-quotex-text"
+          >
+            Your session has ended. Sign in again to return to where you were.
+          </p>
+        ) : null}
 
         <div className="card bg-quotex-surface border border-quotex-border shadow-xl">
           <div className="card-body">

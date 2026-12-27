@@ -3,14 +3,13 @@ import { api } from './client'
 // The shape of a template (config version 2). docs/pdf-documents.md explains
 // each option; backend/print_presets validates the same rules.
 
-export type DocumentType = 'quote' | 'sales_order' | 'delivery_note' | 'invoice'
+export type DocumentType = 'quote' | 'delivery_note'
 
 export type TemplateSectionId =
   | 'header'
   | 'customer'
   | 'items'
   | 'totals'
-  | 'payment_status'
   | 'terms'
   | 'signature'
   | 'footer'
@@ -41,9 +40,6 @@ export type TemplateFieldId =
   | 'totals.subtotal'
   | 'totals.tax'
   | 'totals.total'
-  | 'payment.method'
-  | 'payment.reference'
-  | 'payment.paid_date'
 
 export type TemplateField = {
   visible: boolean

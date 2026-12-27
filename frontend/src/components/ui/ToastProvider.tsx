@@ -4,8 +4,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type SVGProps,
 } from 'react'
@@ -14,9 +14,7 @@ import { createPortal } from 'react-dom'
 type ToastType = 'success' | 'error' | 'info' | 'warning'
 
 type ToastOptions = {
-  /** Override the auto-dismiss delay in ms. Ignored when `persistent` is set. */
-  duration?: number
-  /** Never auto-dismiss; requires manual close. Errors are persistent by default. */
+  /** Never auto-dismiss; requires manual close. */
   persistent?: boolean
   /** Skip when an identical (type + message) toast is already visible. Default true. */
   dedupe?: boolean
@@ -32,6 +30,7 @@ type ToastItem = {
   type: ToastType
   message: string
   action?: { label: string; onClick: () => void }
+  persistent: boolean
   leaving: boolean
 }
 
@@ -45,11 +44,11 @@ type ToastApi = {
 
 const ToastContext = createContext<ToastApi | null>(null)
 
-const DEFAULT_DURATION: Record<ToastType, number | null> = {
+const DURATION: Record<ToastType, number> = {
   success: 4000,
   info: 4500,
   warning: 6000,
-  error: null, // persistent until dismissed
+  error: 10000,
 }
 
 const EXIT_MS = 220
@@ -96,12 +95,29 @@ const ICONS: Record<ToastType, { d: string; border: string; color: string }> = {
   },
 }
 
-function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => void }) {
-  const { type, message, leaving, action } = toast
+function ToastCard({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
+  const { id, type, message, leaving, action, persistent } = toast
   const style = ICONS[type]
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const paused = hovered || focused
+
+  // Restarts from the full time once it is no longer hovered or focused.
+  useEffect(() => {
+    if (persistent || paused) return
+    const timer = setTimeout(() => dismiss(id), DURATION[type])
+    return () => clearTimeout(timer)
+  }, [persistent, paused, dismiss, id, type])
+
   return (
     <div
       role={type === 'error' ? 'alert' : 'status'}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+      }}
       className={[
         'pointer-events-auto flex items-start gap-3 rounded-xl border border-quotex-border border-l-4 bg-quotex-surface px-4 py-3 shadow-xl',
         style.border,
@@ -116,7 +132,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => vo
             type="button"
             onClick={() => {
               action.onClick()
-              onDismiss()
+              dismiss(id)
             }}
             className="mt-2 text-sm font-medium text-primary hover:underline"
           >
@@ -126,7 +142,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => vo
       </div>
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={() => dismiss(id)}
         aria-label="Dismiss notification"
         className="btn btn-ghost btn-xs btn-circle shrink-0"
       >
@@ -136,9 +152,22 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => vo
   )
 }
 
+// A modal dialog covers the page and makes it inert, so while one is open the
+// toasts have to live inside it to be seen and clicked.
+function watchDialogs(onChange: () => void) {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] })
+  return () => observer.disconnect()
+}
+
+function topDialog(): HTMLElement | null {
+  const open = document.querySelectorAll<HTMLDialogElement>('dialog[open]')
+  return open[open.length - 1] ?? null
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
-  const timersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+  const dialog = useSyncExternalStore(watchDialogs, topDialog)
 
   const removeToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id))
@@ -151,11 +180,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           typeof keyOrId === 'string' ? t.key === keyOrId : t.id === keyOrId,
         )
         if (!target || target.leaving) return prev
-        const timer = timersRef.current.get(target.id)
-        if (timer) {
-          clearTimeout(timer)
-          timersRef.current.delete(target.id)
-        }
         setTimeout(() => removeToast(target.id), EXIT_MS)
         return prev.map((t) => (t.id === target.id ? { ...t, leaving: true } : t))
       })
@@ -165,7 +189,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback(
     (type: ToastType, message: string, options: ToastOptions = {}) => {
-      const { duration, persistent, dedupe = true, key, action } = options
+      // An empty message is one there is no need to show.
+      if (!message) return
+      const { persistent = false, dedupe = true, key, action } = options
       const id = nextId++
 
       setToasts((prev) => {
@@ -179,20 +205,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           const existing = prev.find((t) => !t.leaving && t.key === key)
           if (existing) {
             return prev.map((t) =>
-              t.id === existing.id ? { ...t, message, action } : t,
+              t.id === existing.id ? { ...t, message, action, persistent } : t,
             )
           }
         }
-        return [...prev, { id, key, type, message, action, leaving: false }]
+        return [...prev, { id, key, type, message, action, persistent, leaving: false }]
       })
-
-      const effectiveDuration = persistent ? null : (duration ?? DEFAULT_DURATION[type])
-      if (effectiveDuration != null) {
-        const timer = setTimeout(() => dismiss(id), effectiveDuration)
-        timersRef.current.set(id, timer)
-      }
     },
-    [dismiss],
+    [],
   )
 
   const api = useMemo<ToastApi>(
@@ -206,29 +226,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [show, dismiss],
   )
 
-  useEffect(() => {
-    const timers = timersRef.current
-    return () => {
-      timers.forEach(clearTimeout)
-      timers.clear()
-    }
-  }, [])
-
   return (
     <ToastContext value={api}>
       {children}
       {createPortal(
         <div
-          className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[9999] flex flex-col items-stretch gap-2 pointer-events-none"
+          // Bottom centre: clear of header actions, row buttons and form buttons.
+          className="fixed bottom-4 inset-x-4 mx-auto max-w-md z-[9999] flex flex-col items-stretch gap-2 pointer-events-none"
           role="region"
           aria-label="Notifications"
           aria-live="polite"
         >
           {toasts.map((t) => (
-            <ToastCard key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
+            <ToastCard key={t.id} toast={t} dismiss={dismiss} />
           ))}
         </div>,
-        document.body,
+        dialog ?? document.body,
       )}
     </ToastContext>
   )

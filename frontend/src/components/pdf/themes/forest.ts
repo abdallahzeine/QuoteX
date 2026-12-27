@@ -16,8 +16,6 @@ export const forestTheme: PdfcnTheme = {
     mutedForeground: "#4d7c5f",
     primary: "#15803d",
     primaryForeground: "#ffffff",
-    success: "#15803d",
-    warning: "#d97706",
   },
   spacing: {
     page: {

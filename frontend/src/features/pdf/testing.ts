@@ -45,16 +45,11 @@ const ALL_FIELDS = {
   'totals.subtotal': 'Subtotal',
   'totals.tax': 'Tax',
   'totals.total': 'Total',
-  'payment.method': 'Payment method',
-  'payment.reference': 'Payment reference',
-  'payment.paid_date': 'Paid on',
 } as const
 
 const HEADINGS: Record<DocumentType, [string, string, string]> = {
   quote: ['Quotation', 'Quote no.', 'Prepared for'],
-  sales_order: ['Sales Order', 'Order no.', 'Sold to'],
   delivery_note: ['Delivery Note', 'Delivery no.', 'Deliver to'],
-  invoice: ['Invoice', 'Invoice no.', 'Bill to'],
 }
 
 const STYLE: TemplateStyle = {
@@ -73,12 +68,8 @@ const STYLE: TemplateStyle = {
 export function factoryConfig(type: DocumentType): TemplateConfig {
   const [title, numberLabel, customerLabel] = HEADINGS[type]
   const delivery = type === 'delivery_note'
-  const invoice = type === 'invoice'
   const quote = type === 'quote'
-  const hidden = new Set([
-    ...(type === 'quote' ? ['doc.reference'] : []),
-    ...(quote || invoice ? [] : ['doc.due_date']),
-  ])
+  const hidden = new Set([quote ? 'doc.reference' : 'doc.due_date'])
   const fields = Object.fromEntries(
     Object.entries(ALL_FIELDS).map(([id, label]) => [
       id,
@@ -86,12 +77,11 @@ export function factoryConfig(type: DocumentType): TemplateConfig {
     ]),
   ) as TemplateConfig['fields']
   const sections = (
-    ['header', 'customer', 'items', 'totals', 'payment_status', 'terms', 'signature', 'footer'] as const
+    ['header', 'customer', 'items', 'totals', 'terms', 'signature', 'footer'] as const
   ).map((id) => ({
     id,
     visible:
       id === 'totals' ? !delivery
-      : id === 'payment_status' ? invoice
       : id === 'terms' ? !delivery
       : id === 'signature' ? delivery
       : true,
@@ -121,12 +111,8 @@ export function factoryConfig(type: DocumentType): TemplateConfig {
     custom_blocks: [],
     style: { ...STYLE },
     currency: '',
-    due_days: quote ? 14 : invoice ? 30 : null,
-    terms_text: quote
-      ? 'This quote is valid for {days} days from the issue date.'
-      : invoice
-        ? 'Payment is due within {days} days of the invoice date.'
-        : '',
+    due_days: quote ? 14 : null,
+    terms_text: quote ? 'This quote is valid for {days} days from the issue date.' : '',
     footer_text: '',
     watermark: '',
     signature_labels: ['Received by', 'Signature', 'Date'],
@@ -135,7 +121,7 @@ export function factoryConfig(type: DocumentType): TemplateConfig {
 
 /** The factory template and sample model of a type, changed by `edit`. */
 export function sampleInput(
-  type: DocumentType = 'invoice',
+  type: DocumentType = 'quote',
   edit?: (config: TemplateConfig, model: PdfDocumentModel) => void,
 ): PdfRenderInput {
   const input = { config: factoryConfig(type), model: sampleModelFor(type) }

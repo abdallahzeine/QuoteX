@@ -1,10 +1,9 @@
-type StatusTone = 'neutral' | 'info' | 'success' | 'error'
+type StatusTone = 'neutral' | 'info' | 'success'
 
 const toneClasses: Record<StatusTone, string> = {
   neutral: 'bg-quotex-bg text-quotex-text-muted border-quotex-border',
   info: 'bg-primary/10 text-primary border-primary/20',
   success: 'bg-quotex-success/10 text-quotex-success border-quotex-success/20',
-  error: 'bg-quotex-error/10 text-quotex-error border-quotex-error/20',
 }
 
 type StatusBadgeProps = {

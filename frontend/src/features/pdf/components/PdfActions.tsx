@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Company } from '../../../api/companies'
 import type { DocumentType } from '../../../api/printTemplates'
 import { btnPrimary, btnSecondary } from '../../../components/ui/classes'
 import { useToast } from '../../../components/ui/ToastProvider'
@@ -7,26 +6,22 @@ import type { PdfDocumentModel, PdfRenderInput } from '../types'
 import { downloadPdf } from './pdfOutput'
 import { PdfPreviewDialog } from './PdfPreviewDialog'
 import { renderDocument, renderErrorMessage } from './renderDocument'
-import { useCompany } from './useCompany'
 import { usePdfPrint } from './usePdfPrint'
 import { usePrintConfig } from './usePrintConfig'
 
 type PdfActionsProps = {
   documentType: DocumentType
-  /** Company recorded on the document, if any. */
-  companyId: number | null
   /** Turns the loaded document into what the PDF shows. */
-  toModel: (company: Company | null) => PdfDocumentModel
-  /** Heading of the preview, for example "Invoice INV-0001". */
+  toModel: () => PdfDocumentModel
+  /** Heading of the preview, for example "Quote #12". */
   title: string
 }
 
 type Action = 'download' | 'print'
 
-export function PdfActions({ documentType, companyId, toModel, title }: PdfActionsProps) {
+export function PdfActions({ documentType, toModel, title }: PdfActionsProps) {
   const toast = useToast()
-  const { config, error, loading: configLoading, retry } = usePrintConfig(documentType)
-  const { company, loading: companyLoading } = useCompany(companyId)
+  const { config, error, loading, retry } = usePrintConfig(documentType)
   const { print, notice } = usePdfPrint()
   const [busy, setBusy] = useState<Action | null>(null)
   const [preview, setPreview] = useState<PdfRenderInput | null>(null)
@@ -45,7 +40,6 @@ export function PdfActions({ documentType, companyId, toModel, title }: PdfActio
     )
   }
 
-  const loading = configLoading || companyLoading
   const disabled = loading || !config || busy !== null
 
   async function run(action: Action) {
@@ -54,7 +48,7 @@ export function PdfActions({ documentType, companyId, toModel, title }: PdfActio
     running.current = controller
     setBusy(action)
     try {
-      const input = { config, model: toModel(company) }
+      const input = { config, model: toModel() }
       const { bytes, fileName } = await renderDocument(input, controller.signal)
       if (controller.signal.aborted) return
       if (action === 'download') downloadPdf(bytes, fileName)
@@ -71,7 +65,7 @@ export function PdfActions({ documentType, companyId, toModel, title }: PdfActio
   function openPreview() {
     if (!config) return
     try {
-      setPreview({ config, model: toModel(company) })
+      setPreview({ config, model: toModel() })
     } catch (failure) {
       toast.error(renderErrorMessage(failure), { dedupe: false })
     }

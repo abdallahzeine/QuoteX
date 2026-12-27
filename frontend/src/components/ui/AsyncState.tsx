@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { useToast } from './ToastProvider'
+import type { ReactNode } from 'react'
+import { LoadError } from './LoadError'
 
 type AsyncStateProps = {
   loading?: boolean
@@ -22,19 +22,6 @@ export function AsyncState({
   onRetry,
   className = '',
 }: AsyncStateProps) {
-  const toast = useToast()
-  const lastError = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (!error) {
-      lastError.current = null
-      return
-    }
-    if (error === lastError.current) return
-    lastError.current = error
-    toast.error(error)
-  }, [error, toast])
-
   if (loading) {
     return (
       <div
@@ -48,23 +35,7 @@ export function AsyncState({
     )
   }
 
-  if (error) {
-    return (
-      <div className={`space-y-3 ${className}`.trim()}>
-        {onRetry ? (
-          <div className="text-center">
-            <button
-              type="button"
-              onClick={onRetry}
-              className="btn btn-sm border border-quotex-border text-quotex-text hover:bg-quotex-bg"
-            >
-              Retry
-            </button>
-          </div>
-        ) : null}
-      </div>
-    )
-  }
+  if (error) return <LoadError message={error} onRetry={onRetry} />
 
   if (empty) {
     return (

@@ -1,36 +1,30 @@
 import { btnPrimary, btnSecondary, inputClass } from '../../../components/ui/classes'
+import { useDraft } from '../../../shared/listParams'
 import CustomerFilterPicker from '../../customers/components/CustomerFilterPicker'
 
-type AppliedFilters = {
+export type QuoteListFilters = {
+  customer_id: string
+  /** Name of the chosen customer, for the labels. */
   customer: string
   date_from: string
   date_to: string
 }
 
+const NO_FILTERS: QuoteListFilters = { customer_id: '', customer: '', date_from: '', date_to: '' }
+
 type Props = {
-  customer: string
-  dateFrom: string
-  dateTo: string
-  applied: AppliedFilters
-  onCustomerChange: (value: string) => void
-  onDateFromChange: (value: string) => void
-  onDateToChange: (value: string) => void
-  onApply: () => void
-  onClear: () => void
+  applied: QuoteListFilters
+  onApply: (filters: QuoteListFilters) => void
 }
 
-export function QuoteFilters({
-  customer,
-  dateFrom,
-  dateTo,
-  applied,
-  onCustomerChange,
-  onDateFromChange,
-  onDateToChange,
-  onApply,
-  onClear,
-}: Props) {
-  const hasFilters = !!(applied.customer || applied.date_from || applied.date_to)
+export function QuoteFilters({ applied, onApply }: Props) {
+  const [draft, setDraft] = useDraft(applied)
+  const hasFilters = !!(applied.customer_id || applied.date_from || applied.date_to)
+
+  function onClear() {
+    setDraft(NO_FILTERS)
+    onApply(NO_FILTERS)
+  }
 
   return (
     <>
@@ -40,7 +34,16 @@ export function QuoteFilters({
             <label className="label">
               <span className="label-text text-quotex-text font-medium">Filter by Customer</span>
             </label>
-            <CustomerFilterPicker value={customer} onChange={onCustomerChange} />
+            <CustomerFilterPicker
+              value={draft.customer}
+              onChange={(chosen) =>
+                setDraft({
+                  ...draft,
+                  customer_id: chosen ? String(chosen.id) : '',
+                  customer: chosen?.name ?? '',
+                })
+              }
+            />
           </div>
           <div className="flex-1 w-full min-w-0">
             <label className="label" htmlFor="filter-from">
@@ -49,8 +52,8 @@ export function QuoteFilters({
             <input
               id="filter-from"
               type="date"
-              value={dateFrom}
-              onChange={(e) => onDateFromChange(e.target.value)}
+              value={draft.date_from}
+              onChange={(e) => setDraft({ ...draft, date_from: e.target.value })}
               className={inputClass}
             />
           </div>
@@ -61,15 +64,15 @@ export function QuoteFilters({
             <input
               id="filter-to"
               type="date"
-              value={dateTo}
-              onChange={(e) => onDateToChange(e.target.value)}
+              value={draft.date_to}
+              onChange={(e) => setDraft({ ...draft, date_to: e.target.value })}
               className={inputClass}
             />
           </div>
           <div className="flex gap-2 w-full lg:w-auto">
             <button
               type="button"
-              onClick={onApply}
+              onClick={() => onApply(draft)}
               className={`${btnPrimary} flex-1 lg:flex-none`}
             >
               Filter

@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { btnDanger, btnPrimary, btnSecondary, inputClass } from '../components/ui/classes'
 import { useToast } from '../components/ui/ToastProvider'
 import { apiErrorMessage } from '../shared/apiError'
+import { useListParams, useSearchBox } from '../shared/listParams'
 import { ProductTable } from '../features/products/components/ProductTable'
 
 export default function ProductsPage() {
@@ -21,17 +22,18 @@ export default function ProductsPage() {
   const navigate = useNavigate()
   const toast = useToast()
   const imported = (location.state as { imported?: number } | null)?.imported
+  const { get, page, update } = useListParams()
+  const query = get('search')
+  const [search, setSearch] = useSearchBox(query, (q) => update({ search: q }, { replace: true }), 500)
   const [data, setData] = useState<ProductListResponse | null>(null)
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [bulkOpen, setBulkOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
   const loadSeq = useRef(0)
-  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
     if (imported == null) return
@@ -39,23 +41,13 @@ export default function ProductsPage() {
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
   }, [imported, location.pathname, location.search, navigate, toast])
 
-  useEffect(() => {
-    if (debounce.current) clearTimeout(debounce.current)
-    debounce.current = setTimeout(() => {
-      setDebouncedSearch(search)
-      setPage(1)
-    }, 500)
-    return () => {
-      if (debounce.current) clearTimeout(debounce.current)
-    }
-  }, [search])
-
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
     setLoading(true)
+    setLoadError(null)
     try {
       const res = await fetchProducts({
-        search: debouncedSearch || undefined,
+        search: query || undefined,
         page,
       })
       if (seq !== loadSeq.current) return
@@ -63,12 +55,13 @@ export default function ProductsPage() {
       setSelected(new Set())
     } catch (err) {
       if (seq !== loadSeq.current) return
-      toast.error(apiErrorMessage(err, 'Failed to load products.'))
+      setLoadError(apiErrorMessage(err, 'Failed to load products.'))
       setData(null)
+      setSelected(new Set())
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [debouncedSearch, page, toast])
+  }, [query, page])
 
   useEffect(() => {
     let cancelled = false
@@ -99,13 +92,14 @@ export default function ProductsPage() {
   async function onDeleteOne() {
     if (!deleteTarget) return
     setBusy(true)
+    setDeleteError(null)
     try {
       await deleteProduct(deleteTarget.id)
       toast.success('Product deleted successfully.')
       setDeleteTarget(null)
       await load()
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Failed to delete product.'))
+      setDeleteError(apiErrorMessage(err, 'Failed to delete product.'))
     } finally {
       setBusy(false)
     }
@@ -208,8 +202,7 @@ export default function ProductsPage() {
             type="button"
             onClick={() => {
               setSearch('')
-              setDebouncedSearch('')
-              setPage(1)
+              update({ search: '' })
             }}
             className={btnSecondary}
           >
@@ -221,14 +214,20 @@ export default function ProductsPage() {
       <Panel>
         <ProductTable
           products={results}
+          total={data?.count ?? 0}
+          error={loadError}
+          onRetry={() => void load()}
           selected={selected}
           loading={loading}
           hasLoaded={Boolean(data)}
-          search={debouncedSearch}
+          search={query}
           busy={busy}
           onToggleAll={toggleAll}
           onToggleOne={toggleOne}
-          onDelete={setDeleteTarget}
+          onDelete={(product) => {
+            setDeleteError(null)
+            setDeleteTarget(product)
+          }}
         />
       </Panel>
 
@@ -238,7 +237,7 @@ export default function ProductsPage() {
           numPages={data.num_pages}
           hasPrevious={data.has_previous}
           hasNext={data.has_next}
-          onPageChange={setPage}
+          onPageChange={(next) => update({ page: next })}
           startIndex={data.start_index}
           endIndex={data.end_index}
           count={data.count}
@@ -250,6 +249,7 @@ export default function ProductsPage() {
         title="Delete Product"
         confirmLabel="Delete Product"
         busy={busy}
+        error={deleteError}
         onConfirm={() => void onDeleteOne()}
         onCancel={() => setDeleteTarget(null)}
       >
@@ -265,7 +265,8 @@ export default function ProductsPage() {
         onConfirm={() => void onBulkDelete()}
         onCancel={() => setBulkOpen(false)}
       >
-        Are you sure you want to delete the selected products? This action cannot be undone.
+        Are you sure you want to delete the {selected.size} selected products? This action cannot
+        be undone.
       </ConfirmDialog>
     </div>
   )

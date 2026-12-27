@@ -16,8 +16,6 @@ export const modernTheme: PdfcnTheme = {
     mutedForeground: "#64748b",
     primary: "#334155",
     primaryForeground: "#ffffff",
-    success: "#22c55e",
-    warning: "#f59e0b",
   },
   spacing: {
     page: {

@@ -10,11 +10,15 @@ The transfer is driven by the ``legacy_transfer_app`` Tkinter UI / the
 """
 
 import hashlib
+import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.test import TestCase
 
+from backend.models import DeliveryNote, DeliveryNoteItem, Product, Quote
 from backend.services import legacy_import
 
 # Locate the legacy QuoteX 0.2 DB wherever it lives (env override, project
@@ -79,3 +83,51 @@ class LegacyImportServiceTests(TestCase):
     def test_unknown_mode_raises(self):
         with self.assertRaises(legacy_import.LegacyImportError):
             legacy_import.run_import(LEGACY_DB, mode="bogus")
+
+
+# The old app's tables, holding made-up rows.
+_OLD_SCHEMA = """
+CREATE TABLE backend_company (
+    id INTEGER PRIMARY KEY, name, email, phone, tax_code, commercial_registration,
+    street, building, area, post_code, add_no, country, city, short_address,
+    website, logo, is_active, created_at, updated_at, terms);
+CREATE TABLE backend_tax (
+    id INTEGER PRIMARY KEY, name, rate, description, is_active, created_at, updated_at);
+CREATE TABLE backend_product (
+    id INTEGER PRIMARY KEY, name, description, manfacturer, model_number,
+    cost_price, selling_price, product_type);
+CREATE TABLE backend_coustomer (id INTEGER PRIMARY KEY, name, phone);
+CREATE TABLE backend_quote (
+    id INTEGER PRIMARY KEY, created_at, quote_date, customer_profile_id, tax_rate,
+    tax_profile_id, company_profile_id);
+CREATE TABLE backend_quoteitem (
+    id INTEGER PRIMARY KEY, unit_price, quantity, total_price, product_id, quote_id);
+
+INSERT INTO backend_product VALUES (1, 'Widget', '', '', '', 10, 20, '');
+INSERT INTO backend_coustomer VALUES (1, 'Acme', '');
+INSERT INTO backend_quote VALUES (
+    1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', 1, 0, NULL, NULL);
+INSERT INTO backend_quoteitem VALUES (1, 20, 2, 40, 1, 1);
+"""
+
+
+class LegacyReplaceWithDeliveryNotesTests(TestCase):
+    def test_replace_clears_delivery_notes_and_imports_again(self):
+        with TemporaryDirectory() as folder:
+            old_db = Path(folder, "old.sqlite3")
+            with closing(sqlite3.connect(old_db)) as con:
+                con.executescript(_OLD_SCHEMA)
+            self.assertTrue(legacy_import.run_import(old_db, mode="refuse")["ok"])
+            note = DeliveryNote.objects.create(
+                delivery_number="DN-2026-0001", quote=Quote.objects.get()
+            )
+            DeliveryNoteItem.objects.create(
+                delivery_note=note, product=Product.objects.get(), quantity=2
+            )
+
+            data = legacy_import.run_import(old_db, mode="replace")
+
+        self.assertTrue(data["ok"], data)
+        self.assertEqual(Quote.objects.get().items.get().quantity, 2)
+        self.assertFalse(DeliveryNote.objects.exists())
+        self.assertFalse(DeliveryNoteItem.objects.exists())

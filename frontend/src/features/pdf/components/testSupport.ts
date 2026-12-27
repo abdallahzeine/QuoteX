@@ -29,9 +29,6 @@ const FIELD_IDS: TemplateFieldId[] = [
   'totals.subtotal',
   'totals.tax',
   'totals.total',
-  'payment.method',
-  'payment.reference',
-  'payment.paid_date',
 ]
 
 export function testConfig(documentType: DocumentType = 'quote'): TemplateConfig {
@@ -41,16 +38,7 @@ export function testConfig(documentType: DocumentType = 'quote'): TemplateConfig
     title: 'Quotation',
     number_label: 'Quote no.',
     sections: (
-      [
-        'header',
-        'customer',
-        'items',
-        'totals',
-        'payment_status',
-        'terms',
-        'signature',
-        'footer',
-      ] as const
+      ['header', 'customer', 'items', 'totals', 'terms', 'signature', 'footer'] as const
     ).map((id) => ({
       id,
       visible: true,
@@ -102,7 +90,7 @@ export function testModel(documentType: DocumentType = 'quote'): PdfDocumentMode
     documentType,
     number: 'Q-1',
     date: '2026-04-01',
-    references: [],
+    reference: '',
     company: {
       name: 'Northstar',
       email: '',
@@ -116,7 +104,6 @@ export function testModel(documentType: DocumentType = 'quote'): PdfDocumentMode
     customer: { name: 'Acme', phone: '' },
     items: [],
     totals: null,
-    payment: null,
     companyTerms: '',
     receivedBy: '',
   }

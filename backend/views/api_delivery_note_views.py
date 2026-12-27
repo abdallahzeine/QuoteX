@@ -2,7 +2,7 @@ from datetime import datetime
 
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import path
 from django.utils import timezone
@@ -10,52 +10,35 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..models import DeliveryNote, DeliveryNoteItem, DocumentCounter, Quote, SalesOrder
-from .api_payloads import PAGE_SIZE, _company_brief, _customer_brief
-
-
-def _dn_product_brief(product):
-    return {
-        "id": product.id,
-        "name": product.name,
-        "model_number": product.model_number or "",
-        "manfacturer": product.manfacturer or "",
-    }
+from ..models import DeliveryNote, DeliveryNoteItem, DocumentCounter, Quote
+from .api_payloads import (
+    MAX_DB_INT,
+    PAGE_SIZE,
+    _quote_company_payload,
+    _quote_customer_payload,
+    parse_strict_int,
+)
 
 
 def _dn_item_payload(item):
     return {
         "id": item.id,
-        "product": _dn_product_brief(item.product),
+        "product": {
+            "id": item.product_id,
+            "name": item.product_name,
+            "model_number": item.product_model_number,
+            "manfacturer": item.product_manufacturer,
+        },
         "quantity": item.quantity,
     }
 
 
-def _dn_sales_order_brief(note):
-    order = note.sales_order
-    if order is None:
-        return None
-    return {
-        "id": order.id,
-        "order_number": order.order_number,
-    }
-
-
-def _dn_quote_brief(note):
-    quote = note.quote
-    if quote is None:
-        return None
-    return {"id": quote.id}
-
-
 def _dn_list_payload(note):
-    source = note.sales_order or note.quote
     return {
         "id": note.id,
         "delivery_number": note.delivery_number,
-        "sales_order": _dn_sales_order_brief(note),
-        "quote": _dn_quote_brief(note),
-        "customer": _customer_brief(source.customer_profile),
+        "quote": {"id": note.quote_id},
+        "customer": _quote_customer_payload(note.quote),
         "status": note.status,
         "delivery_date": note.delivery_date.isoformat() if note.delivery_date else None,
         "created_at": note.created_at.isoformat() if note.created_at else None,
@@ -63,56 +46,47 @@ def _dn_list_payload(note):
 
 
 def _dn_detail_payload(note):
-    items = list(note.items.select_related("product").all())
-    source = note.sales_order or note.quote
-    company = note.sales_order.company_profile if note.sales_order else note.quote.company_profile
+    items = list(note.items.all())
     return {
         "id": note.id,
         "delivery_number": note.delivery_number,
-        "sales_order": _dn_sales_order_brief(note),
-        "quote": _dn_quote_brief(note),
-        "customer": _customer_brief(source.customer_profile),
-        "company": _company_brief(company),
+        "quote": {"id": note.quote_id},
+        "customer": _quote_customer_payload(note.quote),
+        "company": _quote_company_payload(note.quote),
         "status": note.status,
         "delivery_date": note.delivery_date.isoformat() if note.delivery_date else None,
         "received_by": note.received_by,
         "created_at": note.created_at.isoformat() if note.created_at else None,
         "items": [_dn_item_payload(i) for i in items],
-        "invoices": [
-            {
-                "id": invoice.id,
-                "invoice_number": invoice.invoice_number,
-                "status": invoice.status,
-            }
-            for invoice in note.invoices.all()
-        ],
     }
 
 
 def _dn_qs():
     return DeliveryNote.objects.select_related(
-        "sales_order__customer_profile",
-        "sales_order__company_profile",
-        "quote__customer_profile",
-        "quote__company_profile",
-    ).prefetch_related("items__product", "invoices")
+        "quote", "quote__company_profile"
+    ).prefetch_related("items")
+
+
+def _get_or_404_int(qs, obj_id):
+    if obj_id <= 0 or obj_id > MAX_DB_INT:
+        raise Http404
+    return get_object_or_404(qs, id=obj_id)
 
 
 class DeliveryNoteListView(APIView):
     def get(self, request):
-        qs = DeliveryNote.objects.select_related(
-            "sales_order__customer_profile", "quote__customer_profile"
-        )
-        customer = (request.query_params.get("customer") or "").strip()
+        qs = DeliveryNote.objects.select_related("quote")
+        customer_id = (request.query_params.get("customer_id") or "").strip()
         note_status = (request.query_params.get("status") or "").strip()
         date_from = (request.query_params.get("date_from") or "").strip()
         date_to = (request.query_params.get("date_to") or "").strip()
 
-        if customer:
-            qs = qs.filter(
-                Q(sales_order__customer_profile__name__icontains=customer)
-                | Q(quote__customer_profile__name__icontains=customer)
-            )
+        if customer_id:
+            cid = parse_strict_int(customer_id)
+            if cid is not None and 0 < cid <= MAX_DB_INT:
+                qs = qs.filter(quote__customer_profile_id=cid)
+            else:
+                qs = qs.none()
         if note_status:
             qs = qs.filter(status=note_status)
         if date_from:
@@ -142,7 +116,7 @@ class DeliveryNoteListView(APIView):
                 "has_previous": page.has_previous(),
                 "start_index": page.start_index() if paginator.count else 0,
                 "end_index": page.end_index() if paginator.count else 0,
-                "customer": customer,
+                "customer_id": customer_id,
                 "status": note_status,
                 "date_from": date_from,
                 "date_to": date_to,
@@ -152,36 +126,14 @@ class DeliveryNoteListView(APIView):
 
 class DeliveryNoteDetailView(APIView):
     def get(self, request, note_id):
-        note = get_object_or_404(_dn_qs(), id=note_id)
+        note = _get_or_404_int(_dn_qs(), note_id)
         return Response(_dn_detail_payload(note))
-
-
-class SalesOrderCreateDeliveryNoteView(APIView):
-    def post(self, request, order_id):
-        order = get_object_or_404(
-            SalesOrder.objects.prefetch_related("items__product"), id=order_id
-        )
-        with transaction.atomic():
-            note = DeliveryNote.objects.create(
-                delivery_number=DocumentCounter.next_number("DN"),
-                sales_order=order,
-            )
-            DeliveryNoteItem.objects.bulk_create(
-                [
-                    DeliveryNoteItem(
-                        delivery_note=note,
-                        product=item.product,
-                        quantity=item.quantity,
-                    )
-                    for item in order.items.all()
-                ]
-            )
-        note = get_object_or_404(_dn_qs(), id=note.id)
-        return Response(_dn_detail_payload(note), status=status.HTTP_201_CREATED)
 
 
 class DeliveryNoteDeliverView(APIView):
     def post(self, request, note_id):
+        if note_id <= 0 or note_id > MAX_DB_INT:
+            raise Http404
         received_by = request.data.get("received_by", "")
         if received_by is None:
             received_by = ""
@@ -204,12 +156,14 @@ class DeliveryNoteDeliverView(APIView):
                 {"detail": "Delivery note already delivered."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        note = get_object_or_404(_dn_qs(), id=note_id)
+        note = _get_or_404_int(_dn_qs(), note_id)
         return Response(_dn_detail_payload(note))
 
 
 class DeliveryNoteUndeliverView(APIView):
     def post(self, request, note_id):
+        if note_id <= 0 or note_id > MAX_DB_INT:
+            raise Http404
         updated = DeliveryNote.objects.filter(id=note_id, status="delivered").update(
             status="pending", delivery_date=None, received_by=""
         )
@@ -218,18 +172,33 @@ class DeliveryNoteUndeliverView(APIView):
                 {"detail": "Delivery note is already pending."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        note = get_object_or_404(_dn_qs(), id=note_id)
+        note = _get_or_404_int(_dn_qs(), note_id)
         return Response(_dn_detail_payload(note))
 
 
 class QuoteConvertToDeliveryNoteView(APIView):
-    """Free chain: create a delivery note straight from a quote."""
+    """Create a delivery note from a quote (one delivery note per quote)."""
 
     def post(self, request, quote_id):
-        quote = get_object_or_404(
-            Quote.objects.prefetch_related("items__product"), id=quote_id
-        )
         with transaction.atomic():
+            quote = _get_or_404_int(
+                Quote.objects.prefetch_related("items__product"), quote_id
+            )
+            existing = quote.delivery_notes.order_by("id").first()
+            if existing:
+                return Response(
+                    {
+                        "detail": (
+                            f"This quote already has a delivery note "
+                            f"({existing.delivery_number})."
+                        ),
+                        "delivery_note": {
+                            "id": existing.id,
+                            "delivery_number": existing.delivery_number,
+                        },
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
             note = DeliveryNote.objects.create(
                 delivery_number=DocumentCounter.next_number("DN"),
                 quote=quote,
@@ -239,25 +208,42 @@ class QuoteConvertToDeliveryNoteView(APIView):
                     DeliveryNoteItem(
                         delivery_note=note,
                         product=item.product,
+                        product_name=item.product_name or item.product.name,
+                        product_model_number=(
+                            item.product_model_number
+                            if item.product_name
+                            else (item.product.model_number or "")
+                        ),
+                        product_manufacturer=(
+                            item.product_manufacturer
+                            if item.product_name
+                            else (item.product.manfacturer or "")
+                        ),
                         quantity=item.quantity,
                     )
                     for item in quote.items.all()
                 ]
             )
-        note = get_object_or_404(_dn_qs(), id=note.id)
+        note = _get_or_404_int(_dn_qs(), note.id)
         return Response(_dn_detail_payload(note), status=status.HTTP_201_CREATED)
 
 
 class DeliveryNoteRevertView(APIView):
-    """Free chain: delete a delivery note and any invoices attached to it."""
+    """Delete a pending delivery note."""
 
     def post(self, request, note_id):
-        note = get_object_or_404(
-            DeliveryNote.objects.prefetch_related("invoices"), id=note_id
-        )
         with transaction.atomic():
-            for inv in note.invoices.all():
-                inv.delete()
+            note = _get_or_404_int(DeliveryNote, note_id)
+            if note.status == "delivered":
+                return Response(
+                    {
+                        "detail": (
+                            "Cannot delete a delivered delivery note. "
+                            "Mark it as pending first."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             note.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -272,11 +258,6 @@ urlpatterns = [
         "api/delivery-notes/<int:note_id>/",
         DeliveryNoteDetailView.as_view(),
         name="api_delivery_note_detail",
-    ),
-    path(
-        "api/sales-orders/<int:order_id>/create-delivery-note/",
-        SalesOrderCreateDeliveryNoteView.as_view(),
-        name="api_sales_order_create_delivery_note",
     ),
     path(
         "api/quotes/<int:quote_id>/convert-to-delivery-note/",

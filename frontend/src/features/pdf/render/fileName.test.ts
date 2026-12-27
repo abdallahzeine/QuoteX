@@ -19,7 +19,7 @@ describe('pdfFileName', () => {
   })
 
   it('drops control and text-reordering characters and trailing dots', () => {
-    expect(name('Invoice', 'INV-1', 'Bad\u202ename\u0007. ')).toBe('Invoice-INV-1-Bad name.pdf')
+    expect(name('Quote', 'Q-1', 'Bad\u202ename\u0007. ')).toBe('Quote-Q-1-Bad name.pdf')
   })
 
   it('leaves out empty parts and limits long ones', () => {

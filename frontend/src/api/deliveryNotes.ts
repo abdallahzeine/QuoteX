@@ -14,27 +14,14 @@ type DeliveryNoteItem = {
   quantity: number
 }
 
-type DeliveryNoteSalesOrderBrief = {
-  id: number
-  order_number: string
-  company?: QuoteCompany | null
-}
-
 type DeliveryNoteQuoteBrief = {
   id: number
-}
-
-type DeliveryNoteInvoiceBrief = {
-  id: number
-  invoice_number: string
-  status: string
 }
 
 type DeliveryNoteListItem = {
   id: number
   delivery_number: string
-  sales_order: DeliveryNoteSalesOrderBrief | null
-  quote: DeliveryNoteQuoteBrief | null
+  quote: DeliveryNoteQuoteBrief
   customer: QuoteCustomer
   status: string
   delivery_date: string | null
@@ -44,8 +31,7 @@ type DeliveryNoteListItem = {
 export type DeliveryNoteDetail = {
   id: number
   delivery_number: string
-  sales_order: DeliveryNoteSalesOrderBrief | null
-  quote: DeliveryNoteQuoteBrief | null
+  quote: DeliveryNoteQuoteBrief
   customer: QuoteCustomer
   company: QuoteCompany | null
   status: string
@@ -53,12 +39,11 @@ export type DeliveryNoteDetail = {
   received_by: string
   created_at: string | null
   items: DeliveryNoteItem[]
-  invoices: DeliveryNoteInvoiceBrief[]
 }
 
 type DeliveryNoteListParams = {
   page?: number
-  customer?: string
+  customer_id?: string
   status?: string
   date_from?: string
   date_to?: string
@@ -74,7 +59,7 @@ export type DeliveryNoteListResponse = {
   has_previous: boolean
   start_index: number
   end_index: number
-  customer: string
+  customer_id: string
   status: string
   date_from: string
   date_to: string
@@ -84,7 +69,7 @@ export function fetchDeliveryNotes(params: DeliveryNoteListParams = {}) {
   return api.get<DeliveryNoteListResponse>('/api/delivery-notes/', {
     params: {
       page: params.page,
-      customer: params.customer || undefined,
+      customer_id: params.customer_id || undefined,
       status: params.status || undefined,
       date_from: params.date_from || undefined,
       date_to: params.date_to || undefined,
@@ -96,8 +81,8 @@ export function fetchDeliveryNote(id: number) {
   return api.get<DeliveryNoteDetail>(`/api/delivery-notes/${id}/`)
 }
 
-export function createDeliveryNote(salesOrderId: number) {
-  return api.post<DeliveryNoteDetail>(`/api/sales-orders/${salesOrderId}/create-delivery-note/`)
+export function convertQuoteToDeliveryNote(quoteId: number) {
+  return api.post<DeliveryNoteDetail>(`/api/quotes/${quoteId}/convert-to-delivery-note/`)
 }
 
 export function deliverDeliveryNote(id: number, receivedBy?: string) {

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchPrintTemplate, type DocumentType, type TemplateResponse } from '../api/printTemplates'
-import { btnSecondary } from '../components/ui/classes'
+import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
-import { useToast } from '../components/ui/ToastProvider'
 import { documentName, DOCUMENT_TYPES } from '../features/pdf/editor/options'
 import { TemplateEditor } from '../features/pdf/editor/TemplateEditor'
 import { TemplateList } from '../features/pdf/editor/TemplateList'
@@ -16,9 +15,8 @@ async function loadTemplates() {
 }
 
 export default function PrintTemplatesPage() {
-  const toast = useToast()
   const [templates, setTemplates] = useState<TemplateResponse[] | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<DocumentType | null>(null)
 
@@ -30,13 +28,12 @@ export default function PrintTemplatesPage() {
       })
       .catch((error: unknown) => {
         if (cancelled) return
-        setFailed(true)
-        toast.error(apiErrorMessage(error, 'Failed to load PDF templates.'))
+        setLoadError(apiErrorMessage(error, 'Failed to load PDF templates.'))
       })
     return () => {
       cancelled = true
     }
-  }, [attempt, toast])
+  }, [attempt])
 
   const template = templates?.find((item) => item.document_type === editing)
 
@@ -67,20 +64,14 @@ export default function PrintTemplatesPage() {
         />
       ) : templates ? (
         <TemplateList templates={templates} onEdit={(item) => setEditing(item.document_type)} />
-      ) : failed ? (
-        <div className="space-y-3 py-12 text-center">
-          <p className="text-quotex-text-muted">The PDF templates didn't load.</p>
-          <button
-            type="button"
-            className={btnSecondary}
-            onClick={() => {
-              setFailed(false)
-              setAttempt((value) => value + 1)
-            }}
-          >
-            Retry
-          </button>
-        </div>
+      ) : loadError ? (
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            setLoadError(null)
+            setAttempt((value) => value + 1)
+          }}
+        />
       ) : (
         <div className="py-12 text-center" role="status" aria-label="Loading PDF templates">
           <span className="loading loading-spinner loading-md text-primary" aria-hidden />

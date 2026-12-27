@@ -6,7 +6,6 @@ import {
   toggleTaxActive,
   updateTax,
   type Tax,
-  type TaxFieldErrors,
   type TaxListResponse,
   type TaxPayload,
 } from '../api/taxes'
@@ -17,7 +16,8 @@ import { Panel } from '../components/ui/Panel'
 import { btnPrimary, btnSecondary, inputClass } from '../components/ui/classes'
 import { TaxFormDialog } from '../features/taxes/components/TaxFormDialog'
 import { TaxTable } from '../features/taxes/components/TaxTable'
-import { apiErrorMessage, parseApiError } from '../shared/apiError'
+import { apiErrorMessage, apiFieldErrors, type FieldErrors } from '../shared/apiError'
+import { useListParams, useSearchBox } from '../shared/listParams'
 import { useToast } from '../components/ui/ToastProvider'
 
 const emptyForm: TaxPayload = {
@@ -29,10 +29,10 @@ const emptyForm: TaxPayload = {
 
 export default function TaxesPage() {
   const toast = useToast()
+  const { get, page, update } = useListParams()
+  const q = get('q')
+  const [searchInput, setSearchInput] = useSearchBox(q, (next) => update({ q: next }))
   const [data, setData] = useState<TaxListResponse | null>(null)
-  const [page, setPage] = useState(1)
-  const [q, setQ] = useState('')
-  const [searchInput, setSearchInput] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
@@ -41,9 +41,10 @@ export default function TaxesPage() {
   const [editOpen, setEditOpen] = useState(false)
   const [editId, setEditId] = useState<number | null>(null)
   const [form, setForm] = useState<TaxPayload>(emptyForm)
-  const [formErrors, setFormErrors] = useState<TaxFieldErrors>({})
+  const [formErrors, setFormErrors] = useState<FieldErrors>({})
   const [submitting, setSubmitting] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<Tax | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const loadSeq = useRef(0)
 
   const load = useCallback(async () => {
@@ -114,11 +115,9 @@ export default function TaxesPage() {
       toast.success('Tax profile created.')
       closeAdd()
       if (page === 1) await load()
-      else setPage(1)
+      else update({ page: 1 })
     } catch (err) {
-      const parsed = parseApiError(err, 'Failed to create tax profile.')
-      if (Object.keys(parsed.fields).length) setFormErrors(parsed.fields)
-      else toast.error(parsed.message)
+      setFormErrors(apiFieldErrors(err, 'Failed to create tax profile.'))
     } finally {
       setSubmitting(false)
     }
@@ -140,9 +139,7 @@ export default function TaxesPage() {
       closeEdit()
       await load()
     } catch (err) {
-      const parsed = parseApiError(err, 'Failed to update tax profile.')
-      if (Object.keys(parsed.fields).length) setFormErrors(parsed.fields)
-      else toast.error(parsed.message)
+      setFormErrors(apiFieldErrors(err, 'Failed to update tax profile.'))
     } finally {
       setSubmitting(false)
     }
@@ -164,14 +161,14 @@ export default function TaxesPage() {
     if (!pendingDelete) return
     const tax = pendingDelete
     setBusyId(tax.id)
+    setDeleteError(null)
     try {
       await deleteTax(tax.id)
       toast.success('Tax profile deleted.')
       setPendingDelete(null)
       await load()
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Failed to delete tax profile.'))
-      setPendingDelete(null)
+      setDeleteError(apiErrorMessage(err, 'Failed to delete tax profile.'))
     } finally {
       setBusyId(null)
     }
@@ -179,8 +176,7 @@ export default function TaxesPage() {
 
   function onSearch(e: FormEvent) {
     e.preventDefault()
-    setPage(1)
-    setQ(searchInput.trim())
+    update({ q: searchInput.trim() })
   }
 
   const results = data?.results ?? []
@@ -247,6 +243,7 @@ export default function TaxesPage() {
         title="Delete Tax Profile"
         confirmLabel="Delete"
         busy={busyId != null && pendingDelete != null}
+        error={deleteError}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setPendingDelete(null)}
       >
@@ -273,7 +270,10 @@ export default function TaxesPage() {
           onAdd={openAdd}
           onEdit={openEdit}
           onToggle={(tax) => void onToggle(tax)}
-          onDelete={setPendingDelete}
+          onDelete={(tax) => {
+            setDeleteError(null)
+            setPendingDelete(tax)
+          }}
         />
 
         {data && (
@@ -282,7 +282,7 @@ export default function TaxesPage() {
             numPages={data.num_pages}
             hasPrevious={data.has_previous}
             hasNext={data.has_next}
-            onPageChange={setPage}
+            onPageChange={(next) => update({ page: next })}
             startIndex={data.start_index}
             endIndex={data.end_index}
             count={data.count}

@@ -33,8 +33,6 @@ export type TaxListResponse = {
   end_index: number
 }
 
-export type TaxFieldErrors = Record<string, string[]>
-
 export function fetchTaxes(params: TaxListParams = {}) {
   return api.get<TaxListResponse>('/api/taxes/', {
     params: {

@@ -18,8 +18,6 @@ export interface PdfcnTheme {
     border: string
     /** The second swatch of the theme in the editor */
     accent: string
-    success: string
-    warning: string
   }
   typography: {
     body: { fontFamily: string; fontSize: number }

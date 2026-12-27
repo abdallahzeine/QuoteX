@@ -6,7 +6,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..forms import tax_form
+from ..forms import tax_form, with_current_values
 from ..models import Tax
 
 PAGE_SIZE = 10
@@ -28,7 +28,7 @@ def _form_errors(form):
     return {k: [str(e) for e in errs] for k, errs in form.errors.items()}
 
 
-def _form_data(request):
+def _new_tax_data(request):
     """Normalize JSON body for Django ModelForm (checkbox-friendly)."""
     data = dict(request.data)
     if "is_active" not in data:
@@ -61,7 +61,7 @@ class TaxListCreateView(APIView):
         )
 
     def post(self, request):
-        form = tax_form(_form_data(request))
+        form = tax_form(_new_tax_data(request))
         if not form.is_valid():
             return Response(_form_errors(form), status=status.HTTP_400_BAD_REQUEST)
         tax = form.save()
@@ -71,7 +71,7 @@ class TaxListCreateView(APIView):
 class TaxDetailView(APIView):
     def put(self, request, tax_id):
         tax = get_object_or_404(Tax, id=tax_id)
-        form = tax_form(_form_data(request), instance=tax)
+        form = tax_form(with_current_values(tax_form, tax, request.data), instance=tax)
         if not form.is_valid():
             return Response(_form_errors(form), status=status.HTTP_400_BAD_REQUEST)
         tax = form.save()
@@ -82,12 +82,14 @@ class TaxDetailView(APIView):
 
     def delete(self, request, tax_id):
         tax = get_object_or_404(Tax, id=tax_id)
-        if tax.quotes.exists():
+        used = tax.quotes.count()
+        if used:
             return Response(
                 {
                     "detail": (
-                        f'Cannot delete tax profile "{tax.name}" '
-                        "because it is used on quotes."
+                        f'Cannot delete tax profile "{tax.name}" because it is used '
+                        f"on {used} quote{'' if used == 1 else 's'}. Pause it instead "
+                        "to stop offering it on new quotes."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,

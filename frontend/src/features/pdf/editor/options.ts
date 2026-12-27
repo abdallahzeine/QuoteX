@@ -12,9 +12,7 @@ import type {
 
 export const DOCUMENT_TYPES: { value: DocumentType; label: string }[] = [
   { value: 'quote', label: 'Quote' },
-  { value: 'sales_order', label: 'Sales Order' },
   { value: 'delivery_note', label: 'Delivery Note' },
-  { value: 'invoice', label: 'Invoice' },
 ]
 
 export function documentName(documentType: DocumentType) {
@@ -53,11 +51,6 @@ export const SECTIONS: Record<
   customer: { name: 'Customer', description: 'Who the document is for', headingHint: 'No heading' },
   items: { name: 'Items table', description: 'The line items', headingHint: 'No heading' },
   totals: { name: 'Totals', description: 'Subtotal, tax and total', headingHint: 'No heading' },
-  payment_status: {
-    name: 'Payment status',
-    description: 'Paid or unpaid, with payment details',
-    headingHint: 'Payment status',
-  },
   terms: {
     name: 'Terms',
     description: 'Company terms and the terms text',
@@ -120,14 +113,6 @@ export const FIELD_GROUPS: { title: string; fields: FieldOption[] }[] = [
       field('totals.subtotal', 'Subtotal'),
       field('totals.tax', 'Tax'),
       field('totals.total', 'Total'),
-    ],
-  },
-  {
-    title: 'Payment',
-    fields: [
-      field('payment.method', 'Payment method'),
-      field('payment.reference', 'Payment reference'),
-      field('payment.paid_date', 'Paid date'),
     ],
   },
 ]

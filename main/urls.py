@@ -11,14 +11,16 @@ there are no cross-origin concerns.
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 from django.views.static import serve as static_serve
 
+from .api import api_not_found
 from .frontend_views import serve_frontend
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('backend.urls')),  # all /api/... routes
+    re_path(r'^api(?:/|$)', api_not_found),
     # User-uploaded media is always served (desktop app needs uploads visible).
     path('media/<path:path>', static_serve,
          {'document_root': settings.MEDIA_ROOT}),

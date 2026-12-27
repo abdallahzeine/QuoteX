@@ -5,7 +5,7 @@ factory configurations are versioned in code and user-owned configurations are
 validated against these constants before they are persisted.
 """
 
-DOCUMENT_TYPES = ("quote", "sales_order", "delivery_note", "invoice")
+DOCUMENT_TYPES = ("quote", "delivery_note")
 CONFIG_VERSION = 2
 
 # Built-in sections.  ``signature`` is a renderer-owned section used by
@@ -16,7 +16,6 @@ SECTION_IDS = (
     "customer",      # customer table; label configurable per preset
     "items",         # items table
     "totals",        # subtotal/tax/total (only meaningful when prices show)
-    "payment_status",# invoice PAID/UNPAID status box
     "terms",         # terms & conditions list
     "signature",     # renderer-owned received-by/signature/date grid
     "footer",        # footer text / page number
@@ -38,16 +37,12 @@ FIELD_IDS = (
     "doc.number",
     "doc.date",
     "doc.due_date",
-    # General parent/origin document reference.  For example, this is the
-    # quote id on a sales order and the sales-order number on an invoice or DN.
+    # Origin document reference: the quote a delivery note was made from.
     "doc.reference",
     "doc.page_number",
     "totals.subtotal",
     "totals.tax",
     "totals.total",
-    "payment.method",
-    "payment.reference",
-    "payment.paid_date",
 )
 
 ITEM_COLUMN_IDS = (

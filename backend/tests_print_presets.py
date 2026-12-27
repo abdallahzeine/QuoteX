@@ -61,17 +61,13 @@ class PrintTemplateAPITests(TestCase):
         expected = {
             # title, number label, customer label, due label, due days
             "quote": ("Quotation", "Quote no.", "Prepared for", "Valid until", 14),
-            "sales_order": ("Sales Order", "Order no.", "Sold to", "Due date", None),
             "delivery_note": (
                 "Delivery Note", "Delivery no.", "Deliver to", "Due date", None
             ),
-            "invoice": ("Invoice", "Invoice no.", "Bill to", "Due date", 30),
         }
         terms = {
             "quote": "This quote is valid for {days} days from the issue date.",
-            "sales_order": "",
             "delivery_note": "",
-            "invoice": "Payment is due within {days} days of the invoice date.",
         }
         for document_type, values in expected.items():
             title, number_label, customer_label, due_label, due_days = values
@@ -93,20 +89,17 @@ class PrintTemplateAPITests(TestCase):
                 sections["signature"]["visible"], document_type == "delivery_note"
             )
             self.assertEqual(
-                sections["payment_status"]["visible"], document_type == "invoice"
-            )
-            self.assertEqual(
                 sections["totals"]["visible"], document_type != "delivery_note"
             )
             self.assertEqual(set(config["fields"]), set(FIELD_IDS))
             self.assertEqual(config["fields"]["doc.due_date"]["label"], due_label)
             self.assertEqual(
                 config["fields"]["doc.due_date"]["visible"],
-                document_type in {"quote", "invoice"},
+                document_type == "quote",
             )
             self.assertEqual(
                 config["fields"]["doc.reference"]["visible"],
-                document_type in {"sales_order", "delivery_note", "invoice"},
+                document_type == "delivery_note",
             )
             columns = by_id(config["item_columns"])
             self.assertEqual(list(columns), list(ITEM_COLUMN_IDS))
@@ -174,9 +167,9 @@ class PrintTemplateAPITests(TestCase):
         self.assertEqual(PrintPreset.objects.filter(owner=self.user).count(), 1)
 
         # Other document types are untouched: still factory defaults.
-        invoice = self.client.get(self._template_url("invoice")).json()
-        self.assertTrue(invoice["is_factory"])
-        self.assertEqual(invoice["config"]["title"], "Invoice")
+        note = self.client.get(self._template_url("delivery_note")).json()
+        self.assertTrue(note["is_factory"])
+        self.assertEqual(note["config"]["title"], "Delivery Note")
 
     def test_put_upserts_instead_of_creating_duplicates(self):
         config = self._config()
@@ -255,7 +248,7 @@ class PrintTemplateAPITests(TestCase):
         cases.append(config)
 
         config = self._config()
-        config["document_type"] = "invoice"
+        config["document_type"] = "delivery_note"
         cases.append(config)
 
         config = self._config()
@@ -401,7 +394,7 @@ class PrintTemplateAPITests(TestCase):
         cases.append(config)
 
         config = self._config()
-        del config["fields"]["payment.method"]
+        del config["fields"]["totals.tax"]
         cases.append(config)
 
         config = self._config()
@@ -496,8 +489,8 @@ class PrintTemplateAPITests(TestCase):
         self.assertTrue(fresh["sections"][0]["visible"])
         self.assertEqual(fresh["style"]["theme"], "modern")
         self.assertEqual(len(fresh["signature_labels"]), 3)
-        all_defaults = self.client.get(self._template_url("invoice")).json()["config"]
-        self.assertEqual(all_defaults, get_factory_default("invoice"))
+        all_defaults = self.client.get(self._template_url("delivery_note")).json()["config"]
+        self.assertEqual(all_defaults, get_factory_default("delivery_note"))
 
     def test_a_row_of_another_config_version_counts_as_no_customization(self):
         PrintPreset.objects.create(

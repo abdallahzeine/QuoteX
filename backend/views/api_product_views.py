@@ -1,5 +1,7 @@
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import ProtectedError, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import path
 from rest_framework import status
@@ -7,7 +9,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..forms import product_form
-from ..models import Product, QuoteItem
+from ..models import DeliveryNoteItem, Product, QuoteItem
+from .api_payloads import MAX_DB_INT, parse_strict_int
 
 PAGE_SIZE = 10
 
@@ -31,6 +34,12 @@ def _form_errors(form):
     return {field: [str(e) for e in errs] for field, errs in form.errors.items()}
 
 
+def _get_product_or_404(product_id):
+    if product_id <= 0 or product_id > MAX_DB_INT:
+        raise Http404
+    return get_object_or_404(Product, id=product_id)
+
+
 class ProductListCreateView(APIView):
     def get(self, request):
         search = request.query_params.get("search", "").strip()
@@ -38,6 +47,7 @@ class ProductListCreateView(APIView):
         if search:
             qs = qs.filter(
                 Q(name__icontains=search)
+                | Q(description__icontains=search)
                 | Q(manfacturer__icontains=search)
                 | Q(model_number__icontains=search)
             )
@@ -69,7 +79,7 @@ class ProductListCreateView(APIView):
 
 class ProductDetailView(APIView):
     def get(self, request, product_id):
-        product = get_object_or_404(Product, id=product_id)
+        product = _get_product_or_404(product_id)
         return Response(_product_payload(product))
 
     def put(self, request, product_id):
@@ -79,7 +89,7 @@ class ProductDetailView(APIView):
         return self._update(request, product_id)
 
     def _update(self, request, product_id):
-        product = get_object_or_404(Product, id=product_id)
+        product = _get_product_or_404(product_id)
         form = product_form(data=request.data, instance=product)
         if form.is_valid():
             product = form.save()
@@ -87,49 +97,115 @@ class ProductDetailView(APIView):
         return Response(_form_errors(form), status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, product_id):
-        product = get_object_or_404(Product, id=product_id)
-        if QuoteItem.objects.filter(product=product).exists():
-            return Response(
-                {
-                    "detail": (
-                        f'Cannot delete product "{product.name}" because it is '
-                        "used on one or more quotes."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        product.delete()
+        with transaction.atomic():
+            product = _get_product_or_404(product_id)
+            on_quotes = QuoteItem.objects.filter(product=product).exists()
+            on_notes = DeliveryNoteItem.objects.filter(product=product).exists()
+            if on_quotes or on_notes:
+                if on_quotes and on_notes:
+                    reason = "quotes and delivery notes"
+                elif on_quotes:
+                    reason = "one or more quotes"
+                else:
+                    reason = "one or more delivery notes"
+                return Response(
+                    {
+                        "detail": (
+                            f'Cannot delete product "{product.name}" because it is '
+                            f"used on {reason}."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                product.delete()
+            except ProtectedError:
+                return Response(
+                    {
+                        "detail": (
+                            f'Cannot delete product "{product.name}" because it is '
+                            "referenced by existing documents."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ProductBulkDeleteView(APIView):
     def post(self, request):
-        raw = request.data.get("ids") or request.data.get("selected_products") or []
-        try:
-            product_ids = [int(x) for x in raw]
-        except (TypeError, ValueError):
+        raw = request.data.get("ids")
+        if raw is None:
+            raw = request.data.get("selected_products")
+        if raw is None:
+            raw = []
+        if not isinstance(raw, list):
             return Response(
                 {"detail": "Invalid product ids."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        product_ids = []
+        for item in raw:
+            pid = parse_strict_int(item)
+            if pid is None:
+                return Response(
+                    {"detail": "Invalid product ids."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            product_ids.append(pid)
         if not product_ids:
             return Response(
                 {"detail": "No products selected for deletion."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        in_use = set(
-            QuoteItem.objects.filter(product_id__in=product_ids).values_list(
-                "product_id", flat=True
+
+        queryable = list(dict.fromkeys(pid for pid in product_ids if 0 < pid <= MAX_DB_INT))
+        with transaction.atomic():
+            existing_ids = (
+                set(Product.objects.filter(id__in=queryable).values_list("id", flat=True))
+                if queryable
+                else set()
             )
-        )
-        deletable = [pid for pid in product_ids if pid not in in_use]
-        blocked = len(product_ids) - len(deletable)
-        if deletable:
-            Product.objects.filter(id__in=deletable).delete()
+            in_use_quotes = (
+                set(
+                    QuoteItem.objects.filter(product_id__in=existing_ids).values_list(
+                        "product_id", flat=True
+                    )
+                )
+                if existing_ids
+                else set()
+            )
+            in_use_notes = (
+                set(
+                    DeliveryNoteItem.objects.filter(
+                        product_id__in=existing_ids
+                    ).values_list("product_id", flat=True)
+                )
+                if existing_ids
+                else set()
+            )
+            in_use = in_use_quotes | in_use_notes
+            deletable = existing_ids - in_use
+            if not deletable and in_use:
+                return Response(
+                    {
+                        "detail": (
+                            "Cannot delete selected product(s) because they are "
+                            "used on quotes or delivery notes."
+                        ),
+                        "deleted": 0,
+                        "blocked": len(in_use),
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            deleted_count = 0
+            if deletable:
+                _, per_model = Product.objects.filter(id__in=deletable).delete()
+                deleted_count = per_model.get(Product._meta.label, 0)
         return Response(
             {
-                "deleted": len(deletable),
-                "blocked": blocked,
+                "deleted": deleted_count,
+                "blocked": len(in_use),
             }
         )
 

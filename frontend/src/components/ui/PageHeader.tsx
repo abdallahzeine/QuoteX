@@ -16,7 +16,8 @@ export function PageHeader({ title, description, leading, children }: PageHeader
   const content = target ? (
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
       {leading ? <div className="flex-none">{leading}</div> : null}
-      <div className="min-w-0 flex-1">
+      {/* Below 16rem the actions wrap under the title instead of crushing it. */}
+      <div className="min-w-0 flex-[1_1_16rem]">
         <h1 className="break-words text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary via-primary-light to-quotex-accent">
           {title}
         </h1>
@@ -24,7 +25,7 @@ export function PageHeader({ title, description, leading, children }: PageHeader
           <p className="break-words text-sm text-quotex-text-muted">{description}</p>
         ) : null}
       </div>
-      {children ? <div className="flex flex-wrap items-center gap-3">{children}</div> : null}
+      {children ? <div className="flex max-w-full flex-wrap items-center gap-3">{children}</div> : null}
     </div>
   ) : (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

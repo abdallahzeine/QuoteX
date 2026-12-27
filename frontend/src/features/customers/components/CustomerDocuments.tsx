@@ -8,7 +8,7 @@ import { Panel } from '../../../components/ui/Panel'
 import { StatusBadge } from '../../../components/ui/StatusBadge'
 import { formatDate, formatMoney } from '../../../shared/format'
 
-type DocKind = 'quote' | 'sales-order' | 'delivery-note' | 'invoice'
+type DocKind = 'quote' | 'delivery-note'
 
 type CombinedDoc = CustomerDoc & { kind: DocKind }
 
@@ -17,15 +17,10 @@ const KIND_META: Record<
   { label: string; route: (id: number) => string }
 > = {
   quote: { label: 'Quote', route: (id) => `/quotes/${id}/` },
-  'sales-order': {
-    label: 'Sales Order',
-    route: (id) => `/sales-orders/${id}/`,
-  },
   'delivery-note': {
     label: 'Delivery Note',
     route: (id) => `/delivery-notes/${id}/`,
   },
-  invoice: { label: 'Invoice', route: (id) => `/invoices/${id}/` },
 }
 
 function statusBadge(kind: DocKind, status: string) {
@@ -36,25 +31,10 @@ function statusBadge(kind: DocKind, status: string) {
       <StatusBadge label="Active" tone="info" />
     )
   }
-  if (kind === 'sales-order') {
-    return status === 'fulfilled' ? (
-      <StatusBadge label="Fulfilled" tone="success" />
-    ) : (
-      <StatusBadge label="Confirmed" tone="info" />
-    )
-  }
-  if (kind === 'delivery-note') {
-    return status === 'delivered' ? (
-      <StatusBadge label="Delivered" tone="success" />
-    ) : (
-      <StatusBadge label="Pending" tone="neutral" />
-    )
-  }
-  // invoice
-  return status === 'paid' ? (
-    <StatusBadge label="Paid" tone="success" />
+  return status === 'delivered' ? (
+    <StatusBadge label="Delivered" tone="success" />
   ) : (
-    <StatusBadge label="Unpaid" tone="error" />
+    <StatusBadge label="Pending" tone="neutral" />
   )
 }
 
@@ -68,9 +48,7 @@ type Filter = 'all' | DocKind
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'quote', label: 'Quotes' },
-  { key: 'sales-order', label: 'Sales Orders' },
   { key: 'delivery-note', label: 'Delivery Notes' },
-  { key: 'invoice', label: 'Invoices' },
 ]
 
 export function CustomerDocuments({
@@ -82,12 +60,10 @@ export function CustomerDocuments({
 
   const all: CombinedDoc[] = [
     ...documents.quotes.map((d) => ({ ...d, kind: 'quote' as const })),
-    ...documents.sales_orders.map((d) => ({ ...d, kind: 'sales-order' as const })),
     ...documents.delivery_notes.map((d) => ({
       ...d,
       kind: 'delivery-note' as const,
     })),
-    ...documents.invoices.map((d) => ({ ...d, kind: 'invoice' as const })),
   ].sort((a, b) => {
     const da = a.date ? new Date(a.date).getTime() : 0
     const db = b.date ? new Date(b.date).getTime() : 0

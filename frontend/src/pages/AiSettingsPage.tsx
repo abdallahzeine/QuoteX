@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom'
 import { fetchAiSettings, updateAiSettings } from '../api/aiSettings'
 import { AsyncState } from '../components/ui/AsyncState'
 import { FormField } from '../components/ui/FormField'
+import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { btnPrimary, btnSecondary, inputClass } from '../components/ui/classes'
 import { useToast } from '../components/ui/ToastProvider'
 import { apiErrorMessage } from '../shared/apiError'
+import { listPath } from '../shared/listParams'
 
 const PRESETS = [
   {
@@ -72,9 +74,7 @@ export default function AiSettingsPage() {
         })
         .catch((err: unknown) => {
           if (!cancelled) {
-            const message = apiErrorMessage(err, 'Failed to load AI settings.')
-            setError(message)
-            toast.error(message)
+            setError(apiErrorMessage(err, 'Failed to load AI settings.'))
           }
         })
         .finally(() => {
@@ -84,7 +84,7 @@ export default function AiSettingsPage() {
     return () => {
       cancelled = true
     }
-  }, [toast])
+  }, [])
 
   function applyPreset(id: PresetId) {
     setPreset(id)
@@ -125,12 +125,11 @@ export default function AiSettingsPage() {
 
   if (!loaded) {
     return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-quotex-text-muted">{error ?? 'Failed to load AI settings.'}</p>
-        <Link to="/products/" className={btnSecondary}>
+      <LoadError message={error ?? 'Failed to load AI settings.'}>
+        <Link to={listPath('/products/')} className={btnSecondary}>
           Back to Products
         </Link>
-      </div>
+      </LoadError>
     )
   }
 
@@ -246,7 +245,7 @@ export default function AiSettingsPage() {
 
           <div className="flex justify-end gap-3 pt-4 border-t border-quotex-border">
             <Link
-              to="/products/"
+              to={listPath('/products/')}
               className={btnSecondary}
             >
               Cancel

@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Company } from '../../../api/companies'
 import type { DeliveryNoteDetail } from '../../../api/deliveryNotes'
-import type { InvoiceDetail } from '../../../api/invoices'
-import type { QuoteDetail } from '../../../api/quotes'
-import type { SalesOrderDetail } from '../../../api/salesOrders'
-import {
-  deliveryNoteToPdfModel,
-  invoiceToPdfModel,
-  quoteToPdfModel,
-  salesOrderToPdfModel,
-} from '.'
+import type { QuoteCompany, QuoteDetail } from '../../../api/quotes'
+import { deliveryNoteToPdfModel, quoteToPdfModel } from '.'
 
-const company: Company = {
+const storedCompany: QuoteCompany = {
   id: 1,
   name: 'Full Co',
   email: 'full@example.com',
@@ -28,25 +20,36 @@ const company: Company = {
   city: 'Riyadh',
   short_address: 'ABCD1234',
   website: 'https://full.example',
+  full_address: '35, King Road, Center, Riyadh, 12345, Saudi Arabia',
   logo: '/media/company_logos/a.gif',
-  is_active: true,
 }
 
-const brief = {
+const briefOnlyCompany: QuoteCompany = {
   id: 1,
   name: 'Brief Co',
   email: 'brief@example.com',
   phone: '222',
   tax_code: 'TAX2',
+  commercial_registration: '',
+  terms: '',
+  street: '',
+  building: '',
+  area: '',
+  post_code: '',
+  add_no: '',
+  country: '',
   city: 'Jeddah',
+  short_address: '',
+  website: '',
   full_address: 'Somewhere, Jeddah',
+  logo: null,
 }
 
 const product = { id: 1, name: 'Sensor', model_number: 'S-1', manfacturer: 'Acme' }
 const customer = { id: 2, name: 'Customer', phone: '333' }
 const priced = {
   tax_profile: { id: 1, name: 'VAT', rate: '0.1500', percentage: 15 },
-  tax_rate: '0.0000',
+  tax_rate: '0.1500',
   effective_tax_rate: '0.1500',
   effective_tax_rate_percentage: 15.000000000000002,
   tax_display_name: 'VAT',
@@ -60,59 +63,31 @@ const quote = {
   ...priced,
   id: 42,
   customer,
-  company: brief,
+  company: storedCompany,
   quote_date: '2026-03-14T10:00:00Z',
   created_at: '2026-03-15T10:00:00Z',
+  updated_at: '2026-03-15T10:00:00Z',
   items: [item],
 } as unknown as QuoteDetail
-
-const order = {
-  ...priced,
-  id: 3,
-  order_number: 'SO-3',
-  quote: { id: 42 },
-  customer,
-  company: brief,
-  created_at: '2026-03-16T10:00:00Z',
-  items: [item],
-} as unknown as SalesOrderDetail
 
 const note = {
   id: 4,
   delivery_number: 'DN-4',
-  sales_order: { id: 3, order_number: 'SO-3' },
   quote: { id: 42 },
   customer,
-  company: brief,
+  company: storedCompany,
   created_at: '2026-03-17T10:00:00Z',
   received_by: 'Sam',
   items: [{ id: 9, product, quantity: 2 }],
 } as unknown as DeliveryNoteDetail
 
-const invoice = {
-  ...priced,
-  id: 5,
-  invoice_number: 'INV-5',
-  sales_order: { id: 3, order_number: 'SO-3' },
-  quote: { id: 42 },
-  delivery_note: { id: 4, delivery_number: 'DN-4' },
-  customer,
-  company: brief,
-  status: 'paid',
-  paid_at: '2026-03-20T10:00:00Z',
-  payment_method: 'Cash',
-  payment_reference: 'R-1',
-  created_at: '2026-03-18T10:00:00Z',
-  items: [item],
-} as unknown as InvoiceDetail
-
 describe('adapters', () => {
-  it('maps a quote, numbered by its bare id', () => {
-    expect(quoteToPdfModel(quote, company)).toEqual({
+  it('maps a quote using its stored company snapshot and live logo', () => {
+    expect(quoteToPdfModel(quote)).toEqual({
       documentType: 'quote',
       number: '42',
       date: '2026-03-14T10:00:00Z',
-      references: [],
+      reference: '',
       company: {
         name: 'Full Co',
         email: 'full@example.com',
@@ -136,20 +111,19 @@ describe('adapters', () => {
         },
       ],
       totals: { subtotal: '100.00', taxLabel: 'VAT 15%', taxAmount: '15.00', total: '115.00' },
-      payment: null,
       companyTerms: 'Company terms',
       receivedBy: '',
     })
   })
 
-  it('falls back to the brief company on the document', () => {
-    const model = quoteToPdfModel(quote, null)
+  it('falls back to full_address when structured address parts are empty', () => {
+    const model = quoteToPdfModel({ ...quote, company: briefOnlyCompany })
     expect(model.company).toEqual({
       name: 'Brief Co',
       email: 'brief@example.com',
       phone: '222',
       website: '',
-      address: 'Somewhere, Jeddah',
+      address: 'Jeddah',
       taxCode: 'TAX2',
       commercialRegistration: '',
       logoUrl: null,
@@ -158,46 +132,30 @@ describe('adapters', () => {
   })
 
   it('copes with a document that has no company at all', () => {
-    const model = quoteToPdfModel({ ...quote, company: null }, null)
+    const model = quoteToPdfModel({ ...quote, company: null })
     expect(model.company.name).toBe('')
     expect(model.company.address).toBe('')
   })
 
-  it('references where each document came from', () => {
-    expect(salesOrderToPdfModel(order, company).references).toEqual(['Quote 42'])
-    expect(deliveryNoteToPdfModel(note, company).references).toEqual(['SO-3'])
-    expect(deliveryNoteToPdfModel({ ...note, sales_order: null }, company).references).toEqual([
-      'Quote 42',
-    ])
-    expect(invoiceToPdfModel(invoice, company).references).toEqual(['SO-3', 'DN-4'])
-    expect(
-      invoiceToPdfModel({ ...invoice, sales_order: null, delivery_note: null }, company).references,
-    ).toEqual(['Quote 42'])
+  it('references the quote a delivery note came from', () => {
+    expect(deliveryNoteToPdfModel(note).reference).toBe('Quote 42')
   })
 
   it('leaves prices and totals off a delivery note and keeps the receiver', () => {
-    const model = deliveryNoteToPdfModel(note, company)
+    const model = deliveryNoteToPdfModel(note)
     expect(model.totals).toBeNull()
     expect(model.items[0]).not.toHaveProperty('unitPrice')
     expect(model.receivedBy).toBe('Sam')
   })
 
-  it('carries the payment of an invoice', () => {
-    expect(invoiceToPdfModel(invoice, company).payment).toEqual({
-      status: 'paid',
-      method: 'Cash',
-      reference: 'R-1',
-      paidAt: '2026-03-20T10:00:00Z',
-    })
-  })
-
   it.each([
     [{}, 'VAT 15%'],
+    [{ tax_profile: null, tax_display_name: 'VAT', effective_tax_rate_percentage: 15 }, 'VAT 15%'],
     [{ tax_profile: null, tax_display_name: 'Manual Rate (5.00%)', effective_tax_rate_percentage: 5 }, '5%'],
     [{ tax_display_name: 'Manual Rate (7.5000%)', effective_tax_rate_percentage: 7.5 }, '7.5%'],
     [{ tax_display_name: 'Zero rated', effective_tax_rate_percentage: 0 }, 'Zero rated 0%'],
     [{ tax_profile: null, tax_display_name: 'Manual Rate (0.00%)', effective_tax_rate_percentage: 0 }, null],
   ])('words the tax of %o as %s', (change, label) => {
-    expect(quoteToPdfModel({ ...quote, ...change }, null).totals?.taxLabel).toBe(label)
+    expect(quoteToPdfModel({ ...quote, ...change }).totals?.taxLabel).toBe(label)
   })
 })

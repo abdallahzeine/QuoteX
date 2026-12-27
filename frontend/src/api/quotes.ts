@@ -7,13 +7,24 @@ export type QuoteCustomer = {
 }
 
 export type QuoteCompany = {
-  id: number
+  id: number | null
   name: string
   email: string
   phone: string
   tax_code: string
+  commercial_registration: string
+  terms: string
+  street: string
+  building: string
+  area: string
+  post_code: string
+  add_no: string
+  country: string
   city: string
+  short_address: string
+  website: string
   full_address: string
+  logo: string | null
 }
 
 export type QuoteTaxProfile = {
@@ -53,11 +64,8 @@ export type QuoteListItem = {
   created_at: string | null
   total: string
   status: string
-}
-
-type QuoteSalesOrderBrief = {
-  id: number
-  order_number: string
+  /** Has a delivery note: can't be edited or deleted. */
+  locked: boolean
 }
 
 type QuoteDeliveryNoteBrief = {
@@ -66,18 +74,10 @@ type QuoteDeliveryNoteBrief = {
   status: string
 }
 
-type QuoteInvoiceBrief = {
-  id: number
-  invoice_number: string
-  status: string
-}
-
 export type QuoteDetail = {
   id: number
   status: string
-  sales_order: QuoteSalesOrderBrief | null
   delivery_notes: QuoteDeliveryNoteBrief[]
-  invoices: QuoteInvoiceBrief[]
   customer: QuoteCustomer
   company: QuoteCompany | null
   tax_profile: QuoteTaxProfile | null
@@ -87,6 +87,7 @@ export type QuoteDetail = {
   tax_display_name: string
   quote_date: string | null
   created_at: string | null
+  updated_at: string | null
   items: QuoteItem[]
   subtotal: string
   tax_amount: string
@@ -107,12 +108,13 @@ export type QuoteWritePayload = {
   customer: number
   company_profile?: number | null
   tax_profile?: number | null
+  updated_at?: string | null
   items: QuoteItemPayload[]
 }
 
 type QuoteListParams = {
   page?: number
-  customer?: string
+  customer_id?: string
   date_from?: string
   date_to?: string
 }
@@ -127,7 +129,7 @@ export type QuoteListResponse = {
   has_previous: boolean
   start_index: number
   end_index: number
-  customer: string
+  customer_id: string
   date_from: string
   date_to: string
 }
@@ -143,7 +145,7 @@ export function fetchQuotes(params: QuoteListParams = {}) {
   return api.get<QuoteListResponse>('/api/quotes/', {
     params: {
       page: params.page,
-      customer: params.customer || undefined,
+      customer_id: params.customer_id || undefined,
       date_from: params.date_from || undefined,
       date_to: params.date_to || undefined,
     },
@@ -166,18 +168,26 @@ export function deleteQuote(id: number) {
   return api.delete(`/api/quotes/${id}/`)
 }
 
+export function acceptQuote(id: number) {
+  return api.post<QuoteDetail>(`/api/quotes/${id}/accept/`)
+}
+
+export function unacceptQuote(id: number) {
+  return api.post<QuoteDetail>(`/api/quotes/${id}/unaccept/`)
+}
+
 export function fetchQuoteFormOptions() {
   return api.get<QuoteFormOptions>('/api/quotes/form-options/')
 }
 
 export function searchQuoteCustomers(search?: string) {
-  return api.get<{ results: QuoteCustomer[] }>('/api/quotes/selectors/customers/', {
+  return api.get<{ results: QuoteCustomer[]; total: number }>('/api/quotes/selectors/customers/', {
     params: { search: search || undefined },
   })
 }
 
 export function searchQuoteProducts(params?: { search?: string; manufacturer?: string }) {
-  return api.get<{ results: QuoteProduct[] }>('/api/quotes/selectors/products/', {
+  return api.get<{ results: QuoteProduct[]; total: number }>('/api/quotes/selectors/products/', {
     params: {
       search: params?.search || undefined,
       manufacturer: params?.manufacturer || undefined,

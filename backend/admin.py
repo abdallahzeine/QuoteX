@@ -3,17 +3,12 @@ from django.contrib import admin
 from .models import (
     Company,
     Coustomer,
-    CustomerAction,
     DeliveryNote,
     DeliveryNoteItem,
-    Invoice,
-    InvoiceItem,
     Product,
     PrintPreset,
     Quote,
     QuoteItem,
-    SalesOrder,
-    SalesOrderItem,
     Tax,
     UserAISettings,
 )
@@ -45,20 +40,6 @@ class CustomerAdmin(admin.ModelAdmin):
     search_fields = ("name", "phone")
 
 
-class CustomerActionInline(admin.TabularInline):
-    model = CustomerAction
-    extra = 0
-
-
-@admin.register(CustomerAction)
-class CustomerActionAdmin(admin.ModelAdmin):
-    list_display = ("title", "customer", "done", "due_date", "created_at")
-    list_filter = ("done",)
-    search_fields = ("title", "customer__name", "note")
-    readonly_fields = ("created_at", "updated_at")
-    autocomplete_fields = ("customer",)
-
-
 @admin.register(Tax)
 class TaxAdmin(admin.ModelAdmin):
     list_display = ("name", "rate", "is_active")
@@ -68,89 +49,104 @@ class TaxAdmin(admin.ModelAdmin):
 class QuoteItemInline(admin.TabularInline):
     model = QuoteItem
     extra = 0
-
-
-@admin.register(Quote)
-class QuoteAdmin(admin.ModelAdmin):
-    list_display = ("id", "customer_profile", "quote_date", "status", "created_at")
-    list_filter = ("created_at",)
-    search_fields = ("customer_profile__name",)
-    inlines = [QuoteItemInline]
-
-
-class SalesOrderItemInline(admin.TabularInline):
-    model = SalesOrderItem
-    extra = 0
     can_delete = False
-    readonly_fields = ("product", "unit_price", "cost_price", "quantity", "total_price")
+    readonly_fields = (
+        "product",
+        "product_name",
+        "product_model_number",
+        "product_manufacturer",
+        "unit_price",
+        "cost_price",
+        "quantity",
+        "total_price",
+    )
 
     def has_add_permission(self, request, obj=None):
         return False
 
+    def has_change_permission(self, request, obj=None):
+        return False
 
-@admin.register(SalesOrder)
-class SalesOrderAdmin(admin.ModelAdmin):
-    list_display = ("order_number", "customer_profile", "status", "created_at")
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Quote)
+class QuoteAdmin(admin.ModelAdmin):
+    list_display = ("id", "customer_name", "quote_date", "status", "created_at", "updated_at")
     list_filter = ("status", "created_at")
-    search_fields = ("order_number", "customer_profile__name")
-    # Price lock: only the status transition is editable; everything else readonly.
+    search_fields = ("customer_name", "customer_profile__name")
     readonly_fields = (
-        "order_number",
-        "quote",
         "company_profile",
+        "company_snapshot",
         "customer_profile",
+        "customer_name",
+        "customer_phone",
         "tax_profile",
+        "tax_name",
         "tax_rate",
+        "status",
+        "quote_date",
         "created_at",
+        "updated_at",
     )
-    inlines = [SalesOrderItemInline]
+    inlines = [QuoteItemInline]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class DeliveryNoteItemInline(admin.TabularInline):
     model = DeliveryNoteItem
     extra = 0
     can_delete = False
-    readonly_fields = ("product", "quantity")
+    readonly_fields = (
+        "product",
+        "product_name",
+        "product_model_number",
+        "product_manufacturer",
+        "quantity",
+    )
 
     def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False
 
 
 @admin.register(DeliveryNote)
 class DeliveryNoteAdmin(admin.ModelAdmin):
-    list_display = ("delivery_number", "sales_order", "status", "delivery_date")
+    list_display = ("delivery_number", "quote", "status", "delivery_date")
     list_filter = ("status", "created_at")
-    search_fields = ("delivery_number", "sales_order__order_number")
-    readonly_fields = ("delivery_number", "sales_order", "created_at")
-    inlines = [DeliveryNoteItemInline]
-
-
-class InvoiceItemInline(admin.TabularInline):
-    model = InvoiceItem
-    extra = 0
-    can_delete = False
-    readonly_fields = ("product", "unit_price", "cost_price", "quantity", "total_price")
-
-    def has_add_permission(self, request, obj=None):
-        return False
-
-
-@admin.register(Invoice)
-class InvoiceAdmin(admin.ModelAdmin):
-    list_display = ("invoice_number", "sales_order", "status", "paid_at")
-    list_filter = ("status", "created_at")
-    search_fields = ("invoice_number", "sales_order__order_number", "customer_profile__name")
+    search_fields = ("delivery_number", "quote__customer_name")
     readonly_fields = (
-        "invoice_number",
-        "sales_order",
-        "delivery_note",
-        "company_profile",
-        "customer_profile",
-        "tax_profile",
-        "tax_rate",
+        "delivery_number",
+        "quote",
+        "status",
+        "delivery_date",
+        "received_by",
         "created_at",
     )
-    inlines = [InvoiceItemInline]
+    inlines = [DeliveryNoteItemInline]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(UserAISettings)

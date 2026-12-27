@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getCompany } from '../../../api/companies'
 import { fetchPrintTemplate } from '../../../api/printTemplates'
 import { ToastProvider } from '../../../components/ui/ToastProvider'
 import { renderPdf } from '../render/client'
@@ -12,7 +11,6 @@ import { printPdf } from './pdfOutput'
 import { loadPdfjs } from '../../../shared/pdfjs'
 import { fakePdfjs, testConfig, testModel, testResponse } from './testSupport'
 
-vi.mock('../../../api/companies', () => ({ getCompany: vi.fn() }))
 vi.mock('../../../api/printTemplates', () => ({ fetchPrintTemplate: vi.fn() }))
 vi.mock('../render/client', () => ({
   renderPdf: vi.fn(),
@@ -49,7 +47,6 @@ beforeEach(() => {
     clickedLinks.push({ href: this.href, download: this.download })
   })
   vi.mocked(fetchPrintTemplate).mockResolvedValue({ data: testResponse(config) } as never)
-  vi.mocked(getCompany).mockResolvedValue({ data: { id: 3, name: 'Northstar' } } as never)
   vi.mocked(renderPdf).mockResolvedValue(bytes)
   vi.mocked(loadPdfjs).mockResolvedValue(fakePdfjs(2) as never)
 })
@@ -67,7 +64,7 @@ function setup(toModel = vi.fn(() => model)) {
   const view = render(
     <StrictMode>
       <ToastProvider>
-        <PdfActions documentType="quote" companyId={3} title="Quote #1" toModel={toModel} />
+        <PdfActions documentType="quote" title="Quote #1" toModel={toModel} />
       </ToastProvider>
     </StrictMode>,
   )
@@ -90,28 +87,19 @@ async function printedFrame() {
 }
 
 describe('PdfActions', () => {
-  it('downloads the PDF of the current template and company', async () => {
+  it('downloads the PDF of the current template using stored document data', async () => {
     const { user, toModel } = setup()
     expect(button('Download PDF')).toBeDisabled()
     await ready()
     await user.click(button('Download PDF'))
 
     await waitFor(() => expect(clickedLinks).toHaveLength(1))
-    expect(toModel).toHaveBeenCalledWith({ id: 3, name: 'Northstar' })
+    expect(toModel).toHaveBeenCalledWith()
     expect(renderPdf).toHaveBeenCalledWith({ config, model }, expect.anything())
     expect(clickedLinks[0]).toEqual({ href: 'blob:pdf-1', download: 'Quotation-Q-1-Acme.pdf' })
     const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob
     expect(blob.type).toBe('application/pdf')
     expect(button('Download PDF')).toBeEnabled()
-  })
-
-  it('still makes the PDF when the company cannot be loaded', async () => {
-    vi.mocked(getCompany).mockRejectedValue(new Error('offline'))
-    const { user, toModel } = setup()
-    await ready()
-    await user.click(button('Download PDF'))
-    await waitFor(() => expect(clickedLinks).toHaveLength(1))
-    expect(toModel).toHaveBeenCalledWith(null)
   })
 
   it('says when the template did not load and can retry', async () => {
@@ -166,7 +154,6 @@ describe('PdfActions', () => {
 
     expect(frame.getAttribute('src')).toBe('blob:pdf-1')
     expect(frameWindow.print).toHaveBeenCalled()
-    // The dialog may still be reading it.
     expect(frame.isConnected).toBe(true)
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
     await ready()
@@ -196,7 +183,6 @@ describe('PdfActions', () => {
   })
 
   it('offers an Open PDF action when the new tab is blocked too', async () => {
-    // jsdom has no such property; a browser set to download PDFs reports false.
     Object.defineProperty(navigator, 'pdfViewerEnabled', { configurable: true, value: false })
     openWindow.mockReturnValue(null)
     const { user } = setup()
@@ -258,7 +244,6 @@ describe('PdfActions', () => {
           observers.push(cb)
         }
         observe() {
-          // Fires immediately on mount, just like real browsers.
           this.cb([], this as unknown as ResizeObserver)
         }
         disconnect() {}
@@ -270,7 +255,6 @@ describe('PdfActions', () => {
       vi.mocked(loadPdfjs).mockResolvedValue(mock as never)
 
       const { rerender } = render(<PdfPreview data={null} label="Preview" />)
-      // Before data arrives, the initial ResizeObserver callback fires its 150ms timer.
       await vi.advanceTimersByTimeAsync(200)
       rerender(<PdfPreview data={bytes} label="Preview" />)
       await vi.advanceTimersByTimeAsync(200)

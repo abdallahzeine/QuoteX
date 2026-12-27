@@ -1,7 +1,7 @@
 # PDF documents
 
-QuoteX produces real PDF files for quotes, sales orders, delivery notes and
-invoices, and every document type has one template the user can customize.
+QuoteX produces real PDF files for quotes and delivery notes, and each of the
+two document types has one template the user can customize.
 
 ## Decisions
 
@@ -31,8 +31,13 @@ frontend/src/pages/PrintTemplatesPage.tsx   template list + editor screen
 
 ## Data flow
 
-`detail payload + company -> adapter -> PdfDocumentModel` (plain data) `+ config
+`detail payload -> adapter -> PdfDocumentModel` (plain data) `+ config
 -> renderPdf() -> worker -> Uint8Array -> preview / download / print`.
+
+The quote and delivery-note detail payloads carry the stored customer, company,
+tax and item text captured when the quote was saved (plus the live company logo
+URL), so PDFs reflect the document as saved without fetching the live company
+record.
 
 `PdfDocumentModel` and the config cross `postMessage`, so they hold plain data
 only: no React nodes, functions or class instances.
@@ -46,7 +51,7 @@ Every key is required.
 | Key | Holds |
 |---|---|
 | `version` | 2 |
-| `document_type` | `quote`, `sales_order`, `delivery_note`, `invoice` |
+| `document_type` | `quote`, `delivery_note` |
 | `title` | the document heading, max 80 |
 | `number_label` | the label beside the document number, max 80 |
 | `sections` | every section id once, in print order: `{id, visible, label}`; `label` is optional and may be null |
@@ -70,7 +75,7 @@ and resets to the built-in default. The other keys are below.
 | `style.logo_size` | `small`, `medium`, `large` | `medium` |
 | `style.running_header` | boolean: slim header on pages 2+ | true |
 | `currency` | text, max 8, may be empty | `""` |
-| `due_days` | integer 0-365 or null | quote 14, invoice 30, others null |
+| `due_days` | integer 0-365 or null | quote 14, delivery note null |
 | `terms_text` | text, max 2000; `{days}` becomes `due_days` | see below |
 | `footer_text` | text, max 200 | `""` |
 | `watermark` | text, max 40 | `""` |
@@ -78,16 +83,14 @@ and resets to the built-in default. The other keys are below.
 
 No text may contain markup, `javascript:`, event handler attributes or `url(`.
 
-Section ids: `header, customer, items, totals, payment_status, terms,
-signature, footer`. The footer is always the page band at the bottom, so its
+Section ids: `header, customer, items, totals, terms, signature, footer`. The footer is always the page band at the bottom, so its
 position in the list has no effect.
 
 Field ids: `company.name, company.email, company.phone, company.website,
 company.logo, company.address, company.tax_code,
 company.commercial_registration, customer.name, customer.phone, doc.title,
 doc.number, doc.date, doc.due_date, doc.reference, doc.page_number,
-totals.subtotal, totals.tax, totals.total, payment.method, payment.reference,
-payment.paid_date`.
+totals.subtotal, totals.tax, totals.total`.
 
 Column ids bound to document data: `index, name, model_number, manufacturer,
 quantity, unit_price, total_price`. Any other id is a custom blank column.
@@ -97,16 +100,13 @@ quantity, unit_price, total_price`. Any other id is a custom blank column.
 | | title | number_label | customer label | doc.due_date label |
 |---|---|---|---|---|
 | quote | Quotation | Quote no. | Prepared for | Valid until |
-| sales_order | Sales Order | Order no. | Sold to | Due date |
 | delivery_note | Delivery Note | Delivery no. | Deliver to | Due date |
-| invoice | Invoice | Invoice no. | Bill to | Due date |
 
 Labels carry no trailing colon or `#`; the layout separates label from value.
-`doc.due_date` is visible only for quote and invoice by default.
+`doc.due_date` is visible only for quote by default.
 
 Default `terms_text`: quote `This quote is valid for {days} days from the issue
-date.`, invoice `Payment is due within {days} days of the invoice date.`, others
-empty. Company terms print first, then `terms_text`. If `{days}` is used while
+date.`, delivery note empty. Company terms print first, then `terms_text`. If `{days}` is used while
 `due_days` is null, that line is left out.
 
 ## Layout standards
@@ -120,8 +120,7 @@ empty. Company terms print first, then `terms_text`. If `{days}` is used while
   text left, numbers right, with tabular figures and thousands separators.
 - Totals: right-aligned under the numeric columns, kept together, the grand
   total the strongest number on the page. Currency beside money when set.
-- Totals, payment, signature and each text block never split across pages.
-- Paid/unpaid is shown as text in a badge, never by colour alone.
+- Totals, signature and each text block never split across pages.
 - Footer on every page: footer text and `Page x of y`. Pages 2+ get a slim
   running header with company, title and number.
 - Works in black and white; text contrast at least 4.5:1, including any accent

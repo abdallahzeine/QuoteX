@@ -18,6 +18,7 @@ export type CompanyFormState = {
   add_no: string
   is_active: boolean
   logo: File | null
+  remove_logo: boolean
 }
 
 export const emptyCompanyForm = (): CompanyFormState => ({
@@ -38,6 +39,7 @@ export const emptyCompanyForm = (): CompanyFormState => ({
   add_no: '',
   is_active: true,
   logo: null,
+  remove_logo: false,
 })
 
 export function companyFormFromCompany(c: Company): CompanyFormState {
@@ -59,6 +61,7 @@ export function companyFormFromCompany(c: Company): CompanyFormState {
     add_no: c.add_no,
     is_active: c.is_active,
     logo: null,
+    remove_logo: false,
   }
 }
 
@@ -81,5 +84,6 @@ export function companyFormToPayload(form: CompanyFormState): CompanyWritePayloa
     add_no: form.add_no,
     is_active: form.is_active,
     logo: form.logo,
+    remove_logo: form.remove_logo,
   }
 }

@@ -6,7 +6,6 @@ import type { PdfLogo, SectionProps } from './config'
 import { CustomerSection } from './sections/CustomerSection'
 import { HeaderSection } from './sections/HeaderSection'
 import { ItemsSection } from './sections/ItemsSection'
-import { PaymentSection } from './sections/PaymentSection'
 import { SignatureSection } from './sections/SignatureSection'
 import { TermsSection } from './sections/TermsSection'
 import { TextBlock, blocksAt } from './sections/TextBlocks'
@@ -31,7 +30,6 @@ export function BusinessDocument({ config, model, design, logo }: SectionProps &
     customer: () => <CustomerSection key="customer" {...props} />,
     items: () => <ItemsSection key="items" {...props} />,
     totals: () => <TotalsSection key="totals" {...props} />,
-    payment_status: () => <PaymentSection key="payment" {...props} />,
     terms: () => <TermsSection key="terms" {...props} />,
     signature: () => <SignatureSection key="signature" {...props} />,
   }

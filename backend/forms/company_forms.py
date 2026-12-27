@@ -28,7 +28,6 @@ class company_form(forms.ModelForm):
             "logo",
             "is_active",
         ]
-        widgets = {"logo": forms.FileInput}
 
     def clean_email(self):
         email = self.cleaned_data.get("email")

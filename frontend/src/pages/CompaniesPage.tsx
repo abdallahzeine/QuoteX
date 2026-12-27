@@ -26,23 +26,24 @@ import {
   type CompanyFormState,
 } from '../features/companies/components/companyForm'
 import { CompanyGrid } from '../features/companies/components/CompanyGrid'
-import { apiErrorMessage } from '../shared/apiError'
+import { apiErrorMessage, apiFieldErrors, type FieldErrors } from '../shared/apiError'
+import { useListParams, useSearchBox } from '../shared/listParams'
 
 export default function CompaniesPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { get, page, update } = useListParams()
+  const query = get('q')
+  const statusFilter = get('status')
+  const [q, setQ] = useSearchBox(query, (next) => update({ q: next }, { replace: true }), 300)
   const [list, setList] = useState<CompanyListResponse | null>(null)
-  const [q, setQ] = useState('')
-  const [qDebounced, setQDebounced] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Company | null>(null)
   const [form, setForm] = useState<CompanyFormState>(emptyCompanyForm)
-  const [formError, setFormError] = useState<string | null>(null)
+  const [formErrors, setFormErrors] = useState<FieldErrors>({})
   const [saving, setSaving] = useState(false)
 
   const [deleteTarget, setDeleteTarget] = useState<Company | null>(null)
@@ -81,7 +82,15 @@ export default function CompaniesPage() {
           // Fall back to the plain list if the company is gone.
         })
         .finally(() => {
-          if (!cancelled) setSearchParams({}, { replace: true })
+          if (cancelled) return
+          setSearchParams(
+            (current) => {
+              current.delete('edit')
+              current.delete('delete')
+              return current
+            },
+            { replace: true },
+          )
         })
     })
     return () => {
@@ -89,21 +98,13 @@ export default function CompaniesPage() {
     }
   }, [searchParams, setSearchParams])
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setQDebounced(q)
-      setPage(1)
-    }, 300)
-    return () => clearTimeout(t)
-  }, [q])
-
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
     setLoading(true)
     setError(null)
     try {
       const { data } = await listCompanies({
-        q: qDebounced,
+        q: query,
         status_filter: statusFilter,
         page,
       })
@@ -116,7 +117,7 @@ export default function CompaniesPage() {
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [qDebounced, statusFilter, page])
+  }, [query, statusFilter, page])
 
   useEffect(() => {
     let cancelled = false
@@ -131,21 +132,21 @@ export default function CompaniesPage() {
   function openAdd() {
     setEditing(null)
     setForm(emptyCompanyForm())
-    setFormError(null)
+    setFormErrors({})
     setFormOpen(true)
   }
 
   function openEdit(company: Company) {
     setEditing(company)
     setForm(companyFormFromCompany(company))
-    setFormError(null)
+    setFormErrors({})
     setFormOpen(true)
   }
 
   function closeForm() {
     setFormOpen(false)
     setEditing(null)
-    setFormError(null)
+    setFormErrors({})
   }
 
   function setField<K extends keyof CompanyFormState>(key: K, value: CompanyFormState[K]) {
@@ -154,7 +155,7 @@ export default function CompaniesPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    setFormError(null)
+    setFormErrors({})
     setSaving(true)
     try {
       const payload = companyFormToPayload(form)
@@ -163,7 +164,7 @@ export default function CompaniesPage() {
       closeForm()
       await load()
     } catch (err) {
-      setFormError(apiErrorMessage(err, 'Please correct the errors below.'))
+      setFormErrors(apiFieldErrors(err, 'Failed to save the company.'))
     } finally {
       setSaving(false)
     }
@@ -235,10 +236,7 @@ export default function CompaniesPage() {
           statusFilter={statusFilter}
           count={count}
           onQChange={setQ}
-          onStatusFilterChange={(value) => {
-            setStatusFilter(value)
-            setPage(1)
-          }}
+          onStatusFilterChange={(value) => update({ status: value })}
         />
       </Panel>
 
@@ -293,7 +291,7 @@ export default function CompaniesPage() {
               numPages={list.num_pages}
               hasPrevious={list.has_previous}
               hasNext={list.has_next}
-              onPageChange={setPage}
+              onPageChange={(next) => update({ page: next })}
               startIndex={list.start_index}
               endIndex={list.end_index}
               count={list.count}
@@ -306,7 +304,7 @@ export default function CompaniesPage() {
         open={formOpen}
         editing={editing}
         form={form}
-        formError={formError}
+        formErrors={formErrors}
         saving={saving}
         onClose={closeForm}
         onSubmit={onSubmit}
@@ -320,33 +318,21 @@ export default function CompaniesPage() {
         busy={forceDeleting}
         error={forceDeleteError}
         onConfirm={() => void confirmForceDelete()}
-        onCancel={() => !forceDeleting && (setRestrictedTarget(null), setRestriction(null))}
+        onCancel={() => {
+          setRestrictedTarget(null)
+          setRestriction(null)
+          setForceDeleteError(null)
+        }}
       >
         <div className="space-y-4">
           <p className="text-quotex-text">
             <strong className="text-quotex-error">{restrictedTarget?.name}</strong> is linked to{' '}
-            <strong>{(restriction?.stats.quotes ?? 0) +
-              (restriction?.stats.sales_orders ?? 0) +
-              (restriction?.stats.invoices ?? 0)}{' '}</strong>
-            document(s). Deleting the company will remove its profile from these documents.
+            <strong>{restriction?.stats.quotes ?? 0}</strong> quote(s). Deleting the company will
+            remove its profile from these quotes.
           </p>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-lg border border-quotex-border bg-quotex-bg p-3 text-center">
-              <div className="text-2xl font-bold text-quotex-text">{restriction?.stats.quotes ?? 0}</div>
-              <div className="text-xs text-quotex-text-muted mt-1">Quotes</div>
-            </div>
-            <div className="rounded-lg border border-quotex-border bg-quotex-bg p-3 text-center">
-              <div className="text-2xl font-bold text-quotex-text">{restriction?.stats.sales_orders ?? 0}</div>
-              <div className="text-xs text-quotex-text-muted mt-1">Sales Orders</div>
-            </div>
-            <div className="rounded-lg border border-quotex-border bg-quotex-bg p-3 text-center">
-              <div className="text-2xl font-bold text-quotex-text">{restriction?.stats.invoices ?? 0}</div>
-              <div className="text-xs text-quotex-text-muted mt-1">Invoices</div>
-            </div>
-          </div>
           <p className="text-sm text-quotex-text-muted">
             This action cannot be undone. The company profile will be permanently deleted and
-            removed from all linked documents.
+            removed from all linked quotes.
           </p>
         </div>
       </ConfirmDialog>
@@ -358,7 +344,7 @@ export default function CompaniesPage() {
         busy={deleting}
         error={deleteError}
         onConfirm={() => void confirmDelete()}
-        onCancel={() => !deleting && setDeleteTarget(null)}
+        onCancel={() => setDeleteTarget(null)}
       >
         <div className="space-y-1">
           <p className="text-quotex-text">

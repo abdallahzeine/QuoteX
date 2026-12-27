@@ -356,9 +356,9 @@ class LegacyTransferApp:
             "Replace existing data?",
             "The app already contains business data.\n\n"
             "Replace mode will DELETE all current business data (companies, "
-            "products, customers, quotes, sales orders, delivery notes, "
-            "invoices) and import the legacy data instead. Your admin login "
-            "and AI settings are kept.\n\n"
+            "products, customers, quotes, delivery notes) and import the "
+            "legacy data instead. Your admin login and AI settings are "
+            "kept.\n\n"
             "This cannot be undone. Continue?",
             icon=messagebox.WARNING,
             parent=self.root,
