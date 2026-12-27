@@ -1,4 +1,4 @@
-"""Tests for the legacy QuoteX 0.2 -> new schema transfer (Plan 4, Phase B).
+"""Tests for the legacy QuoteX 0.2 -> new schema transfer.
 
 Runs against Django's transactional test database (empty initially), so the
 real dev database is never touched. The legacy folder is opened strictly

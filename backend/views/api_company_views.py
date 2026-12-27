@@ -7,7 +7,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..froms import company_form
+from ..forms import company_form
 from ..models import Company
 
 PAGE_SIZE = 9

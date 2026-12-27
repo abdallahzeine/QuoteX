@@ -36,7 +36,7 @@ export type ProductListResponse = {
   search: string
 }
 
-export type BulkDeleteResponse = {
+type BulkDeleteResponse = {
   deleted: number
   blocked: number
 }
@@ -76,15 +76,15 @@ export type ExtractedProduct = {
   duplicate: null | { id: number; name: string }
 }
 
-export type ExtractProductsResponse = {
+type ExtractProductsResponse = {
   products: ExtractedProduct[]
 }
 
-export type CommitImportResponse = {
+type CommitImportResponse = {
   created: number
 }
 
-export type CommitImportError = {
+type CommitImportError = {
   index: number
   fields: Record<string, string[]>
 }

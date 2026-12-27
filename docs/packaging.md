@@ -5,8 +5,6 @@ shipped folder contains, the data story, the first-run experience, updates,
 and the one rule that must never be broken: **the AI encryption key must never
 change once any AI settings have been saved.**
 
-It implements Plan 4 (`docs/plans/04-export-exe.md`).
-
 ---
 
 ## 1. Build it
@@ -33,9 +31,8 @@ If the build surfaces a missing-module or missing-data error (most likely the
 first time the dependency stack changes), edit `QuoteX.spec`: add the package
 to the appropriate `collect_submodules` / `collect_data_files` /
 `collect_dynamic_libs` loop and rebuild. The spec already collects Django,
-`cryptography`, `PIL`, `pymupdf`/`fitz`, `langchain*`, `pydantic`, the PDF
-libraries, `tzdata`, admin/DRF data, the frontend build, and the collected
-static.
+`cryptography`, `PIL`, `pymupdf`/`fitz`, `langchain*`, `pydantic`, `tzdata`,
+admin/DRF data, the frontend build, and the collected static.
 
 ---
 
@@ -92,8 +89,8 @@ follow-up; the management path is the documented baseline.)
 1. Install the new folder and launch once so the database is created.
 2. Launch the desktop transfer tool: `QuoteX.exe legacy-transfer` (the
    standalone Tkinter window; `python launcher.py legacy-transfer` in dev).
-3. Point it at the old `QuoteX 0.2/QuoteX/db.sqlite3` (and, optionally, the old
-   `QuoteX 0.2/QuoteX/media` folder so company logos are copied over).
+3. Point it at the old `QuoteX 0.2/QuoteX/db.sqlite3`. Only the database is
+   transferred; media files such as company logos are not copied.
 4. Click **Preview**, then **Import**.
 
 The transfer runs entirely in-process (no HTTP API). It opens the old database
@@ -115,7 +112,7 @@ its own counters.
 The same logic is available as a CLI command for testing/automation:
 
 ```
-python manage.py import_legacy --dry-run --old-media QuoteX_0.2/QuoteX/media
+python manage.py import_legacy --dry-run
 python manage.py import_legacy            # safe default: refuse if data exists
 python manage.py import_legacy --replace   # explicit: clear business data, then import
 ```

@@ -3,7 +3,7 @@ import type { LoginPayload, User } from '../api/auth'
 
 export type Status = 'loading' | 'authenticated' | 'anonymous' | 'error'
 
-export type SessionValue = {
+type SessionValue = {
   user: User | null
   status: Status
   login: (data: LoginPayload) => Promise<void>

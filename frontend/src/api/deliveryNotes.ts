@@ -1,36 +1,36 @@
 import { api } from './client'
 import type { QuoteCompany, QuoteCustomer } from './quotes'
 
-export type DeliveryNoteProduct = {
+type DeliveryNoteProduct = {
   id: number
   name: string
   model_number: string
   manfacturer: string
 }
 
-export type DeliveryNoteItem = {
+type DeliveryNoteItem = {
   id: number
   product: DeliveryNoteProduct
   quantity: number
 }
 
-export type DeliveryNoteSalesOrderBrief = {
+type DeliveryNoteSalesOrderBrief = {
   id: number
   order_number: string
   company?: QuoteCompany | null
 }
 
-export type DeliveryNoteQuoteBrief = {
+type DeliveryNoteQuoteBrief = {
   id: number
 }
 
-export type DeliveryNoteInvoiceBrief = {
+type DeliveryNoteInvoiceBrief = {
   id: number
   invoice_number: string
   status: string
 }
 
-export type DeliveryNoteListItem = {
+type DeliveryNoteListItem = {
   id: number
   delivery_number: string
   sales_order: DeliveryNoteSalesOrderBrief | null
@@ -56,7 +56,7 @@ export type DeliveryNoteDetail = {
   invoices: DeliveryNoteInvoiceBrief[]
 }
 
-export type DeliveryNoteListParams = {
+type DeliveryNoteListParams = {
   page?: number
   customer?: string
   status?: string

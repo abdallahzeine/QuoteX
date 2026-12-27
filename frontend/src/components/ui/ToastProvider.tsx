@@ -11,9 +11,9 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-export type ToastType = 'success' | 'error' | 'info' | 'warning'
+type ToastType = 'success' | 'error' | 'info' | 'warning'
 
-export type ToastOptions = {
+type ToastOptions = {
   /** Override the auto-dismiss delay in ms. Ignored when `persistent` is set. */
   duration?: number
   /** Never auto-dismiss; requires manual close. Errors are persistent by default. */

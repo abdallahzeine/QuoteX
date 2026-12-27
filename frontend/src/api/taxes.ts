@@ -17,7 +17,7 @@ export type TaxPayload = {
   is_active: boolean
 }
 
-export type TaxListParams = {
+type TaxListParams = {
   page?: number
   q?: string
 }

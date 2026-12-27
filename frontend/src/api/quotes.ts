@@ -34,7 +34,7 @@ export type QuoteProduct = {
   price: string
 }
 
-export type QuoteItem = {
+type QuoteItem = {
   id: number
   product: QuoteProduct
   unit_price: string
@@ -55,18 +55,18 @@ export type QuoteListItem = {
   status: string
 }
 
-export type QuoteSalesOrderBrief = {
+type QuoteSalesOrderBrief = {
   id: number
   order_number: string
 }
 
-export type QuoteDeliveryNoteBrief = {
+type QuoteDeliveryNoteBrief = {
   id: number
   delivery_number: string
   status: string
 }
 
-export type QuoteInvoiceBrief = {
+type QuoteInvoiceBrief = {
   id: number
   invoice_number: string
   status: string
@@ -96,7 +96,7 @@ export type QuoteDetail = {
   profit_margin_percentage: number
 }
 
-export type QuoteItemPayload = {
+type QuoteItemPayload = {
   product: number
   unit_price: string | number
   cost_price: string | number
@@ -110,7 +110,7 @@ export type QuoteWritePayload = {
   items: QuoteItemPayload[]
 }
 
-export type QuoteListParams = {
+type QuoteListParams = {
   page?: number
   customer?: string
   date_from?: string

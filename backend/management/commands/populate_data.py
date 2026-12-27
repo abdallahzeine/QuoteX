@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from backend.models import Company, Tax, Product, Quote, QuoteItem, Coustomer
 from decimal import Decimal
 import random
-from datetime import datetime, timedelta
+from datetime import timedelta
 from django.utils import timezone
 
 

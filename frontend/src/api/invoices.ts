@@ -1,30 +1,30 @@
 import { api } from './client'
 import type { QuoteCompany, QuoteCustomer, QuoteTaxProfile } from './quotes'
 
-export type InvoiceStatus = 'unpaid' | 'paid'
+type InvoiceStatus = 'unpaid' | 'paid'
 
-export type InvoiceSalesOrderBrief = {
+type InvoiceSalesOrderBrief = {
   id: number
   order_number: string
 }
 
-export type InvoiceQuoteBrief = {
+type InvoiceQuoteBrief = {
   id: number
 }
 
-export type InvoiceDeliveryNoteBrief = {
+type InvoiceDeliveryNoteBrief = {
   id: number
   delivery_number: string
 }
 
-export type InvoiceProduct = {
+type InvoiceProduct = {
   id: number
   name: string
   model_number: string
   manfacturer: string
 }
 
-export type InvoiceItem = {
+type InvoiceItem = {
   id: number
   product: InvoiceProduct
   unit_price: string
@@ -32,7 +32,7 @@ export type InvoiceItem = {
   total_price: string
 }
 
-export type InvoiceListItem = {
+type InvoiceListItem = {
   id: number
   invoice_number: string
   sales_order: InvoiceSalesOrderBrief | null
@@ -67,7 +67,7 @@ export type InvoiceDetail = {
   total: string
 }
 
-export type InvoiceListParams = {
+type InvoiceListParams = {
   page?: number
   customer?: string
   status?: string
@@ -91,7 +91,7 @@ export type InvoiceListResponse = {
   date_to: string
 }
 
-export type InvoicePaymentPayload = {
+type InvoicePaymentPayload = {
   payment_method?: string
   payment_reference?: string
 }

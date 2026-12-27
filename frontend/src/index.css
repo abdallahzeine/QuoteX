@@ -4,13 +4,8 @@
 @theme {
   --color-primary: #852221;
   --color-primary-light: #a63b3a;
-  --color-primary-soft: #c94b4a;
-  --color-primary-dark: #5f1918;
 
   --color-secondary: #434343;
-  --color-secondary-light: #5b5b5b;
-  --color-secondary-muted: #7a7a7a;
-  --color-secondary-dark: #2e2e2e;
 
   --color-quotex-bg: #f4f1ee;
   --color-quotex-surface: #ffffff;
@@ -42,22 +37,6 @@
 
   .animate-fade-in-up {
     animation: fade-in-up 0.5s ease-out forwards;
-  }
-
-  @keyframes fade-out-down {
-    0% {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    100% {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-  }
-
-  .animate-fade-out-down {
-    animation: fade-out-down 0.3s ease-in forwards;
   }
 
   @keyframes toast-in {

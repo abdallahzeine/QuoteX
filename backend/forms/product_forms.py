@@ -18,27 +18,6 @@ class product_form(forms.ModelForm):
             "cost_price",
             "selling_price",
         ]
-        widgets = {
-            "name": forms.TextInput(attrs={"class": "input input-bordered w-full"}),
-            "description": forms.Textarea(attrs={"class": "textarea textarea-bordered w-full", "rows": "3"}),
-            "product_type": forms.TextInput(attrs={"class": "input input-bordered w-full"}),
-            "manfacturer": forms.TextInput(attrs={"class": "input input-bordered w-full"}),
-            "model_number": forms.TextInput(attrs={"class": "input input-bordered w-full"}),
-            "cost_price": forms.NumberInput(attrs={
-                "class": "input input-bordered w-full",
-                "step": "0.01",
-                "min": "0.01",
-                "placeholder": "Base price without profit (Required)",
-                "required": True
-            }),
-            "selling_price": forms.NumberInput(attrs={
-                "class": "input input-bordered w-full",
-                "step": "0.01",
-                "min": "0.01",
-                "placeholder": "Final selling price (Required)",
-                "required": True
-            }),
-        }
 
     def clean(self):
         cleaned_data = super().clean()

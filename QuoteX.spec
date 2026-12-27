@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-PyInstaller build specification for QuoteX (Plan 4, Phase C).
+PyInstaller build specification for QuoteX.
 
 Produces a one-directory layout that mirrors the proven 0.2 build:
 
@@ -134,7 +134,6 @@ for pkg in [
     "PIL",
     "fitz",
     "pymupdf",
-    "langchain",
     "langchain_core",
     "langchain_openai",
     "openai",
@@ -142,15 +141,6 @@ for pkg in [
     "httpcore",
     "pydantic",
     "pydantic_core",
-    "arabic_reshaper",
-    "bidi",
-    "fonttools",
-    "tinycss2",
-    "cssselect2",
-    "pydyf",
-    "tinyhtml5",
-    "pyphen",
-    "weasyprint",
 ]:
     hiddenimports += _safe_collect(pkg)
     datas += _safe_collect(pkg, "data")

@@ -18,7 +18,7 @@ export type CustomerListResponse = {
   results: Customer[]
 }
 
-export type CustomerCreatePayload = {
+type CustomerCreatePayload = {
   name: string
   phone?: string
 }
@@ -97,17 +97,11 @@ export type CustomerAction = {
   updated_at: string | null
 }
 
-export type CustomerActionWritePayload = {
+type CustomerActionWritePayload = {
   title?: string
   note?: string
   due_date?: string | null
   done?: boolean
-}
-
-export function listCustomerActions(customerId: number) {
-  return api.get<{ results: CustomerAction[] }>(
-    `/api/customers/${customerId}/actions/`,
-  )
 }
 
 export function createCustomerAction(

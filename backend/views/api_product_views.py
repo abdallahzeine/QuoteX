@@ -6,7 +6,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..froms import product_form
+from ..forms import product_form
 from ..models import Product, QuoteItem
 
 PAGE_SIZE = 10

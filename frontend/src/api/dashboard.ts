@@ -1,6 +1,6 @@
 import { api } from './client'
 
-export type ChartData = {
+type ChartData = {
   labels: string[]
   values: number[]
 }

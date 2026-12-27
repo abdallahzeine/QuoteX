@@ -21,7 +21,7 @@ export type Company = {
   is_active: boolean
 }
 
-export type CompanyListParams = {
+type CompanyListParams = {
   q?: string
   status_filter?: string
   page?: number

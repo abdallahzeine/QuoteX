@@ -5,19 +5,19 @@ import type { InvoiceDetail } from './invoices'
 
 // Brief quote reference embedded in sales-order payloads.
 // List rows carry only { id }; the detail payload also includes quote_date.
-export type SalesOrderQuoteBrief = {
+type SalesOrderQuoteBrief = {
   id: number
   quote_date?: string | null
 }
 
-export type SalesOrderProduct = {
+type SalesOrderProduct = {
   id: number
   name: string
   model_number: string
   manfacturer: string
 }
 
-export type SalesOrderItem = {
+type SalesOrderItem = {
   id: number
   product: SalesOrderProduct
   unit_price: string
@@ -35,13 +35,13 @@ export type SalesOrderListItem = {
   total: string
 }
 
-export type SalesOrderDeliveryNoteBrief = {
+type SalesOrderDeliveryNoteBrief = {
   id: number
   delivery_number: string
   status: string
 }
 
-export type SalesOrderInvoiceBrief = {
+type SalesOrderInvoiceBrief = {
   id: number
   invoice_number: string
   status: string
@@ -68,7 +68,7 @@ export type SalesOrderDetail = {
   total: string
 }
 
-export type SalesOrderListParams = {
+type SalesOrderListParams = {
   page?: number
   customer?: string
   status?: string

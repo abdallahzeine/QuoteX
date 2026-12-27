@@ -1,13 +1,13 @@
 import { api } from './client'
 
-export type AiSettings = {
+type AiSettings = {
   base_url: string
   model_id: string
   has_api_key: boolean
   api_key_hint: string
 }
 
-export type AiSettingsPayload = {
+type AiSettingsPayload = {
   base_url: string
   model_id: string
   api_key?: string

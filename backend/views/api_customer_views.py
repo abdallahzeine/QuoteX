@@ -6,7 +6,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..froms import customer_action_form, customer_form
+from ..forms import customer_action_form, customer_form
 from ..models import Coustomer, CustomerAction, DeliveryNote, Quote
 from .api_payloads import _money
 

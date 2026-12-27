@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..ai_crypto import decrypt_secret
-from ..froms import product_form
+from ..forms import product_form
 from ..models import Product, UserAISettings
 from ..vlm_extract import extract_products_from_images
 from .api_ai_settings_views import validate_ai_base_url

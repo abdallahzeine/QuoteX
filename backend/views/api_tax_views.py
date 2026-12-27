@@ -6,7 +6,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..froms import tax_form
+from ..forms import tax_form
 from ..models import Tax
 
 PAGE_SIZE = 10

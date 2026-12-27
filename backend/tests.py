@@ -249,9 +249,9 @@ class CustomerCrudTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
         self.alpha = Coustomer.objects.create(name="Alpha", phone="111")
-        self.beta = Coustomer.objects.create(name="Beta", phone="222")
+        Coustomer.objects.create(name="Beta", phone="222")
         self.gamma = Coustomer.objects.create(name="Gamma", phone="333")
-        self.zulu = Coustomer.objects.create(name="Zulu", phone="444")
+        Coustomer.objects.create(name="Zulu", phone="444")
 
     def test_put_updates_customer(self):
         response = self.client.put(

@@ -56,7 +56,7 @@ venv.bak/
 ehthumbs.db
 Thumbs.db
 
-# Node.js (for theme/static_src)
+# Node.js
 node_modules/
 npm-debug.log*
 yarn-debug.log*
@@ -67,10 +67,6 @@ yarn-error.log*
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
-
-# CSS Build outputs
-theme/static/css/dist/
-static/css/dist/
 
 # Testing
 .coverage

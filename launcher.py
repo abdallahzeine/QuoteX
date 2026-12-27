@@ -2,7 +2,7 @@
 """
 QuoteX launcher — the script that becomes QuoteX.exe.
 
-Behaviour (the short, ordered routine described in Plan 4 / Phase A):
+Behaviour (a short, ordered routine):
 
   1. Anchor every path to the .exe's own folder (frozen) or the project root
      (dev), so the writable, user-owned data (db.sqlite3, media/, .env) lives

@@ -36,14 +36,6 @@ class LegacyImportError(Exception):
     """Raised for unrecoverable transfer problems (missing DB, etc.)."""
 
 
-class RefusedImport(Exception):
-    """Raised when the new DB already has business data and mode == 'refuse'."""
-
-    def __init__(self, result: dict):
-        super().__init__(result.get("error") or "import refused")
-        self.result = result
-
-
 # --------------------------------------------------------------------------- #
 # Business tables wiped in the NEW db before import (reverse dependency order,
 # so PROTECT/FOREIGN KEY constraints never block). auth_user and
@@ -222,11 +214,6 @@ def _new_business_counts(cur) -> dict[str, int]:
     return counts
 
 
-def _has_business_data(cur) -> bool:
-    """True if the new db already holds any business records."""
-    return any(n > 0 for n in _new_business_counts(cur).values())
-
-
 def _cost_map(con: sqlite3.Connection) -> dict[int, Any]:
     return {
         r["id"]: r["cost_price"]
@@ -237,16 +224,6 @@ def _cost_map(con: sqlite3.Connection) -> dict[int, Any]:
 # --------------------------------------------------------------------------- #
 # Public API
 # --------------------------------------------------------------------------- #
-def preview(old_db: str | Path) -> dict:
-    """Read-only inspection: what the old DB holds + the current new DB state.
-
-    Writes nothing. A thin delegate to ``run_import(dry_run=True)`` so the
-    preview shown in the UI and the CLI always matches the real import's
-    per-table read counts and refuse/replace plan.
-    """
-    return run_import(old_db, mode="refuse", dry_run=True)
-
-
 def run_import(old_db: str | Path,
                mode: str = "refuse",
                dry_run: bool = False) -> dict:

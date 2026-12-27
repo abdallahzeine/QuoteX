@@ -23,10 +23,8 @@ Usage:
 Only the DATABASE is transferred — media files are never copied.
 """
 
-from pathlib import Path
-
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 
 from backend.services import legacy_import
 
@@ -64,18 +62,10 @@ class Command(BaseCommand):
             help="Explicitly clear new business tables first, then import. "
                  "Keeps auth_user + AI settings.",
         )
-        parser.add_argument(
-            "--no-clear",
-            action="store_true",
-            help="Deprecated safe alias; imports without clearing and refuses "
-                 "if business data already exists.",
-        )
 
     def handle(self, *args, **options):
         old_db = options["old_db"]
         dry_run = options["dry_run"]
-        if options["replace"] and options["no_clear"]:
-            raise CommandError("--replace and --no-clear cannot be used together.")
         # Safe by default. Destructive replacement requires the explicit flag.
         mode = "replace" if options["replace"] else "refuse"
 
@@ -107,9 +97,6 @@ class Command(BaseCommand):
             self.stdout.write(f"  {c['label']:32s} {tag}")
 
         self.stdout.write(self.style.MIGRATE_HEADING("New DB state:"))
-        nc = d.get("new_counts", {})
-        for t, n in nc.items():
-            self.stdout.write(f"  {t:30s} {n}")
         self.stdout.write(
             "  already has business data: " +
             (self.style.ERROR("yes") if d.get("new_has_business_data")

@@ -1,4 +1,4 @@
-# build_exe.ps1 - Build the distributable QuoteX folder (Plan 4, Phase C).
+# build_exe.ps1 - Build the distributable QuoteX folder.
 #
 # Produces dist/QuoteX/ containing:
 #   QuoteX.exe          (launcher, console - live log terminal)
@@ -8,14 +8,12 @@
 #
 # Usage:  .\build_exe.ps1
 #         .\build_exe.ps1 -SkipFrontend   # reuse an existing frontend build
-#         .\build_exe.ps1 -DebugConsole   # keep a console window (for debugging)
 
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
   [switch]$SkipFrontend,
-  [switch]$SkipCollectStatic,
-  [switch]$DebugConsole
+  [switch]$SkipCollectStatic
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,11 +81,6 @@ $args = @(
   '--distpath', $stagingRoot,
   '--workpath', $workRoot
 )
-if ($DebugConsole) {
-  # The spec now ships console=True (live log terminal) by default, so this
-  # switch is a no-op kept for backward-compatible invocations.
-  Write-Host '   (debug console requested; spec already builds console=True)'
-}
 & $py -m PyInstaller @args
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller build failed' }
 
