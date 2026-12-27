@@ -8,13 +8,9 @@ import {
   type DeliveryNoteDetail,
 } from '../api/deliveryNotes'
 import { createInvoiceFromDeliveryNote } from '../api/invoices'
-import { DeliveryNotePrintDocument } from '../features/delivery-notes/components/DeliveryNotePrintDocument'
+import { deliveryNoteToPdfModel } from '../features/pdf/adapters'
+import { PdfActions } from '../features/pdf/components/PdfActions'
 import { DeliveryNoteStatusBadge } from '../features/delivery-notes/components/DeliveryNoteStatusBadge'
-import { PrintButton } from '../features/print/components/PrintButton'
-import { PrintPortal } from '../features/print/components/PrintPortal'
-import { useCompany } from '../features/print/hooks/useCompany'
-import { usePrintConfig } from '../features/print/hooks/usePrintConfig'
-import '../features/print/print.css'
 import { apiErrorMessage } from '../shared/apiError'
 import { formatDate } from '../shared/format'
 import { isAxiosError } from 'axios'
@@ -41,9 +37,6 @@ export default function DeliveryNoteDetailPage() {
   const [revertError, setRevertError] = useState<string | null>(null)
   const toast = useToast()
   const [receivedBy, setReceivedBy] = useState('')
-  const companyId = note?.company?.id ?? null
-  const { company, loading: companyLoading } = useCompany(companyId)
-  const { config, loading: configLoading } = usePrintConfig('delivery_note')
 
   useEffect(() => {
     if (!id) return
@@ -190,10 +183,12 @@ export default function DeliveryNoteDetailPage() {
             Quote #{note.quote.id} →
           </Link>
         ) : null}
-        <PrintButton
-          disabled={note === null || config === null || companyLoading}
-          loading={configLoading || companyLoading}
-          onClick={() => window.print()}
+        <PdfActions
+          key={note.id}
+          documentType="delivery_note"
+          companyId={note.company?.id ?? null}
+          title={`Delivery Note ${note.delivery_number}`}
+          toModel={(company) => deliveryNoteToPdfModel(note, company)}
         />
         {note.invoices.length > 0 ? (
           note.invoices.map((invoice) => (
@@ -339,12 +334,6 @@ export default function DeliveryNoteDetailPage() {
           </table>
         </div>
       </div>
-
-      {config ? (
-        <PrintPortal ready={note !== null && !companyLoading}>
-          <DeliveryNotePrintDocument note={note} company={company} config={config} />
-        </PrintPortal>
-      ) : null}
 
       <ConfirmDialog
         open={revertOpen}

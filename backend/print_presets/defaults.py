@@ -1,9 +1,9 @@
 """Versioned, built-in print configurations.
 
-These dictionaries describe the output produced by the current frontend print
-converters.  They are treated as immutable application data: callers receive
-deep copies through :func:`get_factory_default` and
-:func:`get_factory_defaults`, so a request cannot mutate the in-code defaults.
+These dictionaries are the starting point of every PDF template; see
+docs/pdf-documents.md.  They are treated as immutable application data: callers
+receive a deep copy through :func:`get_factory_default`, so a request cannot
+mutate the in-code defaults.
 """
 
 from copy import deepcopy
@@ -17,57 +17,89 @@ from .schema import (
 )
 
 
-# The current renderer's labels.  Labels that are not independently rendered
-# (for example the company heading) are represented by ``None``.
+# Fields whose value is printed without a label are represented by ``None``.
+# Labels carry no trailing colon; the layout separates label from value.
 _DEFAULT_FIELD_LABELS = {
     "company.name": None,
     "company.email": None,
     "company.phone": None,
     "company.website": None,
     "company.logo": None,
-    "company.tax_code": "Tax Registration:",
-    "company.commercial_registration": "Commercial Registration:",
-    "customer.name": "Customer:",
-    "customer.phone": "Phone:",
+    "company.address": None,
+    "company.tax_code": "Tax registration",
+    "company.commercial_registration": "Commercial registration",
+    "customer.name": "Customer",
+    "customer.phone": "Phone",
     "doc.title": None,
     "doc.number": None,
-    "doc.date": "Release date:",
-    "doc.reference": None,
-    "totals.subtotal": "Subtotal:",
-    "totals.tax": "Tax:",
-    "totals.total": "Total:",
+    "doc.date": "Issue date",
+    "doc.due_date": "Due date",
+    "doc.reference": "Reference",
+    "doc.page_number": None,
+    "totals.subtotal": "Subtotal",
+    "totals.tax": "Tax",
+    "totals.total": "Total",
+    "payment.method": "Payment method",
+    "payment.reference": "Payment reference",
+    "payment.paid_date": "Paid on",
 }
 
 _DEFAULT_ITEM_COLUMN_LABELS = {
     "index": "#",
-    "name": "Item Name",
-    "description": "Description",
+    "name": "Item",
+    "model_number": "Model no.",
+    "manufacturer": "Manufacturer",
     "quantity": "Qty",
-    "unit_price": "Unit Price",
+    "unit_price": "Unit price",
     "total_price": "Total",
 }
 
+_DEFAULT_SIGNATURE_LABELS = ("Received by", "Signature", "Date")
 
-def _fields(reference_visible=True):
+
+def _fields(*, reference_visible, due_date_visible, due_date_label):
+    hidden = set()
+    if not reference_visible:
+        hidden.add("doc.reference")
+    if not due_date_visible:
+        hidden.add("doc.due_date")
     fields = {
         field_id: {
-            "visible": field_id != "doc.reference" or reference_visible,
+            "visible": field_id not in hidden,
             "label": _DEFAULT_FIELD_LABELS[field_id],
         }
         for field_id in FIELD_IDS
     }
+    fields["doc.due_date"]["label"] = due_date_label
     return fields
 
 
 def _item_columns(show_prices=True):
+    hidden = {"manufacturer"}
+    if not show_prices:
+        hidden |= {"unit_price", "total_price"}
     return [
         {
             "id": column_id,
-            "visible": show_prices or column_id not in {"unit_price", "total_price"},
+            "visible": column_id not in hidden,
             "label": _DEFAULT_ITEM_COLUMN_LABELS[column_id],
         }
         for column_id in ITEM_COLUMN_IDS
     ]
+
+
+def _style():
+    return {
+        "theme": "modern",
+        "accent_color": None,
+        "font": "theme",
+        "page_size": "a4",
+        "density": "comfortable",
+        "table_style": "line",
+        "header_layout": "logo-left",
+        "logo_size": "medium",
+        "running_header": True,
+    }
 
 
 def _sections(customer_label, *, totals_visible, payment_visible, terms_visible,
@@ -91,12 +123,6 @@ def _sections(customer_label, *, totals_visible, payment_visible, terms_visible,
     return sections
 
 
-# Terms text is supplied by the existing document converters from
-# ``company.terms`` plus their document-specific fallback; the version-1
-# config schema controls the terms section's visibility rather than storing
-# dynamic company data in an immutable factory dictionary.
-
-
 def _config(
     document_type,
     title,
@@ -109,6 +135,10 @@ def _config(
     terms_visible=True,
     signature_visible=False,
     reference_visible=False,
+    due_date_visible=False,
+    due_date_label="Due date",
+    due_days=None,
+    terms_text="",
 ):
     return {
         "version": CONFIG_VERSION,
@@ -124,55 +154,63 @@ def _config(
             terms_visible=terms_visible,
             signature_visible=signature_visible,
         ),
-        "fields": _fields(reference_visible=reference_visible),
+        "fields": _fields(
+            reference_visible=reference_visible,
+            due_date_visible=due_date_visible,
+            due_date_label=due_date_label,
+        ),
         "item_columns": _item_columns(show_prices=show_prices),
         "custom_blocks": [],
+        "style": _style(),
+        "currency": "",
+        "due_days": due_days,
+        "terms_text": terms_text,
+        "footer_text": "",
+        "watermark": "",
+        "signature_labels": list(_DEFAULT_SIGNATURE_LABELS),
     }
 
 
-# Public names make the four versioned built-ins discoverable for code that
-# wants to inspect them.  Do not mutate these values; use the accessors below.
-QUOTE_FACTORY_DEFAULT = _config(
-    "quote",
-    "QUOTE",
-    "Quote #",
-    "Quote To:",
-    terms_visible=True,
-)
-SALES_ORDER_FACTORY_DEFAULT = _config(
-    "sales_order",
-    "SALES ORDER",
-    "Order ",
-    "Sold To:",
-    reference_visible=True,
-    terms_visible=True,
-)
-DELIVERY_NOTE_FACTORY_DEFAULT = _config(
-    "delivery_note",
-    "DELIVERY NOTE",
-    "Delivery ",
-    "Deliver To:",
-    show_prices=False,
-    totals_visible=False,
-    terms_visible=False,
-    signature_visible=True,
-    reference_visible=True,
-)
-INVOICE_FACTORY_DEFAULT = _config(
-    "invoice",
-    "INVOICE",
-    "Invoice ",
-    "Bill To:",
-    payment_visible=True,
-    reference_visible=True,
-    terms_visible=True,
-)
-
 _FACTORY_DEFAULTS = {
-    "quote": QUOTE_FACTORY_DEFAULT,
-    "sales_order": SALES_ORDER_FACTORY_DEFAULT,
-    "delivery_note": DELIVERY_NOTE_FACTORY_DEFAULT,
-    "invoice": INVOICE_FACTORY_DEFAULT,
+    "quote": _config(
+        "quote",
+        "Quotation",
+        "Quote no.",
+        "Prepared for",
+        due_date_visible=True,
+        due_date_label="Valid until",
+        due_days=14,
+        terms_text="This quote is valid for {days} days from the issue date.",
+    ),
+    "sales_order": _config(
+        "sales_order",
+        "Sales Order",
+        "Order no.",
+        "Sold to",
+        reference_visible=True,
+    ),
+    "delivery_note": _config(
+        "delivery_note",
+        "Delivery Note",
+        "Delivery no.",
+        "Deliver to",
+        show_prices=False,
+        totals_visible=False,
+        terms_visible=False,
+        signature_visible=True,
+        reference_visible=True,
+    ),
+    "invoice": _config(
+        "invoice",
+        "Invoice",
+        "Invoice no.",
+        "Bill to",
+        payment_visible=True,
+        reference_visible=True,
+        due_date_visible=True,
+        due_days=30,
+        terms_text="Payment is due within {days} days of the invoice date.",
+    ),
 }
 
 
@@ -186,9 +224,3 @@ def get_factory_default(document_type: str) -> dict:
     if document_type not in DOCUMENT_TYPES:
         raise ValueError(f"Unknown document type: {document_type}")
     return deepcopy(_FACTORY_DEFAULTS[document_type])
-
-
-def get_factory_defaults() -> dict[str, dict]:
-    """Return independent copies of all four factory configurations."""
-
-    return {document_type: deepcopy(config) for document_type, config in _FACTORY_DEFAULTS.items()}

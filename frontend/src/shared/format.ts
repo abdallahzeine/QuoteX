@@ -15,7 +15,10 @@ export function formatDate(
   style: DateStyle = 'short',
 ): string {
   if (!iso) return '—'
-  const d = new Date(iso)
+  // A bare YYYY-MM-DD is a calendar day, not UTC midnight (which would shift a
+  // day earlier in negative UTC offsets and disagree with the PDF).
+  const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  const d = bare ? new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3])) : new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   return d.toLocaleDateString(undefined, {
     month: style === 'long' ? 'long' : 'short',

@@ -12,8 +12,7 @@ type NavItem = {
   children?: NavItem[]
 }
 
-// eslint-disable-next-line react-refresh/only-export-components -- navigation metadata is useful to tests and shell integrations
-export const NAV: NavItem[] = [
+const NAV: NavItem[] = [
   {
     to: '/',
     end: true,
@@ -77,7 +76,7 @@ export const NAV: NavItem[] = [
       },
       {
         to: '/settings/print-templates/',
-        label: 'Print Templates',
+        label: 'PDF Templates',
         d: 'M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v7H6z',
       },
     ],

@@ -26,7 +26,7 @@ function isImage(file: File): boolean {
 }
 
 /** Quality from how far over target we are — ratio, not fixed MB. */
-export function qualityForSize(size: number, targetBytes: number): number {
+function qualityForSize(size: number, targetBytes: number): number {
   if (size <= targetBytes) return JPEG_QUALITY_MAX
   const ratio = targetBytes / size
   return Math.min(JPEG_QUALITY_MAX, Math.max(JPEG_QUALITY_MIN, ratio))
@@ -97,59 +97,56 @@ async function compressImageFile(file: File, targetBytes: number): Promise<File>
   }
 }
 
-let workerReady: Promise<void> | null = null
-
-async function ensurePdfjs() {
-  if (!workerReady) {
-    workerReady = (async () => {
-      const pdfjs = await import('pdfjs-dist')
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-        'pdfjs-dist/build/pdf.worker.min.mjs',
-        import.meta.url,
-      ).toString()
-    })()
-  }
-  await workerReady
-  return import('pdfjs-dist')
-}
+import { loadPdfjs, sharedPdfWorker } from './pdfjs'
 
 async function pdfToJpegPages(file: File, targetBytes: number): Promise<File[]> {
-  const pdfjs = await ensurePdfjs()
+  const pdfjs = await loadPdfjs()
   const data = new Uint8Array(await file.arrayBuffer())
-  const doc = await pdfjs.getDocument({ data }).promise
-  const base = file.name.replace(/\.pdf$/i, '') || 'page'
-  // budget per page from page count (ratio of target)
-  const perPageTarget = Math.max(
-    targetBytes / Math.max(doc.numPages, 1),
-    MAX_UPLOAD_BYTES * TARGET_FILE_RATIO * 0.25,
-  )
-  const out: File[] = []
+  const worker = sharedPdfWorker(pdfjs)
+  const task = pdfjs.getDocument(worker ? { data, worker } : { data })
+  try {
+    const doc = await task.promise
+    const base = file.name.replace(/\.pdf$/i, '') || 'page'
+    // budget per page from page count (ratio of target)
+    const perPageTarget = Math.max(
+      targetBytes / Math.max(doc.numPages, 1),
+      MAX_UPLOAD_BYTES * TARGET_FILE_RATIO * 0.25,
+    )
+    const out: File[] = []
 
-  for (let i = 1; i <= doc.numPages; i++) {
-    const page = await doc.getPage(i)
-    const unscaled = page.getViewport({ scale: 1 })
-    // ~1600px wide max for VLM text; scale is ratio of that, not fixed MB
-    const maxEdge = 1600
-    const scale = Math.min(2, maxEdge / Math.max(unscaled.width, unscaled.height))
-    const viewport = page.getViewport({ scale })
-    const canvas = document.createElement('canvas')
-    canvas.width = viewport.width
-    canvas.height = viewport.height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) continue
-    await page.render({ canvasContext: ctx, viewport, canvas }).promise
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i)
+      const unscaled = page.getViewport({ scale: 1 })
+      // ~1600px wide max for VLM text; scale is ratio of that, not fixed MB
+      const maxEdge = 1600
+      const scale = Math.min(2, maxEdge / Math.max(unscaled.width, unscaled.height))
+      const viewport = page.getViewport({ scale })
+      const canvas = document.createElement('canvas')
+      canvas.width = viewport.width
+      canvas.height = viewport.height
+      try {
+        const ctx = canvas.getContext('2d')
+        if (!ctx) continue
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise
 
-    const est = canvas.width * canvas.height * 0.4
-    let quality = qualityForSize(est, perPageTarget)
-    let jpeg = await canvasToJpegFile(canvas, `${base}-p${i}.jpg`, quality)
-    if (jpeg.size > perPageTarget && quality > JPEG_QUALITY_MIN) {
-      quality = Math.max(JPEG_QUALITY_MIN, quality * (perPageTarget / jpeg.size))
-      jpeg = await canvasToJpegFile(canvas, `${base}-p${i}.jpg`, quality)
+        const est = canvas.width * canvas.height * 0.4
+        let quality = qualityForSize(est, perPageTarget)
+        let jpeg = await canvasToJpegFile(canvas, `${base}-p${i}.jpg`, quality)
+        if (jpeg.size > perPageTarget && quality > JPEG_QUALITY_MIN) {
+          quality = Math.max(JPEG_QUALITY_MIN, quality * (perPageTarget / jpeg.size))
+          jpeg = await canvasToJpegFile(canvas, `${base}-p${i}.jpg`, quality)
+        }
+        out.push(jpeg)
+      } finally {
+        canvas.width = 0
+        canvas.height = 0
+      }
     }
-    out.push(jpeg)
-  }
 
-  return out
+    return out
+  } finally {
+    await task.destroy()
+  }
 }
 
 /** Expand/compress uploads: large PDFs → JPEG pages; large images → JPEG. */

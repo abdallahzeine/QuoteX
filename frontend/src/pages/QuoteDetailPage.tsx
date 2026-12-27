@@ -10,14 +10,10 @@ import {
 } from '../api/salesOrders'
 import { QuoteDetailItems } from '../features/quotes/components/QuoteDetailItems'
 import { QuoteParties } from '../features/quotes/components/QuoteParties'
-import { QuotePrintDocument } from '../features/quotes/components/QuotePrintDocument'
+import { quoteToPdfModel } from '../features/pdf/adapters'
+import { PdfActions } from '../features/pdf/components/PdfActions'
 import { QuoteProfitSummary } from '../features/quotes/components/QuoteProfitSummary'
-import { PrintButton } from '../features/print/components/PrintButton'
-import { PrintPortal } from '../features/print/components/PrintPortal'
 import { useToast } from '../components/ui/ToastProvider'
-import { useCompany } from '../features/print/hooks/useCompany'
-import { usePrintConfig } from '../features/print/hooks/usePrintConfig'
-import '../features/print/print.css'
 import { apiErrorMessage } from '../shared/apiError'
 import { formatDate } from '../shared/format'
 import { isAxiosError } from 'axios'
@@ -51,8 +47,6 @@ export default function QuoteDetailPage() {
   const [converting, setConverting] = useState(false)
   const [convertError, setConvertError] = useState<string | null>(null)
   const toast = useToast()
-  const { company, loading: companyLoading } = useCompany(quote?.company?.id ?? null)
-  const { config, loading: configLoading } = usePrintConfig('quote')
 
   useEffect(() => {
     if (!id) return
@@ -196,10 +190,12 @@ export default function QuoteDetailPage() {
             {inv.invoice_number} →
           </Link>
         ))}
-        <PrintButton
-          disabled={quote === null || config === null || companyLoading}
-          loading={configLoading || companyLoading}
-          onClick={() => window.print()}
+        <PdfActions
+          key={quote.id}
+          documentType="quote"
+          companyId={quote.company?.id ?? null}
+          title={`Quote #${quote.id}`}
+          toModel={(company) => quoteToPdfModel(quote, company)}
         />
         {!isAccepted ? (
           <button
@@ -313,12 +309,6 @@ export default function QuoteDetailPage() {
           </p>
         )}
       </ConfirmDialog>
-
-      {config ? (
-        <PrintPortal ready={quote !== null && !companyLoading}>
-          <QuotePrintDocument quote={quote} company={company} config={config} />
-        </PrintPortal>
-      ) : null}
     </div>
   )
 }

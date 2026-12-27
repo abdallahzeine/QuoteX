@@ -5,15 +5,23 @@ from copy import deepcopy
 
 from .schema import (
     CONFIG_VERSION,
+    CURRENCY_MAX_LEN,
     CUSTOM_BLOCK_CONTENT_MAX_LEN,
     CUSTOM_BLOCK_MAX_COUNT,
     CUSTOM_BLOCK_PLACEMENTS,
     CUSTOM_BLOCK_TITLE_MAX_LEN,
     DOCUMENT_TYPES,
+    DUE_DAYS_MAX,
     FIELD_IDS,
+    FOOTER_TEXT_MAX_LEN,
     LABEL_MAX_LEN,
     SECTION_IDS,
+    SIGNATURE_LABEL_MAX_COUNT,
+    STYLE_CHOICES,
+    STYLE_KEYS,
+    TERMS_TEXT_MAX_LEN,
     TOP_LEVEL_KEYS,
+    WATERMARK_MAX_LEN,
 )
 
 
@@ -61,11 +69,59 @@ def _validate_bool(errors, value, path):
 
 
 def _unknown_keys(errors, value, allowed, path):
-    if not isinstance(value, dict):
-        return
     for key in value:
         if key not in allowed:
             errors.append(f"{path} contains unknown key: {key}")
+
+
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _validate_style(errors, style):
+    if not isinstance(style, dict):
+        errors.append("style must be an object")
+        return
+    _unknown_keys(errors, style, set(STYLE_KEYS), "style")
+    for key in STYLE_KEYS:
+        if key not in style:
+            errors.append(f"style.{key} is required")
+
+    for key, choices in STYLE_CHOICES.items():
+        if key in style and style[key] not in choices:
+            errors.append(f"style.{key} must be one of: " + ", ".join(choices))
+
+    accent = style.get("accent_color")
+    if accent is not None and not (
+        isinstance(accent, str) and _HEX_COLOR.fullmatch(accent)
+    ):
+        errors.append("style.accent_color must be a #rrggbb colour or null")
+
+    if "running_header" in style:
+        _validate_bool(errors, style["running_header"], "style.running_header")
+
+
+def _validate_document_options(errors, config):
+    _validate_style(errors, config.get("style"))
+    _validate_text(errors, config.get("currency"), "currency", CURRENCY_MAX_LEN)
+
+    due_days = config.get("due_days")
+    if due_days is not None and not (
+        type(due_days) is int and 0 <= due_days <= DUE_DAYS_MAX
+    ):
+        errors.append(f"due_days must be an integer from 0 to {DUE_DAYS_MAX}, or null")
+
+    _validate_text(errors, config.get("terms_text"), "terms_text", TERMS_TEXT_MAX_LEN)
+    _validate_text(errors, config.get("footer_text"), "footer_text", FOOTER_TEXT_MAX_LEN)
+    _validate_text(errors, config.get("watermark"), "watermark", WATERMARK_MAX_LEN)
+
+    labels = config.get("signature_labels")
+    if not isinstance(labels, list) or not 1 <= len(labels) <= SIGNATURE_LABEL_MAX_COUNT:
+        errors.append(
+            f"signature_labels must be a list of 1 to {SIGNATURE_LABEL_MAX_COUNT} texts"
+        )
+        return
+    for index, label in enumerate(labels):
+        _validate_text(errors, label, f"signature_labels[{index}]", LABEL_MAX_LEN)
 
 
 def validate_config(config: dict, document_type: str) -> list[str]:
@@ -131,13 +187,25 @@ def validate_config(config: dict, document_type: str) -> list[str]:
             else:
                 _validate_bool(errors, section["visible"], f"{path}.visible")
             if "label" in section:
-                _validate_text(errors, section["label"], f"{path}.label", LABEL_MAX_LEN)
+                _validate_text(
+                    errors,
+                    section["label"],
+                    f"{path}.label",
+                    LABEL_MAX_LEN,
+                    allow_null=True,
+                )
+        for section_id in SECTION_IDS:
+            if section_id not in seen_sections:
+                errors.append(f"sections is missing: {section_id}")
 
     fields = config.get("fields")
     if not isinstance(fields, dict):
         errors.append("fields must be an object")
     else:
         allowed_field_keys = {"visible", "label"}
+        for field_id in FIELD_IDS:
+            if field_id not in fields:
+                errors.append(f"fields is missing: {field_id}")
         for field_id, field in fields.items():
             path = f"fields[{field_id!r}]"
             if field_id not in FIELD_IDS:
@@ -177,7 +245,7 @@ def validate_config(config: dict, document_type: str) -> list[str]:
                 errors.append(f"{path}.id is required")
             else:
                 column_id = column["id"]
-                # Item columns are intentionally free-form: the six built-in
+                # Item columns are intentionally free-form: the built-in
                 # ids bind to rendered document data, but a preset may also
                 # add custom columns that render only a header and blank
                 # cells.  The id must still be a non-empty, unique, safe string.
@@ -229,10 +297,6 @@ def validate_config(config: dict, document_type: str) -> list[str]:
                 placement = block["placement"]
                 if placement not in CUSTOM_BLOCK_PLACEMENTS:
                     errors.append(f"{path}.placement is invalid: {placement}")
-                elif not isinstance(placement, str):
-                    # The membership check above is intentionally followed by
-                    # this type check to avoid accepting bool/int lookalikes.
-                    errors.append(f"{path}.placement must be a string")
             if "title" in block:
                 _validate_text(
                     errors,
@@ -250,6 +314,8 @@ def validate_config(config: dict, document_type: str) -> list[str]:
             if "order" in block:
                 if type(block["order"]) is not int:
                     errors.append(f"{path}.order must be an integer")
+
+    _validate_document_options(errors, config)
 
     return errors
 

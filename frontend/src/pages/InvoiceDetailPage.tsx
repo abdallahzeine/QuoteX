@@ -11,13 +11,9 @@ import {
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { PageHeader } from '../components/ui/PageHeader'
 import { btnPrimary, btnSecondary, inputClass } from '../components/ui/classes'
-import { InvoicePrintDocument } from '../features/invoices/components/InvoicePrintDocument'
+import { invoiceToPdfModel } from '../features/pdf/adapters'
+import { PdfActions } from '../features/pdf/components/PdfActions'
 import { InvoiceStatusBadge } from '../features/invoices/components/InvoiceStatusBadge'
-import { PrintButton } from '../features/print/components/PrintButton'
-import { PrintPortal } from '../features/print/components/PrintPortal'
-import { useCompany } from '../features/print/hooks/useCompany'
-import { usePrintConfig } from '../features/print/hooks/usePrintConfig'
-import '../features/print/print.css'
 import { apiErrorMessage } from '../shared/apiError'
 import { useToast } from '../components/ui/ToastProvider'
 import { formatDate, formatMoney } from '../shared/format'
@@ -44,8 +40,6 @@ export default function InvoiceDetailPage() {
   const [revertOpen, setRevertOpen] = useState(false)
   const [reverting, setReverting] = useState(false)
   const [revertError, setRevertError] = useState<string | null>(null)
-  const { company, loading: companyLoading } = useCompany(invoice?.company?.id ?? null)
-  const { config, loading: configLoading } = usePrintConfig('invoice')
 
   useEffect(() => {
     if (!id) return
@@ -207,10 +201,12 @@ export default function InvoiceDetailPage() {
             {invoice.delivery_note.delivery_number} →
           </Link>
         ) : null}
-        <PrintButton
-          disabled={invoice === null || config === null || companyLoading}
-          loading={configLoading || companyLoading}
-          onClick={() => window.print()}
+        <PdfActions
+          key={invoice.id}
+          documentType="invoice"
+          companyId={invoice.company?.id ?? null}
+          title={`Invoice ${invoice.invoice_number}`}
+          toModel={(company) => invoiceToPdfModel(invoice, company)}
         />
         {isPaid ? (
           <button type="button" onClick={openUnpaidDialog} className={btnSecondary}>
@@ -365,12 +361,6 @@ export default function InvoiceDetailPage() {
           <p className="mt-2 text-sm text-quotex-text-muted">This invoice has not been paid.</p>
         )}
       </div>
-
-      {config ? (
-        <PrintPortal ready={invoice !== null && !companyLoading}>
-          <InvoicePrintDocument invoice={invoice} company={company} config={config} />
-        </PrintPortal>
-      ) : null}
 
       <ConfirmDialog
         open={dialogMode !== null}

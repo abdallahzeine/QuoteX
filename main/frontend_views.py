@@ -26,6 +26,11 @@ mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("image/svg+xml", ".svg")
+# The PDF engine and its fonts: WebAssembly streaming compilation is refused
+# unless the server says application/wasm.
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("font/woff", ".woff")
 
 # Files served directly from the build dir; everything else is an SPA route.
 _INDEX = "index.html"

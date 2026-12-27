@@ -19,4 +19,13 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // The PDF document is not rendered by React, so the rules that assume a
+    // React component tree and Fast Refresh do not apply.
+    files: ['src/components/pdf/**', 'src/features/pdf/{document,render}/**'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+      'react-hooks/globals': 'off',
+    },
+  },
 ])

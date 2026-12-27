@@ -11,13 +11,9 @@ import {
 } from '../api/salesOrders'
 import { SalesOrderDetailItems } from '../features/sales-orders/components/SalesOrderDetailItems'
 import { SalesOrderParties } from '../features/sales-orders/components/SalesOrderParties'
-import { SalesOrderPrintDocument } from '../features/sales-orders/components/SalesOrderPrintDocument'
+import { salesOrderToPdfModel } from '../features/pdf/adapters'
+import { PdfActions } from '../features/pdf/components/PdfActions'
 import { SalesOrderStatusBadge } from '../features/sales-orders/components/SalesOrderStatusBadge'
-import { PrintButton } from '../features/print/components/PrintButton'
-import { PrintPortal } from '../features/print/components/PrintPortal'
-import { useCompany } from '../features/print/hooks/useCompany'
-import { usePrintConfig } from '../features/print/hooks/usePrintConfig'
-import '../features/print/print.css'
 import { apiErrorMessage } from '../shared/apiError'
 import { formatDate } from '../shared/format'
 import { isAxiosError } from 'axios'
@@ -43,8 +39,6 @@ export default function SalesOrderDetailPage() {
   const [reverting, setReverting] = useState(false)
   const [revertError, setRevertError] = useState<string | null>(null)
   const toast = useToast()
-  const { company, loading: companyLoading } = useCompany(order?.company?.id ?? null)
-  const { config, loading: configLoading } = usePrintConfig('sales_order')
 
   useEffect(() => {
     if (!id) return
@@ -180,10 +174,12 @@ export default function SalesOrderDetailPage() {
         >
           Quote #{order.quote.id} →
         </Link>
-        <PrintButton
-          disabled={order === null || config === null || companyLoading}
-          loading={configLoading || companyLoading}
-          onClick={() => window.print()}
+        <PdfActions
+          key={order.id}
+          documentType="sales_order"
+          companyId={order.company?.id ?? null}
+          title={`Sales Order ${order.order_number}`}
+          toModel={(company) => salesOrderToPdfModel(order, company)}
         />
         {order.status === 'confirmed' ? (
           <button
@@ -298,12 +294,6 @@ export default function SalesOrderDetailPage() {
           </div>
         )}
       </div>
-
-      {config ? (
-        <PrintPortal ready={order !== null && !companyLoading}>
-          <SalesOrderPrintDocument order={order} company={company} config={config} />
-        </PrintPortal>
-      ) : null}
 
       <ConfirmDialog
         open={revertOpen}

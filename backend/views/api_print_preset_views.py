@@ -20,7 +20,6 @@ from ..print_presets.defaults import get_factory_default
 from ..print_presets.schema import CONFIG_VERSION, DOCUMENT_TYPES
 from ..print_presets.validation import (
     ConfigValidationError,
-    _contains_forbidden_markup,
     normalize_config,
     validate_or_raise,
 )
@@ -69,7 +68,7 @@ def _query_document_type(request) -> str:
 def _template_payload(preset):
     return {
         "document_type": preset.document_type,
-        "config": deepcopy(preset.config),
+        "config": preset.config,
         "is_factory": False,
         "config_version": preset.config_version,
         "id": preset.id,
@@ -83,6 +82,7 @@ def _effective_template(user, document_type):
     preset = PrintPreset.objects.filter(
         owner=user,
         document_type=document_type,
+        config_version=CONFIG_VERSION,
     ).first()
     if preset is None:
         return {
@@ -143,21 +143,10 @@ class PrintTemplateView(_PrintTemplateAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class PrintPresetFactoryDefaultView(_PrintTemplateAPIView):
-    def get(self, request):
-        document_type = _query_document_type(request)
-        return Response(get_factory_default(document_type))
-
-
 urlpatterns = [
     path(
         "api/print-presets/",
         PrintTemplateView.as_view(),
         name="api_print_template",
-    ),
-    path(
-        "api/print-presets/factory-default/",
-        PrintPresetFactoryDefaultView.as_view(),
-        name="api_print_preset_factory_default",
     ),
 ]

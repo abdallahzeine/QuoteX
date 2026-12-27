@@ -1,8 +1,11 @@
 import { api } from './client'
 
+// The shape of a template (config version 2). docs/pdf-documents.md explains
+// each option; backend/print_presets validates the same rules.
+
 export type DocumentType = 'quote' | 'sales_order' | 'delivery_note' | 'invoice'
 
-export type PrintPresetSectionId =
+export type TemplateSectionId =
   | 'header'
   | 'customer'
   | 'items'
@@ -12,35 +15,59 @@ export type PrintPresetSectionId =
   | 'signature'
   | 'footer'
 
-export type PrintPresetSection = {
-  id: PrintPresetSectionId
+export type TemplateSection = {
+  id: TemplateSectionId
   visible: boolean
   label?: string | null
 }
 
-export type PrintPresetField = {
+export type TemplateFieldId =
+  | 'company.name'
+  | 'company.email'
+  | 'company.phone'
+  | 'company.website'
+  | 'company.logo'
+  | 'company.address'
+  | 'company.tax_code'
+  | 'company.commercial_registration'
+  | 'customer.name'
+  | 'customer.phone'
+  | 'doc.title'
+  | 'doc.number'
+  | 'doc.date'
+  | 'doc.due_date'
+  | 'doc.reference'
+  | 'doc.page_number'
+  | 'totals.subtotal'
+  | 'totals.tax'
+  | 'totals.total'
+  | 'payment.method'
+  | 'payment.reference'
+  | 'payment.paid_date'
+
+export type TemplateField = {
   visible: boolean
   label: string | null
 }
 
-export type PrintPresetItemColumnId =
+export type TemplateItemColumnId =
   | 'index'
   | 'name'
-  | 'description'
+  | 'model_number'
+  | 'manufacturer'
   | 'quantity'
   | 'unit_price'
   | 'total_price'
 
-export type PrintPresetItemColumn = {
-  // A built-in PrintPresetItemColumnId binds to rendered document data;
-  // any other non-empty string is a custom column that renders only a
-  // header label and blank cells.
+export type TemplateItemColumn = {
+  // A TemplateItemColumnId prints document data. Any other non-empty string is
+  // a custom column: a header label over blank cells.
   id: string
   visible: boolean
   label: string
 }
 
-export type PrintPresetCustomBlockPlacement =
+export type TemplateBlockPlacement =
   | 'header_after'
   | 'customer_after'
   | 'items_after'
@@ -48,31 +75,69 @@ export type PrintPresetCustomBlockPlacement =
   | 'terms_before'
   | 'terms_after'
 
-export type PrintPresetCustomBlock = {
+export type TemplateBlock = {
   id: string
-  placement: PrintPresetCustomBlockPlacement
+  placement: TemplateBlockPlacement
   title: string
   content: string
   order?: number
 }
 
-export type PrintPresetConfig = {
+export type TemplateThemeId =
+  | 'blueprint'
+  | 'corporate'
+  | 'elegant'
+  | 'executive'
+  | 'forest'
+  | 'minimal'
+  | 'modern'
+  | 'professional'
+  | 'vivid'
+
+type TemplateTableStyle =
+  | 'line'
+  | 'grid'
+  | 'minimal'
+  | 'striped'
+  | 'bordered'
+  | 'primary-header'
+
+export type TemplateStyle = {
+  theme: TemplateThemeId
+  /** `#rrggbb`, or null to use the theme's own colour. */
+  accent_color: string | null
+  font: 'theme' | 'sans' | 'serif'
+  page_size: 'a4' | 'letter'
+  density: 'compact' | 'comfortable' | 'spacious'
+  table_style: TemplateTableStyle
+  header_layout: 'logo-left' | 'logo-right' | 'centered'
+  logo_size: 'small' | 'medium' | 'large'
+  running_header: boolean
+}
+
+export type TemplateConfig = {
   version: number
   document_type: DocumentType
   title: string
   number_label: string
-  sections: PrintPresetSection[]
-  fields: Record<string, PrintPresetField>
-  item_columns: PrintPresetItemColumn[]
-  custom_blocks: PrintPresetCustomBlock[]
+  sections: TemplateSection[]
+  fields: Record<TemplateFieldId, TemplateField>
+  item_columns: TemplateItemColumn[]
+  custom_blocks: TemplateBlock[]
+  style: TemplateStyle
+  currency: string
+  due_days: number | null
+  terms_text: string
+  footer_text: string
+  watermark: string
+  signature_labels: string[]
 }
 
-// The single editable template for one document type.  When no customization
-// has been saved yet (is_factory === true) the config is the built-in default
-// and id/updated_at are null.
-export type PrintTemplateResponse = {
+// The one editable template of a document type. Until the user saves a change
+// (is_factory === true), config is the built-in default and id is null.
+export type TemplateResponse = {
   document_type: DocumentType
-  config: PrintPresetConfig
+  config: TemplateConfig
   is_factory: boolean
   config_version: number
   id: number | null
@@ -81,13 +146,13 @@ export type PrintTemplateResponse = {
 }
 
 export function fetchPrintTemplate(documentType: DocumentType) {
-  return api.get<PrintTemplateResponse>('/api/print-presets/', {
+  return api.get<TemplateResponse>('/api/print-presets/', {
     params: { document_type: documentType },
   })
 }
 
-export function savePrintTemplate(documentType: DocumentType, config: PrintPresetConfig) {
-  return api.put<PrintTemplateResponse>('/api/print-presets/', {
+export function savePrintTemplate(documentType: DocumentType, config: TemplateConfig) {
+  return api.put<TemplateResponse>('/api/print-presets/', {
     document_type: documentType,
     config,
   })
@@ -95,12 +160,6 @@ export function savePrintTemplate(documentType: DocumentType, config: PrintPrese
 
 export function resetPrintTemplate(documentType: DocumentType) {
   return api.delete('/api/print-presets/', {
-    params: { document_type: documentType },
-  })
-}
-
-export function fetchFactoryDefault(documentType: DocumentType) {
-  return api.get<PrintPresetConfig>('/api/print-presets/factory-default/', {
     params: { document_type: documentType },
   })
 }

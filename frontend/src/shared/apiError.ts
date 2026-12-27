@@ -1,8 +1,8 @@
 import { isAxiosError } from 'axios'
 
-export type FieldErrors = Record<string, string[]>
+type FieldErrors = Record<string, string[]>
 
-export type ParsedApiError = {
+type ParsedApiError = {
   message: string
   fields: FieldErrors
   messages: string[]
