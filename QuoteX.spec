@@ -1,24 +1,26 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-PyInstaller build specification for QuoteX.
+PyInstaller build specification for the QuoteX Python backend.
 
-Produces a one-directory layout that mirrors the proven 0.2 build:
+Produces a one-directory backend bundle that is embedded inside the Tauri 2
+desktop app under ``backend/``:
 
-    dist/QuoteX/
-        QuoteX.exe          <- launcher (this Analysis entry point)
-        _internal/          <- bundled runtime (Python, libs, frontend, static)
-        db.sqlite3          <- created on first launch (beside the .exe)
-        media/              <- created on first launch (beside the .exe)
-        .env                <- seeded on first launch (AI key, beside the .exe)
-        QuoteX.log          <- runtime log (beside the .exe)
+    <InstallDir>/
+        QuoteX.exe              <- Tauri 2 Rust desktop shell
+        backend/
+            QuoteXBackend.exe   <- Python backend (this Analysis entry point)
+            _internal/          <- bundled runtime (Python, libs, frontend, static)
 
-Build with:  build_exe.ps1   (or)   pyinstaller QuoteX.spec --noconfirm
+Writable user data (db.sqlite3, media/, .env, logs/, backups/) lives separately
+in ``%LOCALAPPDATA%\\QuoteX\\data`` (or ``QUOTEX_DATA_DIR`` when overridden).
 
-Frozen-mode path mapping (see main/settings.py):
-    RUNTIME_DIR        = sys._MEIPASS                      (_internal)
+Build with:  build_desktop.ps1
+
+Frozen-mode path mapping (see main/paths.py & main/settings.py):
+    RUNTIME_DIR        = sys._MEIPASS                      (backend/_internal)
     STATIC_ROOT        = RUNTIME_DIR / 'staticfiles'       (bundled below)
     FRONTEND_DIST_DIR  = RUNTIME_DIR / 'frontend_dist'     (bundled below)
-    BASE_DIR           = folder holding QuoteX.exe          (writable, user data)
+    DATA_DIR/BASE_DIR  = %LOCALAPPDATA%\\QuoteX\\data        (writable, user data)
 """
 
 from pathlib import Path
@@ -222,22 +224,21 @@ a.datas = [item for item in a.datas if _keep_data(item)]
 
 pyz = PYZ(a.pure)
 
-# One-directory mode: an executable + a runtime folder (starts faster, far fewer
-# AV false positives, and supports user data beside the .exe).
+# One-directory mode: backend executable + runtime folder. Kept as console=True
+# so `QuoteXBackend.exe manage createsuperuser` works from a terminal with
+# visible output; the Tauri shell launches it with CREATE_NO_WINDOW so normal
+# launches never flash a console.
 exe = EXE(
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
-    name="QuoteX",
-    # debug=False keeps a normal launch. console=True opens a console window on
-    # launch that shows the "Open at <URL>" banner + streaming logs and dies
-    # with the app when the user closes it (QuoteX.log mirrors on disk too).
+    name="QuoteXBackend",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=False,  # UPX triggers AV heuristics; disabled per the plan.
-    console=True,  # centralized terminal: banner + live logs, close-to-stop
+    upx=False,  # UPX triggers AV heuristics.
+    console=True,
     disable_windowed_traceback=False,
     target_arch=None,
     code_signing=False,
@@ -247,5 +248,5 @@ coll = COLLECT(
     exe,
     a.binaries,
     a.datas,
-    name="QuoteX",
+    name="backend",
 )

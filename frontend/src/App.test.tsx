@@ -16,6 +16,7 @@ function open(path: string) {
     expired: false,
     retry: vi.fn(),
     login: vi.fn(),
+    setup: vi.fn(),
     logout: vi.fn(),
   }
   render(

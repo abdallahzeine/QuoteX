@@ -1,5 +1,7 @@
-// Handing finished PDF bytes to the browser: as a download, or to its print
-// dialog.
+// Handing finished PDF bytes to the browser or desktop shell: as a download,
+// or to the print dialog.
+
+import { isDesktopShell, savePdfDesktop, type DesktopSavedPdf } from '../../../shared/desktop'
 
 const REVOKE_DELAY_MS = 60_000
 const FRAME_TIMEOUT_MS = 10_000
@@ -8,7 +10,14 @@ function pdfUrl(bytes: Uint8Array<ArrayBuffer>) {
   return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
 }
 
-export function downloadPdf(bytes: Uint8Array<ArrayBuffer>, fileName: string) {
+export async function downloadPdf(
+  bytes: Uint8Array<ArrayBuffer>,
+  fileName: string,
+): Promise<DesktopSavedPdf | null> {
+  if (isDesktopShell()) {
+    return savePdfDesktop(bytes, fileName)
+  }
+
   const url = pdfUrl(bytes)
   const link = document.createElement('a')
   link.href = url
@@ -18,6 +27,7 @@ export function downloadPdf(bytes: Uint8Array<ArrayBuffer>, fileName: string) {
   link.remove()
   // Some browsers read the URL after click() returns.
   window.setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
+  return null
 }
 
 /** How the PDF reached the user. */

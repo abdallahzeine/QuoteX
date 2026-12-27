@@ -158,7 +158,8 @@ export type ReadPage = {
 
 async function readPdf(bytes: Uint8Array) {
   // pdfjs takes over the buffer it is given.
-  const task = getDocument({ data: bytes.slice(), verbosity: 0 })
+  // `fontExtraProperties` makes it report the font names.
+  const task = getDocument({ data: bytes.slice(), verbosity: 0, fontExtraProperties: true })
   const document = await task.promise
   const pages: ReadPage[] = []
   for (let number = 1; number <= document.numPages; number += 1) {

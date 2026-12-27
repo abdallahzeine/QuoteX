@@ -1,8 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { isAxiosError } from 'axios'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { fetchMe, login as loginRequest, logout as logoutRequest } from '../api/auth'
-import type { LoginPayload, User } from '../api/auth'
+import {
+  fetchMe,
+  fetchSetupStatus,
+  login as loginRequest,
+  logout as logoutRequest,
+  setupAccount as setupRequest,
+} from '../api/auth'
+import type { LoginPayload, SetupPayload, User } from '../api/auth'
 import { onSessionExpired } from '../api/client'
 import { SessionContext, useSession, type Status } from './session'
 import { Unreachable } from './Unreachable'
@@ -21,12 +27,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setUser(res.data)
         setStatus('authenticated')
       })
-      .catch((err: unknown) => {
+      .catch(async (err: unknown) => {
         if (cancelled) return
         // Not signed in is an answer; anything else (incl. none) is a failure.
         const anonymous = isAxiosError(err) && err.response?.status === 403
         setUser(null)
-        setStatus(anonymous ? 'anonymous' : 'error')
+        if (!anonymous) {
+          setStatus('error')
+          return
+        }
+        try {
+          const setupRes = await fetchSetupStatus()
+          if (cancelled) return
+          setStatus(setupRes.data?.needs_setup ? 'setup' : 'anonymous')
+        } catch {
+          if (cancelled) return
+          setStatus('anonymous')
+        }
       })
     return () => {
       cancelled = true
@@ -59,6 +76,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus('authenticated')
   }
 
+  async function setup(data: SetupPayload) {
+    const res = await setupRequest(data)
+    setUser(res.data)
+    setExpired(false)
+    setStatus('authenticated')
+  }
+
   async function logout() {
     await logoutRequest()
     setUser(null)
@@ -66,7 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <SessionContext value={{ user, status, expired, retry, login, logout }}>
+    <SessionContext value={{ user, status, expired, retry, login, setup, logout }}>
       {children}
     </SessionContext>
   )
@@ -89,6 +113,10 @@ export function RequireAuth() {
   }
 
   if (status === 'error') return <Unreachable onRetry={retry} />
+
+  if (status === 'setup') {
+    return <Navigate to="/setup" replace />
+  }
 
   if (status !== 'authenticated') {
     return <Navigate to="/login" replace state={{ from: location }} />

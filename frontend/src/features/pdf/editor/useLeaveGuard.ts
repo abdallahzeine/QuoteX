@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import {
+  confirmDesktopClose,
+  onDesktopCloseRequested,
+  registerDesktopUnsavedChanges,
+} from '../../../shared/desktop'
 
 /**
  * Holds back anything that would drop unsaved changes until the user agrees:
- * closing or reloading the tab, in-app links, browser Back/Forward, and any
- * action passed to `attempt`. The app uses <BrowserRouter>, which has no
+ * closing or reloading the tab/desktop window, in-app links, browser Back/Forward,
+ * and any action passed to `attempt`. The app uses <BrowserRouter>, which has no
  * navigation blocker, so links and history are intercepted here.
  */
 export function useLeaveGuard(dirty: boolean) {
@@ -62,10 +67,21 @@ export function useLeaveGuard(dirty: boolean) {
       })
     }
 
+    const releaseDesktopDirty = registerDesktopUnsavedChanges()
+    const stopDesktopClose = onDesktopCloseRequested(() => {
+      setPending({
+        go: () => {
+          void confirmDesktopClose()
+        },
+      })
+    })
+
     window.addEventListener('beforeunload', onBeforeUnload)
     window.addEventListener('popstate', onPopState, true)
     document.addEventListener('click', onClick, true)
     return () => {
+      releaseDesktopDirty()
+      stopDesktopClose()
       window.removeEventListener('beforeunload', onBeforeUnload)
       window.removeEventListener('popstate', onPopState, true)
       document.removeEventListener('click', onClick, true)

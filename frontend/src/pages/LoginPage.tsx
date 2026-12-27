@@ -41,6 +41,10 @@ export default function LoginPage() {
 
   if (status === 'error') return <Unreachable onRetry={retry} />
 
+  if (status === 'setup') {
+    return <Navigate to="/setup" replace />
+  }
+
   if (status === 'authenticated') {
     return <Navigate to={from} replace />
   }

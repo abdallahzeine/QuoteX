@@ -12,56 +12,49 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 
 from pathlib import Path
 import os
-import sys
 
 from dotenv import load_dotenv
+
+from .paths import ensure_secrets, is_frozen, resolve_data_dir, resolve_runtime_dir
 
 
 # --------------------------------------------------------------------------- #
 # Frozen (PyInstaller) detection
 #
-# When the app runs as a packaged Windows executable, sys.frozen is True and
-# sys.executable points at the .exe. The folder holding the .exe is where the
-# user-owned, writable data lives (db.sqlite3, media/, .env). The bundled,
-# read-only runtime assets live under sys._MEIPASS (the _internal/ folder).
+# In the packaged desktop app, sys.frozen is True. Writable user data
+# (db.sqlite3, media/, .env, logs/, backups/) lives in DATA_DIR
+# (%LOCALAPPDATA%\QuoteX\data by default, or QUOTEX_DATA_DIR when overridden),
+# completely separate from the program install folder. Bundled read-only
+# runtime assets live under sys._MEIPASS (_internal/).
 # --------------------------------------------------------------------------- #
-FROZEN: bool = bool(getattr(sys, "frozen", False))
+FROZEN: bool = is_frozen()
+DATA_DIR: Path = resolve_data_dir(frozen=FROZEN)
+BASE_DIR: Path = DATA_DIR
+RUNTIME_DIR: Path = resolve_runtime_dir(frozen=FROZEN)
+LOGS_DIR: Path = DATA_DIR / "logs"
+BACKUPS_DIR: Path = DATA_DIR / "backups"
 
+# Load .env. In frozen mode the .env lives inside DATA_DIR, and shell-supplied
+# environment variables (such as QUOTEX_PORT and QUOTEX_HEALTH_TOKEN) take
+# precedence (override=False).
 if FROZEN:
-    # Folder containing the .exe: user-owned, writable data lives here so it
-    # survives updates that replace only the .exe + _internal/.
-    BASE_DIR = Path(sys.executable).resolve().parent
-    # Bundled, read-only runtime (PyInstaller's temp extraction dir).
-    RUNTIME_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR)).resolve()
-else:
-    # Plain dev checkout: project root.
-    BASE_DIR = Path(__file__).resolve().parent.parent
-    RUNTIME_DIR = BASE_DIR
-
-# Load .env. In frozen mode the .env sits beside the .exe (writable, user-owned).
-if FROZEN:
-    _env_file = BASE_DIR / ".env"
+    _env_file = DATA_DIR / ".env"
     if _env_file.is_file():
-        load_dotenv(_env_file)
+        load_dotenv(_env_file, override=False)
+    ensure_secrets(_env_file)
+    SECRET_KEY = os.environ["SECRET_KEY"]
 else:
     load_dotenv()
+    # Quick-start development key — only used outside frozen builds.
+    SECRET_KEY = os.environ.get(
+        "SECRET_KEY",
+        "django-insecure-#1m4w0ugqua_q@gi503g+#9%v6fy2%i8ag%axvdcu!-=a-i4tr",
+    )
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
-
-
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used for production secret!
-# The frozen build ships a fixed key; it may be overridden via .env/SECRET_KEY.
-SECRET_KEY = os.environ.get(
-    "SECRET_KEY",
-    "django-insecure-#1m4w0ugqua_q@gi503g+#9%v6fy2%i8ag%axvdcu!-=a-i4tr",
-)
-
-# Local production address (the embedded Waitress server).
+# Local server address and per-start health verification token.
 LOCAL_PORT = int(os.environ.get("QUOTEX_PORT", "8000"))
 LOCAL_URL = f"http://127.0.0.1:{LOCAL_PORT}"
+QUOTEX_HEALTH_TOKEN = os.environ.get("QUOTEX_HEALTH_TOKEN", "")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 if FROZEN:
@@ -159,7 +152,7 @@ WSGI_APPLICATION = 'main.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATA_DIR / 'db.sqlite3',
         'OPTIONS': {
             'timeout': 20,
             'transaction_mode': 'IMMEDIATE',
@@ -215,10 +208,10 @@ if FROZEN:
 else:
     FRONTEND_DIST_DIR = BASE_DIR / 'frontend' / 'dist'
 
-# Media files (user uploads). Always user-owned and writable: lives beside the
-# .exe in frozen mode, beside manage.py in dev.
+# Media files (user uploads). Always user-owned and writable: lives in DATA_DIR
+# (%LOCALAPPDATA%\QuoteX\data\media in frozen mode, project root in dev).
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = DATA_DIR / 'media'
 
 
 # Default primary key field type
@@ -231,8 +224,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 #
 # IMPORTANT: once any AI settings have been saved, this key MUST NEVER change, or
 # the stored, encrypted values become permanently unreadable. The frozen build
-# reads it from the .env file beside the .exe (the launcher seeds it on first
-# run if missing and never overwrites it).
+# reads it from DATA_DIR/.env (seeded on first run if missing and never overwritten).
 AI_ENCRYPTION_KEY = os.environ.get("AI_ENCRYPTION_KEY", "")
 AI_ALLOW_PRIVATE_BASE_URLS = os.environ.get("AI_ALLOW_PRIVATE_BASE_URLS", "").lower() in {
     "1", "true", "yes"

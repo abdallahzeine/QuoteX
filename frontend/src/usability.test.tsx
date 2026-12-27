@@ -313,6 +313,7 @@ describe('a wrong address', () => {
       expired: false,
       retry: vi.fn(),
       login: vi.fn(),
+      setup: vi.fn(),
       logout: vi.fn(),
     }
     render(

@@ -17,12 +17,14 @@ import ProductsPage from './pages/ProductsPage'
 import QuoteDetailPage from './pages/QuoteDetailPage'
 import QuoteFormPage from './pages/QuoteFormPage'
 import QuotesPage from './pages/QuotesPage'
+import SetupPage from './pages/SetupPage'
 import TaxesPage from './pages/TaxesPage'
 import PrintTemplatesPage from './pages/PrintTemplatesPage'
 
 export default function App() {
   return (
     <Routes>
+      <Route path="/setup" element={<SetupPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>

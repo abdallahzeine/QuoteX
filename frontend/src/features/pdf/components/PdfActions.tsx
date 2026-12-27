@@ -51,8 +51,14 @@ export function PdfActions({ documentType, toModel, title }: PdfActionsProps) {
       const input = { config, model: toModel() }
       const { bytes, fileName } = await renderDocument(input, controller.signal)
       if (controller.signal.aborted) return
-      if (action === 'download') downloadPdf(bytes, fileName)
-      else await print(bytes)
+      if (action === 'download') {
+        const saved = await downloadPdf(bytes, fileName)
+        if (saved) {
+          toast.success(`Saved ${saved.fileName} to Downloads.`, { dedupe: false })
+        }
+      } else {
+        await print(bytes)
+      }
     } catch (failure) {
       if (!controller.signal.aborted) {
         toast.error(renderErrorMessage(failure), { dedupe: false })

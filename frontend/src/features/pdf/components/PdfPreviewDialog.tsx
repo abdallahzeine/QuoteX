@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { btnPrimary, btnSecondary } from '../../../components/ui/classes'
+import { useToast } from '../../../components/ui/ToastProvider'
 import type { PdfRenderInput } from '../types'
 import { PdfPreview } from './PdfPreview'
 import { downloadPdf } from './pdfOutput'
+import { renderErrorMessage } from './renderDocument'
 import type { PrintNotice } from './usePdfPrint'
 import { useRenderedPdf } from './useRenderedPdf'
 
@@ -22,8 +24,10 @@ export function PdfPreviewDialog({
   onPrint,
   onClose,
 }: PdfPreviewDialogProps) {
+  const toast = useToast()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [printing, setPrinting] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const { pdf, rendering, error, retry } = useRenderedPdf(input.config, input.model)
 
   useEffect(() => {
@@ -36,6 +40,21 @@ export function PdfPreviewDialog({
     setPrinting(true)
     await onPrint(pdf.bytes)
     setPrinting(false)
+  }
+
+  async function download() {
+    if (!pdf) return
+    setDownloading(true)
+    try {
+      const saved = await downloadPdf(pdf.bytes, pdf.fileName)
+      if (saved) {
+        toast.success(`Saved ${saved.fileName} to Downloads.`, { dedupe: false })
+      }
+    } catch (failure) {
+      toast.error(renderErrorMessage(failure), { dedupe: false })
+    } finally {
+      setDownloading(false)
+    }
   }
 
   return createPortal(
@@ -100,9 +119,10 @@ export function PdfPreviewDialog({
           <button
             type="button"
             className={btnPrimary}
-            disabled={!pdf}
-            onClick={() => pdf && downloadPdf(pdf.bytes, pdf.fileName)}
+            disabled={!pdf || downloading}
+            onClick={() => void download()}
           >
+            {downloading ? <span className="loading loading-spinner loading-sm" aria-hidden /> : null}
             Download PDF
           </button>
         </div>

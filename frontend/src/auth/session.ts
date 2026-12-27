@@ -1,7 +1,7 @@
 import { createContext, use } from 'react'
-import type { LoginPayload, User } from '../api/auth'
+import type { LoginPayload, SetupPayload, User } from '../api/auth'
 
-export type Status = 'loading' | 'authenticated' | 'anonymous' | 'error'
+export type Status = 'loading' | 'authenticated' | 'anonymous' | 'setup' | 'error'
 
 type SessionValue = {
   user: User | null
@@ -11,6 +11,7 @@ type SessionValue = {
   /** Ask the server again who is signed in, after it could not be reached. */
   retry: () => void
   login: (data: LoginPayload) => Promise<void>
+  setup: (data: SetupPayload) => Promise<void>
   logout: () => Promise<void>
 }
 

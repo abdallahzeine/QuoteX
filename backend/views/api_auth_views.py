@@ -1,4 +1,11 @@
+import threading
+
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.validators import UnicodeUsernameValidator
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
@@ -21,6 +28,96 @@ class SessionCSRF(SessionAuthentication):
         if not user or not user.is_active:
             return None
         return (user, None)
+
+
+_username_validator = UnicodeUsernameValidator()
+_setup_lock = threading.Lock()
+
+
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class SetupView(APIView):
+    """First-run account creation.
+
+    GET reports whether the database has zero user accounts (and seeds the CSRF
+    cookie). POST creates the initial administrator account and signs them in,
+    strictly only while zero users exist, checked inside a write-serialized
+    transaction so concurrent requests cannot race.
+    """
+
+    authentication_classes = [SessionCSRF]
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"needs_setup": not User.objects.exists()})
+
+    def post(self, request):
+        with _setup_lock:
+            if User.objects.exists():
+                return Response(
+                    {"detail": "An account already exists. Please sign in."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            raw_username = request.data.get("username")
+            raw_password = request.data.get("password")
+            raw_confirm = request.data.get("password_confirm")
+
+            username = raw_username.strip() if isinstance(raw_username, str) else ""
+            password = raw_password if isinstance(raw_password, str) else ""
+            confirm = raw_confirm if isinstance(raw_confirm, str) else ""
+
+            errors: dict[str, list[str]] = {}
+
+            if not username:
+                errors["username"] = ["Please enter a username."]
+            elif len(username) > 150:
+                errors["username"] = ["Username must be 150 characters or fewer."]
+            else:
+                try:
+                    _username_validator(username)
+                except ValidationError as exc:
+                    errors["username"] = list(exc.messages)
+
+            if not password:
+                errors["password"] = ["Please enter a password."]
+            else:
+                try:
+                    validate_password(password, user=User(username=username))
+                except ValidationError as exc:
+                    errors["password"] = list(exc.messages)
+
+            if not confirm:
+                errors["password_confirm"] = ["Please enter your password a second time."]
+            elif password and password != confirm:
+                errors["password_confirm"] = ["Passwords do not match."]
+
+            if errors:
+                return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+            try:
+                with transaction.atomic():
+                    # SQLite uses BEGIN IMMEDIATE (settings.DATABASES OPTIONS) so
+                    # concurrent transactions serialize across processes; the lock
+                    # also serializes threads inside the same Waitress process.
+                    if User.objects.select_for_update().exists():
+                        return Response(
+                            {"detail": "An account already exists. Please sign in."},
+                            status=status.HTTP_403_FORBIDDEN,
+                        )
+                    user = User.objects.create_superuser(
+                        username=username,
+                        email="",
+                        password=password,
+                    )
+            except IntegrityError:
+                return Response(
+                    {"detail": "An account already exists. Please sign in."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            login(request, user)
+            request.session.set_expiry(60 * 60 * 24 * 14)
+            return Response(_user_payload(user), status=status.HTTP_201_CREATED)
 
 
 class LoginView(APIView):

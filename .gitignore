@@ -152,6 +152,8 @@ cython_debug/
 
 # Project specific
 .quotex-build/
+desktop/target/
+desktop/gen/
 *.bak
 *.orig
 *.tmp

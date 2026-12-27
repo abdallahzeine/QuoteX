@@ -7,7 +7,7 @@ talked to ``/api/legacy/*``. That layer is gone. The transfer logic in
 ``backend.services.legacy_import`` is now driven directly, in-process, from
 this Tkinter window — no HTTP involved:
 
-    QuoteX.exe legacy-transfer        (frozen build)
+    QuoteXBackend.exe legacy-transfer   (installed desktop app, via Start Menu)
     python launcher.py legacy-transfer  (dev)
 
 The launcher bootstraps Django and runs migrations first, then calls

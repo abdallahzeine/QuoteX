@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuoteX</title>
+    <style>
+      :root {
+        --bg-start: #f4f1ee;
+        --bg-end: #e7ddd9;
+        --surface: #ffffff;
+        --border: #e1d8d3;
+        --text: #2a2422;
+        --muted: #6c625e;
+        --accent: #852221;
+        --accent-hover: #6e1b1a;
+        --danger-bg: #fdf2f2;
+        --danger-border: #efc6c6;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        color: var(--text);
+        background: linear-gradient(135deg, var(--bg-start) 0%, var(--bg-end) 100%);
+        user-select: none;
+      }
+
+      .wrap {
+        min-height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+
+      .card {
+        width: 100%;
+        max-width: 460px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 36px 32px;
+        box-shadow: 0 18px 40px rgba(42, 36, 34, 0.08);
+        text-align: center;
+      }
+
+      .logo {
+        width: 56px;
+        height: 48px;
+        margin: 0 auto 14px;
+      }
+
+      .brand {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+
+      .subtitle {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 4px 0 24px;
+      }
+
+      .spinner {
+        width: 32px;
+        height: 32px;
+        margin: 8px auto 16px;
+        border: 3px solid var(--border);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .status-text {
+        font-size: 15px;
+        font-weight: 500;
+        margin: 0;
+      }
+
+      .error-box {
+        text-align: left;
+        background: var(--danger-bg);
+        border: 1px solid var(--danger-border);
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin: 0 0 22px;
+        user-select: text;
+      }
+
+      .error-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--accent);
+        margin: 0 0 8px;
+      }
+
+      .error-message {
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--text);
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 220px;
+        overflow-y: auto;
+      }
+
+      .actions {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+
+      button {
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 10px 18px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+
+      .btn-secondary {
+        background: #ffffff;
+        color: var(--text);
+        border-color: var(--border);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--bg-start);
+      }
+
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <svg
+          class="logo"
+          viewBox="0 0 121 101"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <path
+            d="M0 7.6875C0 5.6375 0.76875 3.84375 2.30625 2.30625C3.84375 0.76875 5.6375 0 7.6875 0L94.8125 0C96.8625 0 98.6562 0.76875 100.194 2.30625C101.731 3.84375 102.5 5.6375 102.5 7.6875V53.9406L74.4406 82H7.6875C5.6375 82 3.84375 81.2312 2.30625 79.6937C0.76875 78.1562 0 76.3625 0 74.3125L0 7.6875ZM70.9812 50.0969H94.8125V7.6875H7.6875V74.3125H70.9812V50.0969Z"
+            fill="#434343"
+          />
+          <path
+            d="M120.245 100.259L75.4927 82.631L102.641 55.4971L120.245 100.259Z"
+            fill="#852221"
+          />
+        </svg>
+        <h1 class="brand">QuoteX</h1>
+        <p class="subtitle">Quotes &amp; Delivery Notes</p>
+
+        <div id="loading-view" role="status" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <p id="loading-text" class="status-text">Starting QuoteX…</p>
+        </div>
+
+        <div id="error-view" class="hidden" role="alert">
+          <div class="error-box">
+            <h2 id="error-title" class="error-title">QuoteX couldn't start</h2>
+            <p id="error-message" class="error-message"></p>
+          </div>
+          <div class="actions">
+            <button id="btn-retry" type="button" class="btn-primary">Try again</button>
+            <button id="btn-logs" type="button" class="btn-secondary">Open log folder</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const loadingView = document.getElementById('loading-view');
+        const loadingText = document.getElementById('loading-text');
+        const errorView = document.getElementById('error-view');
+        const errorTitle = document.getElementById('error-title');
+        const errorMessage = document.getElementById('error-message');
+        const btnRetry = document.getElementById('btn-retry');
+        const btnLogs = document.getElementById('btn-logs');
+
+        function invoke(cmd, args) {
+          const tauri = window.__TAURI_INTERNALS__;
+          if (!tauri || typeof tauri.invoke !== 'function') {
+            return Promise.reject(new Error('Desktop shell bridge unavailable.'));
+          }
+          return tauri.invoke(cmd, args);
+        }
+
+        function render(status) {
+          if (!status) return;
+          if (status.state === 'error') {
+            loadingView.classList.add('hidden');
+            errorView.classList.remove('hidden');
+            errorTitle.textContent = status.title || "QuoteX couldn't start";
+            errorMessage.textContent =
+              status.message || 'An unexpected error occurred. Open the log folder for details.';
+            btnRetry.disabled = false;
+          } else {
+            errorView.classList.add('hidden');
+            loadingView.classList.remove('hidden');
+            loadingText.textContent = status.message || 'Starting QuoteX…';
+          }
+        }
+
+        window.__quotexUpdateStatus = render;
+
+        btnRetry.addEventListener('click', function () {
+          btnRetry.disabled = true;
+          render({ state: 'starting', message: 'Restarting QuoteX…' });
+          invoke('retry_backend').catch(function (err) {
+            render({
+              state: 'error',
+              title: 'Could not restart QuoteX',
+              message: String(err || 'Unknown error'),
+            });
+          });
+        });
+
+        btnLogs.addEventListener('click', function () {
+          invoke('open_log_folder').catch(function () {});
+        });
+
+        invoke('get_shell_status').then(render).catch(function () {});
+      })();
+    </script>
+  </body>
+</html>

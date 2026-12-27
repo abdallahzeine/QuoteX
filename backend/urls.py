@@ -11,9 +11,10 @@ from .views import (
     api_quote_views,
     api_tax_views,
 )
-from .views.api_auth_views import LoginView, LogoutView, MeView
+from .views.api_auth_views import LoginView, LogoutView, MeView, SetupView
 
 urlpatterns = [
+    path("api/auth/setup/", SetupView.as_view(), name="api_setup"),
     path("api/auth/login/", LoginView.as_view(), name="api_login"),
     path("api/auth/logout/", LogoutView.as_view(), name="api_logout"),
     path("api/auth/me/", MeView.as_view(), name="api_me"),

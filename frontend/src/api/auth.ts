@@ -11,8 +11,26 @@ export type LoginPayload = {
   remember_me: boolean
 }
 
+export type SetupPayload = {
+  username: string
+  password: string
+  password_confirm: string
+}
+
+export type SetupStatus = {
+  needs_setup: boolean
+}
+
 export function fetchMe() {
   return api.get<User>('/api/auth/me/')
+}
+
+export function fetchSetupStatus() {
+  return api.get<SetupStatus>('/api/auth/setup/')
+}
+
+export function setupAccount(data: SetupPayload) {
+  return api.post<User>('/api/auth/setup/', data)
 }
 
 export function login(data: LoginPayload) {

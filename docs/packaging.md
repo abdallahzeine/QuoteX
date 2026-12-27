@@ -1,204 +1,241 @@
-# Packaging QuoteX as a Windows executable
+# Packaging QuoteX as a Windows Desktop App
 
-This document covers how the QuoteX desktop build is produced, what the
-shipped folder contains, the data story, the first-run experience, updates,
-and the one rule that must never be broken: **the AI encryption key must never
-change once any AI settings have been saved.**
+QuoteX ships as a native Windows desktop application: a Tauri 2 (Rust) window
+embedding Microsoft WebView2, paired with the PyInstaller-packaged Django
+backend, delivered as **one per-user NSIS installer**
+(`dist\installer\QuoteX-Setup-<version>.exe`).
+
+> **Critical rule:** Once any AI settings have been saved, **never change or
+> lose `AI_ENCRYPTION_KEY`** in your data `.env` file. Always back up `.env`
+> together with `db.sqlite3` and `media/`.
 
 ---
 
-## 1. Build it
+## 1. Prerequisites & Building
 
-From the project root (Windows, with [`uv`](https://docs.astral.sh/uv/) and Node
-installed):
+From the project root on Windows 11, with [`uv`](https://docs.astral.sh/uv/),
+Node.js, and Rust (`stable-x86_64-pc-windows-msvc` + Visual Studio Build Tools)
+installed:
 
 ```powershell
-.\build_exe.ps1                         # incremental build (rebuilds only what changed)
-.\build_exe.ps1 -Clean                  # full clean rebuild (clears PyInstaller cache + stamps)
-.\build_exe.ps1 -OutDir C:\path\to\out  # publish to a custom output folder
+.\build_desktop.ps1          # incremental build (rebuilds only what changed)
+.\build_desktop.ps1 -Clean   # full clean rebuild (clears caches, stamps, Rust release)
 ```
 
-`build_exe.ps1` keeps its build state inside the git-ignored `.quotex-build/`
-folder and hashes the real inputs (frontend sources/configs/lockfile, Python
-sources/spec/`req.txt`/static inputs) before running:
+`desktop\rust-toolchain.toml` pins the Rust shell to
+`stable-x86_64-pc-windows-msvc` without changing your global `rustup` default.
+The single version number lives in `desktop\Cargo.toml` (`[package].version`)
+and is used automatically by the Rust shell, the NSIS installer metadata, and
+the output file name `dist\installer\QuoteX-Setup-<version>.exe`.
 
-1. **Isolated build venv (`.quotex-build/venv`, Python 3.12):** created and
+### Incremental build behavior
+
+`build_desktop.ps1` keeps its build cache inside the git-ignored
+`.quotex-build\` folder and hashes real inputs before running each stage:
+
+1. **Isolated Python 3.12 build venv (`.quotex-build\venv`):** created and
    synced via `uv` from `req.txt` plus pinned `pyinstaller==6.22.0` whenever
-   `req.txt` or the PyInstaller pin changes. The project's `.venv` is never
-   touched.
-2. **Frontend build (`frontend/` → `npm run build`):** runs only when frontend
-   inputs changed. If *only* the frontend changed, `build_exe.ps1` skips
-   `collectstatic` and PyInstaller and atomically replaces only
-   `_internal/frontend_dist/`.
-3. **Collect static (`manage.py collectstatic --noinput --clear`):** runs when
-   static inputs or dependencies changed.
-4. **PyInstaller (`QuoteX.spec`):** builds in one-directory mode into
-   `.quotex-build/dist/`, reusing the persistent `.quotex-build/work/` cache on
-   incremental Python rebuilds (`-Clean` clears the cache and passes `--clean`).
-5. **Atomic publish:** stages `_internal` and `QuoteX.exe` beside the live
-   output and swaps them in place, leaving `db.sqlite3`, `media/`, `.env`, and
-   `QuoteX.log` untouched. A build stamp is written inside `_internal/` only
-   after publish succeeds; if the stamp is missing/corrupt or the previous build
-   failed/was interrupted, the next run performs a full rebuild.
+   `req.txt` or the PyInstaller pin changes. Your dev `.venv` is never touched.
+2. **Frontend (`frontend\` → `npm run build`):** runs only when frontend inputs
+   change. If *only* the frontend changed, `build_desktop.ps1` skips
+   `collectstatic`, PyInstaller, and Cargo — it swaps `_internal\frontend_dist\`
+   and re-runs `tauri bundle` to repack the NSIS installer.
+3. **Django `collectstatic` + PyInstaller (`QuoteX.spec`):** runs only when
+   Python inputs or dependencies change, staging `QuoteXBackend.exe` and
+   `_internal\` into `.quotex-build\backend\`. If Rust inputs did not change,
+   Cargo is skipped and only `tauri bundle` runs.
+4. **Tauri 2 Rust shell (`desktop\`):** compiled only when Rust/Tauri inputs
+   change.
+5. **NSIS installer publish:** atomically writes
+   `dist\installer\QuoteX-Setup-<version>.exe`.
 
-When nothing changed since the last successful build, `build_exe.ps1` reports
-that nothing changed and exits in under a second.
-
-If the build surfaces a missing-module or missing-data error (most likely when
-the dependency stack changes), edit `QuoteX.spec` and rebuild with `-Clean`. The
-spec collects Django (via PyInstaller's Django hook, excluding unused contrib
-apps and non-SQLite DB backends), `rest_framework` templates/assets,
-`corsheaders`, `cryptography`, `PIL.Image`, `pymupdf`/`fitz`, `httpx`,
-`pydantic`, `tzdata`, `tkinter` (for `legacy-transfer`), `frontend/dist`, and
-`staticfiles`.
+When nothing changed since the last successful build, `build_desktop.ps1`
+detects the matching hashes and exits immediately.
 
 ---
 
-## 2. The shipped folder
+## 2. Installing
 
+Run `QuoteX-Setup-<version>.exe`:
+
+- **Per-user install (no admin rights required):** installs into
+  `%LOCALAPPDATA%\Programs\QuoteX\`.
+- **Shortcuts:** adds Start Menu entries under **QuoteX**:
+  - **QuoteX** (the desktop app)
+  - **QuoteX Legacy Transfer** (imports data from QuoteX 0.2)
+  - Optional Desktop shortcut on the finish screen.
+- **WebView2:** uses the lightweight WebView2 Evergreen bootstrapper, which is a
+  no-op on Windows 11 (where WebView2 is already present) and downloads the
+  runtime only if missing.
+
+### Windows SmartScreen warning
+
+The installer is not code-signed. On a new PC, Windows Defender SmartScreen may
+display *"Windows protected your PC"*. Click **More info** → **Run anyway** to
+proceed with installation.
+
+---
+
+## 3. Where program files and user data live
+
+Program files and user data are strictly separated:
+
+| What | Location | Touched by install/update/uninstall? |
+|---|---|---|
+| Program files (`QuoteX.exe`, `backend\QuoteXBackend.exe`, `backend\_internal\`, `uninstall.exe`) | `%LOCALAPPDATA%\Programs\QuoteX\` | Yes (replaced on update, removed on uninstall) |
+| User data (`db.sqlite3`, `media\`, `.env`, `logs\`, `backups\`, `webview\`, `window-state.json`) | `%LOCALAPPDATA%\QuoteX\data\` | **Never** |
+
+You can override the data folder for advanced setups or testing with either
+`QUOTEX_DATA_DIR=<path>` or `QuoteX.exe --data-dir <path>`.
+
+Dev mode (`.\run.ps1`) is completely unchanged and continues using the project
+root.
+
+---
+
+## 4. First run (new PC)
+
+1. Launch **QuoteX** from the Start Menu (or desktop shortcut).
+2. The window opens immediately with a loading screen while the hidden Python
+   backend initializes the data folder, generates per-installation secrets into
+   `%LOCALAPPDATA%\QuoteX\data\.env`, and runs migrations.
+3. Because no user account exists yet, QuoteX displays **Create your account**:
+   enter a username and password twice (validated by Django's password rules),
+   and QuoteX creates your administrator account and signs you in automatically.
+   Once an account exists, that setup endpoint is permanently disabled.
+
+---
+
+## 5. Bringing an existing database over
+
+### From an existing QuoteX 1.x / previous desktop installation
+
+1. Close QuoteX if it is running.
+2. Open `%LOCALAPPDATA%\QuoteX\data\` (create it if you have not launched
+   QuoteX yet).
+3. Copy these three items into `%LOCALAPPDATA%\QuoteX\data\`:
+   - `db.sqlite3`
+   - `media\` (company logos and uploads)
+   - `.env` — or specifically copy the `AI_ENCRYPTION_KEY=...` line from your
+     old `.env` into `%LOCALAPPDATA%\QuoteX\data\.env` so saved AI API keys
+     remain readable.
+4. Launch **QuoteX**. If the copied database is from an older schema version,
+   QuoteX automatically creates a consistent SQLite backup in
+   `%LOCALAPPDATA%\QuoteX\data\backups\` before applying migrations.
+
+### From legacy QuoteX 0.2
+
+1. Launch **QuoteX** once (or start **QuoteX Legacy Transfer** directly from
+   the Start Menu).
+2. In **QuoteX Legacy Transfer**, browse to the old
+   `QuoteX 0.2\QuoteX\db.sqlite3` (opened strictly read-only — never modified).
+3. Click **Preview**, then **Import**.
+   - **Safe** mode refuses to overwrite existing business data.
+   - **Replace** mode clears business tables first while keeping your login and
+     AI settings.
+   - Only the database is transferred; media files (such as logos) are not
+     copied.
+
+---
+
+## 6. Secrets, Backups, and Recovery
+
+### Secrets (`.env`)
+
+On first run, QuoteX generates two cryptographically random secrets into
+`%LOCALAPPDATA%\QuoteX\data\.env`:
+
+- `SECRET_KEY` (Django session/signing key)
+- `AI_ENCRYPTION_KEY` (Fernet key encrypting saved AI API keys at rest)
+
+Existing values are **never** overwritten and never written to logs.
+
+### Automatic pre-upgrade backups
+
+Whenever pending database migrations are detected against an existing
+`db.sqlite3`:
+
+1. QuoteX creates a consistent snapshot using SQLite's online backup API in
+   `%LOCALAPPDATA%\QuoteX\data\backups\db-<timestamp>.sqlite3`.
+2. The newest **5** backups are kept; older automatic backups are pruned.
+3. Only after the backup succeeds do migrations run.
+4. If a migration fails (for example, a data-integrity stop), QuoteX
+   automatically restores the backup so your database stays usable, and displays
+   the readable error message in the desktop window with **Try again** and
+   **Open log folder** buttons.
+
+### Manual backup & restore
+
+- **Backup:** Close QuoteX, then copy `%LOCALAPPDATA%\QuoteX\data\db.sqlite3`,
+  `%LOCALAPPDATA%\QuoteX\data\media\`, and `%LOCALAPPDATA%\QuoteX\data\.env`
+  to safe storage.
+- **Restore:** Close QuoteX, copy those three items back into
+  `%LOCALAPPDATA%\QuoteX\data\` (removing any `-wal` / `-shm` / `-journal`
+  files beside `db.sqlite3`), and start QuoteX again.
+
+---
+
+## 7. Updating & Uninstalling
+
+### Updating
+
+Run the new `QuoteX-Setup-<version>.exe`:
+
+- If QuoteX is currently running, the installer prompts to close it cleanly
+  (or closes it in silent mode) before replacing files.
+- The installer removes the old `backend\` folder before extracting the new
+  version so no stale runtime or frontend files remain.
+- Your data folder (`%LOCALAPPDATA%\QuoteX\data\`) is never touched; schema
+  migrations run automatically on the next launch (with an automatic backup
+  first).
+
+### Uninstalling
+
+Uninstall **QuoteX** via Windows **Settings → Apps → Installed apps** (or
+`%LOCALAPPDATA%\Programs\QuoteX\uninstall.exe`):
+
+- Removes all program files, Start Menu entries, desktop shortcut, and
+  installer registry keys.
+- **Does not delete** `%LOCALAPPDATA%\QuoteX\data\`. To permanently remove your
+  business data after uninstalling, delete `%LOCALAPPDATA%\QuoteX\data\`
+  manually.
+
+---
+
+## 8. Management Commands & Troubleshooting
+
+### Running Django management commands
+
+`QuoteXBackend.exe` remains a console binary so administrators can run Django
+management commands from PowerShell or Command Prompt with full terminal output:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\QuoteX\backend\QuoteXBackend.exe" manage createsuperuser
+& "$env:LOCALAPPDATA\Programs\QuoteX\backend\QuoteXBackend.exe" manage check
 ```
-QuoteX/
-├── QuoteX.exe          launcher (console window: URL banner + live logs; mirrors to QuoteX.log)
-├── _internal/          bundled, read-only runtime (Python, libs, frontend, static)
-│   ├── frontend_dist/  built React app (served by Django)
-│   └── staticfiles/    admin + DRF static assets
-├── db.sqlite3          created on first launch (user-owned, beside the .exe)
-├── media/              user uploads (created on first launch, beside the .exe)
-├── .env                seeded on first launch (AI encryption key + port)
-└── QuoteX.log          runtime log (beside the .exe)
+
+To target a non-default data directory:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\QuoteX\backend\QuoteXBackend.exe" --data-dir C:\path\to\data manage createsuperuser
 ```
 
-**Why data lives beside the executable, not inside `_internal/`:** the data
-must remain writable, must survive updates that replace only `QuoteX.exe` and
-`_internal/`, and must be easy to back up by copying `db.sqlite3` + `media/`
-(+ optionally `.env`).
+### Troubleshooting
 
-The `QuoteX_0.2/` legacy folder is treated as **strictly read-only** reference
-at all times (see `AGENT.md`). The legacy transfer tool opens its database with
-the sqlite3 `?mode=ro` flag and never writes to it.
-
----
-
-## 3. First run (new machine)
-
-On a machine that has neither Python nor Node installed, double-click
-`QuoteX.exe` (or a shortcut to it). On first launch the launcher opens its
-console window and:
-
-1. creates `media/` beside the `.exe`,
-2. seeds `.env` with a freshly generated `AI_ENCRYPTION_KEY` (only if absent —
-   it is **never** overwritten afterwards),
-3. runs database migrations, creating a fresh `db.sqlite3`,
-4. starts the embedded Waitress server on `http://127.0.0.1:8000/` and prints
-   the `Open at: http://127.0.0.1:8000/` banner,
-5. opens the default browser at that address.
-
-Create an administrator login through the launcher's management mode:
-
-```
-QuoteX.exe manage createsuperuser
-```
-
-(For a friendlier first-run, a forced-change default account is an optional
-follow-up; the management path is the documented baseline.)
-
----
-
-## 4. First run (existing QuoteX 0.2 user)
-
-1. Install the new folder and launch once so the database is created.
-2. Launch the desktop transfer tool: `QuoteX.exe legacy-transfer` (the
-   standalone Tkinter window; `python launcher.py legacy-transfer` in dev).
-3. Point it at the old `QuoteX 0.2/QuoteX/db.sqlite3`. Only the database is
-   transferred; media files such as company logos are not copied.
-4. Click **Preview**, then **Import**.
-
-The transfer runs entirely in-process (no HTTP API). It opens the old database
-strictly read-only and writes only to the new schema, in dependency order,
-rebuilding foreign keys so line items attach
-to the newly created products/customers. It reports, per table, how many rows
-were read, written, and skipped (and why). Re-running is safe:
-
-- **Safe** mode (default) refuses to import if the new database already contains
-  business data, so an accidental double-click can never wipe current data.
-- **Replace** mode clears the business tables first (the admin user and AI
-  settings are kept) and re-imports — deterministic on re-run.
-
-Entities that only exist in the new schema (delivery notes, print presets,
-document counters, AI settings) are left empty; they
-are features the old version never had. Document numbering starts fresh from
-its own counters.
-
-The same logic is available as a CLI command for testing/automation:
-
-```
-python manage.py import_legacy --dry-run
-python manage.py import_legacy            # safe default: refuse if data exists
-python manage.py import_legacy --replace   # explicit: clear business data, then import
-```
-
----
-
-## 5. The AI encryption key — do not change it
-
-Saved AI API keys are encrypted at rest with `AI_ENCRYPTION_KEY` (Fernet). The
-key lives in `.env` beside the executable. The launcher generates one on first
-run **only if it is missing** and never overwrites an existing one.
-
-> If `AI_ENCRYPTION_KEY` is changed or deleted after AI settings have been
-> saved, the stored values become permanently unreadable.
-
-Back up `.env` together with `db.sqlite3` and `media/`.
-
----
-
-## 6. Updates
-
-To update QuoteX, replace only `QuoteX.exe` and `_internal/` with the new
-build's versions. Leave `db.sqlite3`, `media/`, and `.env` in place. The
-launcher runs migrations on every start, so a new build's schema changes apply
-automatically against the existing database. This is precisely why the data was
-kept external from the start.
-
----
-
-## 7. Configuration & troubleshooting
-
-- **Port:** set `QUOTEX_PORT` in `.env` (default `8000`). A busy port used by
-  another program produces a friendly message and writes the details to
-  `QuoteX.log`. If QuoteX is already running, launching `QuoteX.exe` again
-  simply reopens the browser to the existing instance.
-- **Console window & stopping the app:** the packaged build uses `console=True`
-  so launching `QuoteX.exe` opens a dedicated terminal displaying the running
-  URL banner and live logs (and management commands like
-  `QuoteX.exe manage createsuperuser` print directly to the terminal). Closing
-  the browser does not stop the local server; closing the QuoteX console window
-  stops the app immediately.
-- **Logs:** launcher startup details, resolved frozen paths, and errors are
-  mirrored to `QuoteX.log` beside the executable so post-mortem diagnostics
-  remain available after the console window closes.
-- **Antivirus:** the one-directory layout (not one-file) and disabled UPX
-  minimize false positives. Code signing is a deferred, optional follow-up.
-- **Bundle size:** ~128 MB one-directory bundle (down from ~176 MB after
-  replacing LangChain with a direct `httpx` client, isolating the build venv,
-  and trimming unused PyInstaller collections). The largest remaining components
-  are PyMuPDF (~38 MB), Django/DRF (~19 MB), Pillow (~11 MB), `QuoteX.exe`
-  (~11 MB), Cryptography/OpenSSL (~17 MB), and the React/WASM frontend (~7 MB).
-
----
-
-## 8. Acceptance checklist status
-
-| Check | Status |
-|---|---|
-| Executable starts, browser opens, login works against local address | ✅ Verified (frozen build) |
-| Deep frontend routes survive a page refresh | ✅ `/quotes/5/` → 200 |
-| API protected; admin login redirects; admin static served | ✅ `/api/auth/me/` 403, `/admin/` 302, `/static/admin/...` 200 |
-| Migrations auto-run; db/media/.env created beside the .exe | ✅ Verified on first launch |
-| AI key seeded on first run, never overwritten | ✅ Verified |
-| Legacy transfer read-only + byte-identical legacy DB | ✅ unit tests; `--dry-run` against real DB |
-| Transfer refuses on double-run (Safe mode) / idempotent (Replace) | ✅ Unit-tested |
-| Console window shows URL banner + live logs; `QuoteX.log` mirrors events | ✅ `console=True`, `QuoteX.log` |
-| Clean-machine (no Python/Node) acceptance pass | ⏳ To run on a fresh OS image |
-| Local antivirus scan passes | ⏳ To run on the target machine |
-| Inno Setup installer / auto-update / tray / code signing | ⏸ Deferred (optional follow-ups) |
+- **Logs:** `%LOCALAPPDATA%\QuoteX\data\logs\` contains `shell.log` (Rust
+  shell startup, port selection, health checks) and `backend.log` (Django
+  migrations and Waitress server logs). If QuoteX fails to start or the backend
+  stops unexpectedly, click **Open log folder** directly from the error screen.
+- **Port selection:** QuoteX binds strictly to `127.0.0.1` and prefers port
+  `18473` (or `QUOTEX_PORT` from `%LOCALAPPDATA%\QuoteX\data\.env`) so browser
+  storage persists across launches. If that port is busy, the shell
+  automatically picks a free local port and verifies the backend using a
+  per-start health token on `/api/health/`.
+- **Second launch:** Launching QuoteX while it is already running focuses the
+  existing window instead of starting a second instance.
+- **Process cleanup:** The Python backend runs inside a Windows Job Object with
+  kill-on-close semantics, so closing or terminating `QuoteX.exe` always stops
+  Python and any child processes with zero orphans.
+- **PDF downloads:** Saved directly into your Windows **Downloads** folder with
+  the document's filename (including Arabic characters) and a confirmation
+  toast.
