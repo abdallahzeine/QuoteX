@@ -43,6 +43,7 @@ const ALL_FIELDS = {
   'doc.reference': 'Reference',
   'doc.page_number': null,
   'totals.subtotal': 'Subtotal',
+  'totals.discount': 'Discount',
   'totals.tax': 'Tax',
   'totals.total': 'Total',
 } as const
@@ -69,37 +70,39 @@ export function factoryConfig(type: DocumentType): TemplateConfig {
   const [title, numberLabel, customerLabel] = HEADINGS[type]
   const delivery = type === 'delivery_note'
   const quote = type === 'quote'
-  const hidden = new Set([quote ? 'doc.reference' : 'doc.due_date'])
+  // Each document type has only what it can print.
   const fields = Object.fromEntries(
-    Object.entries(ALL_FIELDS).map(([id, label]) => [
-      id,
-      { visible: !hidden.has(id), label: id === 'doc.due_date' && quote ? 'Valid until' : label },
-    ]),
+    Object.entries(ALL_FIELDS)
+      .filter(([id]) => (quote ? id !== 'doc.reference' : !id.startsWith('totals.')))
+      .map(([id, label]) => [
+        id,
+        {
+          visible: !(delivery && id === 'doc.due_date'),
+          label: id === 'doc.due_date' && quote ? 'Valid until' : label,
+        },
+      ]),
   ) as TemplateConfig['fields']
   const sections = (
     ['header', 'customer', 'items', 'totals', 'terms', 'signature', 'footer'] as const
-  ).map((id) => ({
-    id,
-    visible:
-      id === 'totals' ? !delivery
-      : id === 'terms' ? !delivery
-      : id === 'signature' ? delivery
-      : true,
-    ...(id === 'customer' ? { label: customerLabel } : {}),
-  }))
+  )
+    .filter((id) => quote || id !== 'totals')
+    .map((id) => ({
+      id,
+      visible: id === 'terms' ? quote : id === 'signature' ? delivery : true,
+      ...(id === 'customer' ? { label: customerLabel } : {}),
+    }))
   const columns = [
     ['index', '#'],
     ['name', 'Item'],
+    ['description', 'Description'],
     ['model_number', 'Model no.'],
     ['manufacturer', 'Manufacturer'],
     ['quantity', 'Qty'],
     ['unit_price', 'Unit price'],
     ['total_price', 'Total'],
-  ].map(([id, label]) => ({
-    id,
-    label,
-    visible: id !== 'manufacturer' && !(delivery && (id === 'unit_price' || id === 'total_price')),
-  }))
+  ]
+    .filter(([id]) => quote || (id !== 'unit_price' && id !== 'total_price'))
+    .map(([id, label]) => ({ id, label, visible: id !== 'manufacturer' }))
   return {
     version: 2,
     document_type: type,
@@ -110,7 +113,7 @@ export function factoryConfig(type: DocumentType): TemplateConfig {
     item_columns: columns,
     custom_blocks: [],
     style: { ...STYLE },
-    currency: '',
+    ...(quote ? { currency: '' } : { receiver_line: 0 }),
     due_days: quote ? 14 : null,
     terms_text: quote ? 'This quote is valid for {days} days from the issue date.' : '',
     footer_text: '',
@@ -133,6 +136,7 @@ export const manyItems = (count: number): PdfDocumentModel['items'] =>
   Array.from({ length: count }, (_, i) => ({
     id: i + 1,
     name: `Part number ${String(i + 1).padStart(3, '0')}`,
+    description: 'Spare part',
     modelNumber: `M-${i + 1}`,
     manufacturer: 'Maker',
     quantity: 1,

@@ -14,6 +14,7 @@ import { CustomerFormDialog } from './features/customers/components/CustomerForm
 import LoginPage from './pages/LoginPage'
 import ProductsPage from './pages/ProductsPage'
 import QuotesPage from './pages/QuotesPage'
+import TaxesPage from './pages/TaxesPage'
 import { apiErrorMessage } from './shared/apiError'
 import { listPath, useListParams } from './shared/listParams'
 
@@ -410,6 +411,37 @@ describe('lists', () => {
     expect(await screen.findByText('71 Products')).toBeInTheDocument()
     expect(screen.getByLabelText('Select all on this page (1)')).toBeInTheDocument()
     expect(requests[0].params).toMatchObject({ page: 2 })
+  })
+})
+
+describe('tax rates', () => {
+  it('open as a percentage and are saved as typed', async () => {
+    const tax = { id: 3, name: 'VAT', percentage: 7.25, description: '', is_active: true, created_at: '2026-01-01T00:00:00Z' }
+    serve((request) =>
+      request.method === 'get'
+        ? [200, { results: [tax], count: 1, page: 1, num_pages: 1, has_next: false, has_previous: false, start_index: 1, end_index: 1 }]
+        : [200, tax],
+    )
+    const user = userEvent.setup()
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <TaxesPage />
+        </MemoryRouter>
+      </ToastProvider>,
+    )
+
+    expect(await screen.findByText('7.25%')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const rate = screen.getAllByLabelText(/tax rate \(%\)/i).find((el) => (el as HTMLInputElement).value === '7.25')!
+    await user.clear(rate)
+    await user.type(rate, '14.5')
+    await user.click(screen.getByRole('button', { name: 'Update Tax Profile' }))
+
+    await waitFor(() => expect(requests.some((r) => r.method === 'put')).toBe(true))
+    expect(JSON.parse(requests.find((r) => r.method === 'put')!.data as string)).toMatchObject({
+      percentage: '14.5',
+    })
   })
 })
 

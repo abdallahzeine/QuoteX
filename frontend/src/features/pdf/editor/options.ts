@@ -22,6 +22,7 @@ export function documentName(documentType: DocumentType) {
 export const COLUMN_NAMES: Record<TemplateItemColumnId, string> = {
   index: 'Row number',
   name: 'Item name',
+  description: 'Description',
   model_number: 'Model number',
   manufacturer: 'Manufacturer',
   quantity: 'Quantity',
@@ -32,6 +33,7 @@ export const COLUMN_NAMES: Record<TemplateItemColumnId, string> = {
 export const COLUMN_HEADERS: Record<TemplateItemColumnId, string> = {
   index: '#',
   name: 'Item',
+  description: 'Description',
   model_number: 'Model no.',
   manufacturer: 'Manufacturer',
   quantity: 'Qty',
@@ -50,7 +52,11 @@ export const SECTIONS: Record<
   },
   customer: { name: 'Customer', description: 'Who the document is for', headingHint: 'No heading' },
   items: { name: 'Items table', description: 'The line items', headingHint: 'No heading' },
-  totals: { name: 'Totals', description: 'Subtotal, tax and total', headingHint: 'No heading' },
+  totals: {
+    name: 'Totals',
+    description: 'Subtotal, discount, tax and total',
+    headingHint: 'No heading',
+  },
   terms: {
     name: 'Terms',
     description: 'Company terms and the terms text',
@@ -111,11 +117,19 @@ export const FIELD_GROUPS: { title: string; fields: FieldOption[] }[] = [
     title: 'Totals',
     fields: [
       field('totals.subtotal', 'Subtotal'),
+      field('totals.discount', 'Discount'),
       field('totals.tax', 'Tax'),
       field('totals.total', 'Total'),
     ],
   },
 ]
+
+/** Columns and text places a delivery note does not have: it shows no money. */
+export const QUOTE_ONLY: ReadonlySet<string> = new Set([
+  'unit_price',
+  'total_price',
+  'totals_after',
+])
 
 export const PLACEMENTS: { value: TemplateBlockPlacement; label: string }[] = [
   { value: 'header_after', label: 'After header' },

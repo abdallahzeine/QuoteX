@@ -76,7 +76,6 @@ export function TaxTable({
               <th className="text-quotex-text font-semibold">Status</th>
               <th className="text-quotex-text font-semibold">Tax Name</th>
               <th className="text-quotex-text font-semibold">Rate</th>
-              <th className="text-quotex-text font-semibold">Percentage</th>
               <th className="text-quotex-text font-semibold">Description</th>
               <th className="text-quotex-text font-semibold">Created</th>
               <th className="text-quotex-text font-semibold">Actions</th>
@@ -122,13 +121,8 @@ export function TaxTable({
                   </div>
                 </td>
                 <td className="px-6 py-4">
-                  <span className="font-mono text-quotex-text bg-quotex-bg px-2 py-1 rounded">
-                    {Number(tax.rate).toFixed(3)}
-                  </span>
-                </td>
-                <td className="px-6 py-4">
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-primary/10 text-primary">
-                    {Number(tax.percentage).toFixed(2)}%
+                    {tax.percentage}%
                   </span>
                 </td>
                 <td className="px-6 py-4 min-w-0">

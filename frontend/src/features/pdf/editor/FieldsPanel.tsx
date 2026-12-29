@@ -12,6 +12,12 @@ export function FieldsPanel({ draft, updateDraft }: PanelProps) {
     }))
   }
 
+  // A template holds only the fields its document type can print.
+  const groups = FIELD_GROUPS.map((group) => ({
+    ...group,
+    fields: group.fields.filter((field) => field.id in draft.fields),
+  })).filter((group) => group.fields.length)
+
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -29,7 +35,7 @@ export function FieldsPanel({ draft, updateDraft }: PanelProps) {
         />
       </div>
 
-      {FIELD_GROUPS.map((group) => (
+      {groups.map((group) => (
         <section key={group.title} aria-label={`${group.title} fields`}>
           <h3 className="mb-2 text-sm font-semibold text-quotex-text">{group.title}</h3>
           <ul className="space-y-2">
@@ -40,7 +46,7 @@ export function FieldsPanel({ draft, updateDraft }: PanelProps) {
                   <div className="flex min-w-44 flex-1">
                     <Toggle
                       name={field.name}
-                      checked={config?.visible ?? false}
+                      checked={config.visible}
                       onChange={(visible) => change(field.id, { visible })}
                     />
                   </div>
@@ -50,7 +56,7 @@ export function FieldsPanel({ draft, updateDraft }: PanelProps) {
                       dir="auto"
                       aria-label={`${field.name} label`}
                       placeholder={field.labelHint}
-                      value={config?.label ?? ''}
+                      value={config.label ?? ''}
                       maxLength={LIMITS.label}
                       onChange={(event) => change(field.id, { label: event.target.value || null })}
                     />

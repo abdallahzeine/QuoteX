@@ -8,24 +8,28 @@ import { LoadError } from '../components/ui/LoadError'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Pagination } from '../components/ui/Pagination'
 import { Panel } from '../components/ui/Panel'
-import { btnPrimary, btnSecondary, inputClass, selectClass } from '../components/ui/classes'
-import CustomerFilterPicker from '../features/customers/components/CustomerFilterPicker'
+import { DocumentFilters } from '../features/documents/DocumentFilters'
 import { DeliveryNoteStatusBadge } from '../features/delivery-notes/components/DeliveryNoteStatusBadge'
 import { apiErrorMessage } from '../shared/apiError'
 import { formatDate } from '../shared/format'
-import { useDraft, useListParams } from '../shared/listParams'
-
-const NO_FILTERS = { customer_id: '', customer: '', status: '', date_from: '', date_to: '' }
+import { useListParams } from '../shared/listParams'
 
 export default function DeliveryNotesPage() {
   const { get, page, update } = useListParams()
+  const search = get('search')
   const customerId = get('customer_id')
   const customer = get('customer')
   const status = get('status')
   const dateFrom = get('date_from')
   const dateTo = get('date_to')
-  const applied = { customer_id: customerId, customer, status, date_from: dateFrom, date_to: dateTo }
-  const [draft, setDraft] = useDraft(applied)
+  const applied = {
+    search,
+    customer_id: customerId,
+    customer,
+    status,
+    date_from: dateFrom,
+    date_to: dateTo,
+  }
   const [data, setData] = useState<DeliveryNoteListResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -38,6 +42,7 @@ export default function DeliveryNotesPage() {
     try {
       const res = await fetchDeliveryNotes({
         page,
+        search,
         customer_id: customerId,
         status,
         date_from: dateFrom,
@@ -52,7 +57,7 @@ export default function DeliveryNotesPage() {
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [page, customerId, status, dateFrom, dateTo])
+  }, [page, search, customerId, status, dateFrom, dateTo])
 
   useEffect(() => {
     let cancelled = false
@@ -64,13 +69,8 @@ export default function DeliveryNotesPage() {
     }
   }, [load])
 
-  function clearFilters() {
-    setDraft(NO_FILTERS)
-    update(NO_FILTERS)
-  }
-
   const results = data?.results ?? []
-  const hasFilters = !!(customerId || status || dateFrom || dateTo)
+  const hasFilters = !!(search || customerId || status || dateFrom || dateTo)
 
   return (
     <div className="space-y-8">
@@ -79,113 +79,15 @@ export default function DeliveryNotesPage() {
         description="Delivery notes created from quotes"
       />
 
-      <div className="bg-quotex-surface border border-quotex-border rounded-xl shadow-lg p-6">
-        <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-end min-w-0">
-          <div className="flex-1 w-full min-w-0">
-            <label className="label">
-              <span className="label-text text-quotex-text font-medium">Filter by Customer</span>
-            </label>
-            <CustomerFilterPicker
-              value={draft.customer}
-              onChange={(chosen) =>
-                setDraft({
-                  ...draft,
-                  customer_id: chosen ? String(chosen.id) : '',
-                  customer: chosen?.name ?? '',
-                })
-              }
-            />
-          </div>
-          <div className="flex-1 w-full min-w-0">
-            <label className="label" htmlFor="filter-status">
-              <span className="label-text text-quotex-text font-medium">Status</span>
-            </label>
-            <select
-              id="filter-status"
-              value={draft.status}
-              onChange={(e) => setDraft({ ...draft, status: e.target.value })}
-              className={selectClass}
-            >
-              <option value="">All Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="delivered">Delivered</option>
-            </select>
-          </div>
-          <div className="flex-1 w-full min-w-0">
-            <label className="label" htmlFor="filter-from">
-              <span className="label-text text-quotex-text font-medium">Date From</span>
-            </label>
-            <input
-              id="filter-from"
-              type="date"
-              value={draft.date_from}
-              onChange={(e) => setDraft({ ...draft, date_from: e.target.value })}
-              className={inputClass}
-            />
-          </div>
-          <div className="flex-1 w-full min-w-0">
-            <label className="label" htmlFor="filter-to">
-              <span className="label-text text-quotex-text font-medium">Date To</span>
-            </label>
-            <input
-              id="filter-to"
-              type="date"
-              value={draft.date_to}
-              onChange={(e) => setDraft({ ...draft, date_to: e.target.value })}
-              className={inputClass}
-            />
-          </div>
-          <div className="flex gap-2 w-full lg:w-auto">
-            <button
-              type="button"
-              onClick={() => update(draft)}
-              className={`${btnPrimary} flex-1 lg:flex-none`}
-            >
-              Filter
-            </button>
-            <button
-              type="button"
-              onClick={clearFilters}
-              className={`${btnSecondary} flex-1 lg:flex-none`}
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {hasFilters && (
-        <div className="bg-quotex-bg/50 border border-quotex-border rounded-lg p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-medium text-quotex-text">Active Filters:</span>
-            <button type="button" onClick={clearFilters} className="text-sm text-primary shrink-0">
-              Clear All
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {applied.customer && (
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-primary/10 text-primary border border-primary/20">
-                Customer: {applied.customer}
-              </span>
-            )}
-            {applied.status && (
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-primary/10 text-primary border border-primary/20">
-                Status: {applied.status === 'delivered' ? 'Delivered' : 'Pending'}
-              </span>
-            )}
-            {applied.date_from && (
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-secondary/10 text-secondary border border-secondary/20">
-                From: {applied.date_from}
-              </span>
-            )}
-            {applied.date_to && (
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-secondary/10 text-secondary border border-secondary/20">
-                To: {applied.date_to}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+      <DocumentFilters
+        applied={applied}
+        searchPlaceholder="Note or quote number, customer, phone, or item name or model"
+        statuses={[
+          ['pending', 'Pending'],
+          ['delivered', 'Delivered'],
+        ]}
+        onApply={(changes) => update(changes, { replace: true })}
+      />
 
       <Panel
         header={

@@ -21,6 +21,7 @@ from backend.print_presets.schema import (
     FIELD_IDS,
     ITEM_COLUMN_IDS,
     SECTION_IDS,
+    printed,
     STYLE_CHOICES,
 )
 from backend.print_presets.validation import validate_config
@@ -81,33 +82,36 @@ class PrintTemplateAPITests(TestCase):
             self.assertEqual(config["number_label"], number_label)
             sections = by_id(config["sections"])
             self.assertEqual(
-                [section["id"] for section in config["sections"]], list(SECTION_IDS)
+                [section["id"] for section in config["sections"]],
+                list(printed(SECTION_IDS, document_type)),
             )
             self.assertEqual(sections["customer"]["label"], customer_label)
             self.assertEqual(sections["header"]["visible"], True)
             self.assertEqual(
                 sections["signature"]["visible"], document_type == "delivery_note"
             )
-            self.assertEqual(
-                sections["totals"]["visible"], document_type != "delivery_note"
-            )
-            self.assertEqual(set(config["fields"]), set(FIELD_IDS))
+            self.assertEqual("totals" in sections, document_type == "quote")
+            self.assertEqual(set(config["fields"]), set(printed(FIELD_IDS, document_type)))
             self.assertEqual(config["fields"]["doc.due_date"]["label"], due_label)
             self.assertEqual(
                 config["fields"]["doc.due_date"]["visible"],
                 document_type == "quote",
             )
-            self.assertEqual(
-                config["fields"]["doc.reference"]["visible"],
-                document_type == "delivery_note",
-            )
             columns = by_id(config["item_columns"])
-            self.assertEqual(list(columns), list(ITEM_COLUMN_IDS))
+            self.assertEqual(list(columns), list(printed(ITEM_COLUMN_IDS, document_type)))
             self.assertFalse(columns["manufacturer"]["visible"])
-            for priced in ("unit_price", "total_price"):
-                self.assertEqual(
-                    columns[priced]["visible"], document_type != "delivery_note"
-                )
+            if document_type == "quote":
+                self.assertNotIn("doc.reference", config["fields"])
+                self.assertNotIn("receiver_line", config)
+                self.assertEqual(config["currency"], "SAR")
+                self.assertTrue(columns["unit_price"]["visible"])
+                self.assertTrue(columns["total_price"]["visible"])
+            else:
+                self.assertTrue(config["fields"]["doc.reference"]["visible"])
+                self.assertEqual(config["receiver_line"], 0)
+                self.assertNotIn("currency", config)
+                self.assertNotIn("unit_price", columns)
+                self.assertNotIn("totals.total", config["fields"])
             self.assertEqual(
                 config["style"],
                 {
@@ -122,7 +126,6 @@ class PrintTemplateAPITests(TestCase):
                     "running_header": True,
                 },
             )
-            self.assertEqual(config["currency"], "SAR")
             self.assertEqual(config["due_days"], due_days)
             self.assertEqual(config["terms_text"], terms[document_type])
             self.assertEqual(config["footer_text"], "")
@@ -435,6 +438,37 @@ class PrintTemplateAPITests(TestCase):
         self.assertEqual(response.status_code, 200, response.json())
         self.assertEqual(response.json()["config"], {**config, "custom_blocks": []})
         self.assertEqual(response.json()["config_version"], 2)
+
+    def test_each_type_refuses_what_it_cannot_print(self):
+        def refused(document_type, change):
+            config = self._config(document_type)
+            change(config)
+            self.assertNotEqual(validate_config(config, document_type), [])
+            response = self._save(document_type, config=config)
+            self.assertEqual(response.status_code, 400, config)
+
+        shown = {"visible": True, "label": None}
+        block = {"id": "b", "placement": "totals_after", "title": "T", "content": "C"}
+        for change in (
+            lambda c: c["sections"].append({"id": "totals", "visible": False}),
+            lambda c: c["fields"].update({"totals.total": shown}),
+            lambda c: c["item_columns"].append({"id": "unit_price", "visible": False, "label": "P"}),
+            lambda c: c["custom_blocks"].append(block),
+            lambda c: c.update(currency="SAR"),
+            lambda c: c.update(receiver_line=3),
+            lambda c: c.update(receiver_line=-1),
+            lambda c: c.update(receiver_line=True),
+        ):
+            refused("delivery_note", change)
+        for change in (
+            lambda c: c["fields"].update({"doc.reference": shown}),
+            lambda c: c.update(receiver_line=0),
+        ):
+            refused("quote", change)
+
+        config = self._config("delivery_note")
+        config["receiver_line"] = 2
+        self.assertEqual(self._save("delivery_note", config=config).status_code, 200)
 
     def test_put_requires_document_type_and_config(self):
         missing_type = self.client.put(reverse("api_print_template"), {}, format="json")

@@ -2,7 +2,7 @@ import type { TemplateBlock } from '../../../api/printTemplates'
 import { btnSecondary, textareaClass } from '../../../components/ui/classes'
 import { Field, MoveButtons, panelItem, RemoveButton, SelectField, TextField } from './controls'
 import { newId, swapped, type PanelProps } from './draft'
-import { LIMITS, PLACEMENTS } from './options'
+import { LIMITS, PLACEMENTS, QUOTE_ONLY } from './options'
 
 /** The order the document prints them in. */
 function inPrintOrder(blocks: TemplateBlock[]) {
@@ -12,6 +12,9 @@ function inPrintOrder(blocks: TemplateBlock[]) {
 
 export function TextBlocksPanel({ draft, updateDraft }: PanelProps) {
   const blocks = inPrintOrder(draft.custom_blocks)
+  const placements = PLACEMENTS.filter(
+    ({ value }) => draft.document_type === 'quote' || !QUOTE_ONLY.has(value),
+  )
 
   function setBlocks(update: (current: TemplateBlock[]) => TemplateBlock[]) {
     updateDraft((current) => ({
@@ -100,7 +103,7 @@ export function TextBlocksPanel({ draft, updateDraft }: PanelProps) {
                   <SelectField
                     label={`Place of ${name}`}
                     value={block.placement}
-                    options={PLACEMENTS}
+                    options={placements}
                     onChange={(placement) => change(block.id, { placement })}
                   />
                 </div>

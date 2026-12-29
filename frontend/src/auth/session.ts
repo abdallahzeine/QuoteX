@@ -11,7 +11,7 @@ type SessionValue = {
   /** Ask the server again who is signed in, after it could not be reached. */
   retry: () => void
   login: (data: LoginPayload) => Promise<void>
-  setup: (data: SetupPayload) => Promise<void>
+  setup: (data: SetupPayload) => Promise<{ recoveryCode: string; enter: () => void }>
   logout: () => Promise<void>
 }
 

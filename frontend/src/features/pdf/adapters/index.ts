@@ -1,6 +1,6 @@
 // API detail payloads to the plain model the document is drawn from.
 import type { DeliveryNoteDetail } from '../../../api/deliveryNotes'
-import type { QuoteCompany, QuoteDetail, QuoteTaxProfile } from '../../../api/quotes'
+import type { DiscountType, QuoteCompany, QuoteDetail, QuoteTaxProfile } from '../../../api/quotes'
 import type { PdfCompany, PdfDocumentItem, PdfDocumentModel, PdfTotals } from '../types'
 
 type Text = string | null | undefined
@@ -56,7 +56,7 @@ function toCompany(company: QuoteCompany | null | undefined): PdfCompany {
 
 type ApiItem = {
   id: number
-  product: { name: string; model_number: string; manfacturer: string }
+  product: { name: string; description: string; model_number: string; manfacturer: string }
   quantity: number
   unit_price?: string
   total_price?: string
@@ -66,6 +66,7 @@ function toItems(items: ApiItem[]): PdfDocumentItem[] {
   return items.map(({ id, product, quantity, unit_price, total_price }) => ({
     id,
     name: product.name || '',
+    description: product.description || '',
     modelNumber: product.model_number || '',
     manufacturer: product.manfacturer || '',
     quantity,
@@ -79,6 +80,10 @@ type Priced = {
   tax_display_name: string
   effective_tax_rate_percentage: number
   subtotal: string
+  discount_type: DiscountType
+  discount_value: string
+  discount_amount: string
+  net_subtotal: string
   tax_amount: string
   total: string
 }
@@ -93,8 +98,19 @@ function taxLabel(document: Priced): string | null {
   return profile ? `${profile} ${rate}%` : `${rate}%`
 }
 
+const discountOf = (document: Priced): PdfTotals['discount'] =>
+  Number(document.discount_amount) > 0
+    ? {
+        detail:
+          document.discount_type === 'percent' ? `${Number(document.discount_value)}%` : null,
+        amount: document.discount_amount,
+        netSubtotal: document.net_subtotal,
+      }
+    : null
+
 const toTotals = (document: Priced): PdfTotals => ({
   subtotal: document.subtotal,
+  discount: discountOf(document),
   taxLabel: taxLabel(document),
   taxAmount: document.tax_amount,
   total: document.total,
@@ -126,7 +142,7 @@ export function deliveryNoteToPdfModel(note: DeliveryNoteDetail): PdfDocumentMod
   return {
     documentType: 'delivery_note',
     number: note.delivery_number,
-    date: note.created_at,
+    date: (note.status === 'delivered' && note.delivery_date) || note.created_at,
     reference: `Quote ${note.quote.id}`,
     company: toCompany(note.company),
     customer: customerOf(note.customer),

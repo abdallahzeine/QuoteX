@@ -2,13 +2,17 @@ import type { TemplateItemColumn, TemplateItemColumnId } from '../../../api/prin
 import { btnSecondary, inputClass } from '../../../components/ui/classes'
 import { MoveButtons, panelItem, RemoveButton, Toggle } from './controls'
 import { newId, swapped, type PanelProps } from './draft'
-import { COLUMN_HEADERS, COLUMN_NAMES, LIMITS } from './options'
+import { COLUMN_HEADERS, COLUMN_NAMES, LIMITS, QUOTE_ONLY } from './options'
 
 const BUILT_IN = Object.keys(COLUMN_NAMES) as TemplateItemColumnId[]
 
 export function ColumnsPanel({ draft, updateDraft }: PanelProps) {
   const columns = draft.item_columns
-  const missing = BUILT_IN.filter((id) => !columns.some((column) => column.id === id))
+  const missing = BUILT_IN.filter(
+    (id) =>
+      !columns.some((column) => column.id === id) &&
+      (draft.document_type === 'quote' || !QUOTE_ONLY.has(id)),
+  )
   const customIds = columns
     .filter((column) => !(column.id in COLUMN_NAMES))
     .map((column) => column.id)

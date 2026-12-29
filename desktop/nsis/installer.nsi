@@ -32,9 +32,6 @@ ManifestDPIAwareness PerMonitorV2
 !include "Win\COM.nsh"
 !include "Win\Propkey.nsh"
 !include "Win\RestartManager.nsh"
-!include "StrFunc.nsh"
-${StrCase}
-${StrLoc}
 
 ; The tauri directory, i.e. the one holding `tauri.conf.json`. Defined here
 ; rather than with the other defines below because the installer hooks are
@@ -99,8 +96,8 @@ Var NoShortcutMode ; /NS
 ; also used by the uninstaller to find the shortcut to delete
 Var AppStartMenuFolder
 
-; Uninstall registry key of a previous WiX installation,
-; empty when we are not migrating away from WiX
+; `shortcuts.nsh`, which Tauri generates, reads this to tell a migration from a WiX
+; installation. QuoteX never had one, so it stays empty
 Var WixUninstallKey
 
 ; Install directory of a previous installation, read from the registry
@@ -239,28 +236,23 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !endif
 
-; 4. Custom page to ask user if he wants to reinstall/uninstall
-;    only if a previous installation was detected
-!include "pages\reinstall.nsh"
-Page custom PageReinstall PageLeaveReinstall
-
-; 5. Choose install directory page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+; 4. Choose install directory page, skipped when updating: QuoteX is updated where it is
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassiveOrInstalled
 !insertmacro MUI_PAGE_DIRECTORY
 
-; 6. Start menu shortcut page
+; 5. Start menu shortcut page
 !if "${STARTMENUFOLDER}" != ""
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassiveOrInstalled
   !define MUI_STARTMENUPAGE_DEFAULTFOLDER "${STARTMENUFOLDER}"
 !else
   !define MUI_PAGE_CUSTOMFUNCTION_PRE Skip
 !endif
 !insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
 
-; 7. Installation page
+; 6. Installation page
 !insertmacro MUI_PAGE_INSTFILES
 
-; 8. Finish page
+; 7. Finish page
 ;
 ; Don't auto jump to finish page after installation page,
 ; because the installation page has useful info that can be used debug any issues with the installer.
@@ -292,15 +284,10 @@ FunctionEnd
 !insertmacro MUI_UNPAGE_INSTFILES
 
 ;Languages
-; PageReinstall reads the misspelled `choowHowToInstall` as a fallback, and makensis warns
-; about a language string that is read but never set, so default it to an empty string for
-; every language. This runs before the language files are included, so a custom language
-; file that only defines the old spelling overrides the default and the fallback shows its
-; text. `0` as the language id means the language inserted right above.
-; TODO: remove the `choowHowToInstall` fallback in a future major version
+; `0` as the language id means the language inserted right above
 {{#each languages}}
 !insertmacro MUI_LANGUAGE "{{this}}"
-LangString choowHowToInstall 0 ""
+LangString newerVersionInstalledRefusal 0 "QuoteX $ExistingVersion is already installed and is newer than this setup (${VERSION}), so nothing was changed."
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}
@@ -329,6 +316,7 @@ Function .onInit
   !endif
 
   !insertmacro SetContext
+  StrCpy $WixUninstallKey ""
 
   ${If} $INSTDIR != "${PLACEHOLDER_INSTALL_DIR}"
     ; Remember the install dir passed with `/D=`,
@@ -361,31 +349,23 @@ Function .onInit
     !insertmacro MULTIUSER_INIT
   !endif
 
-  ; Abort downgrades if they are disabled, in the modes that skip the reinstall page choice:
-  ; silent, passive and update
+  ; The version already installed, empty if this is a first installation
+  ReadRegStr $ExistingVersion SHCTX "${UNINSTKEY}" "DisplayVersion"
+
+  ; An older setup never installs over a newer version
   !if "${ALLOWDOWNGRADES}" == "false"
-  ${If} ${Silent}
-  ${OrIf} $PassiveMode = 1
-  ${OrIf} $UpdateMode = 1
-    ; Compare with the same installation the reinstall page would: a WiX one first
-    Call FindWixInstall
-    ${If} $WixSearchResult != ""
-      ReadRegStr $ExistingVersion HKLM "$WixSearchResult" "DisplayVersion"
-    ${Else}
-      ReadRegStr $ExistingVersion SHCTX "${UNINSTKEY}" "DisplayVersion"
-    ${EndIf}
-    nsis_tauri_utils::SemverCompare "${VERSION}" $ExistingVersion
-    Pop $VersionCompareResult
-    ; If downgrading
-    ${If} $VersionCompareResult = -1
-      ${If} ${Silent}
-        !insertmacro WriteErrorToConsole "$(silentDowngrades)"
-      ${Else}
-        MessageBox MB_ICONSTOP "$(silentDowngrades)"
+    ${If} $ExistingVersion != ""
+      nsis_tauri_utils::SemverCompare "${VERSION}" $ExistingVersion
+      Pop $VersionCompareResult
+      ${If} $VersionCompareResult = -1
+        ${If} ${Silent}
+          !insertmacro WriteErrorToConsole "$(newerVersionInstalledRefusal)$\n"
+        ${Else}
+          MessageBox MB_ICONSTOP "$(newerVersionInstalledRefusal)"
+        ${EndIf}
+        Abort
       ${EndIf}
-      Abort
     ${EndIf}
-  ${EndIf}
   !endif
 FunctionEnd
 
@@ -705,6 +685,10 @@ FunctionEnd
 
 Function SkipIfPassive
   ${IfThen} $PassiveMode = 1  ${|} Abort ${|}
+FunctionEnd
+Function SkipIfPassiveOrInstalled
+  Call SkipIfPassive
+  ${IfThen} $ExistingVersion != "" ${|} Abort ${|}
 FunctionEnd
 Function un.SkipIfPassive
   ${IfThen} $PassiveMode = 1  ${|} Abort ${|}

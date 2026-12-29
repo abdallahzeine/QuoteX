@@ -31,23 +31,24 @@ export function TaxFormFields({ form, setForm, formErrors, idPrefix }: TaxFormFi
           />
         </FormField>
         <FormField
-          label="Tax Rate (Decimal)"
+          label="Tax Rate (%)"
           htmlFor={`${idPrefix}-rate`}
           required
-          error={formErrors.rate?.join(' ')}
-          hint="Example: 0.15 = 15%"
+          error={formErrors.percentage?.join(' ')}
+          hint="Example: 15 for 15%"
         >
           <input
             id={`${idPrefix}-rate`}
             type="number"
-            step="0.0001"
+            inputMode="decimal"
+            step="0.01"
             min="0"
-            max="1"
+            max="100"
             required
-            value={form.rate}
-            onChange={(e) => setForm({ ...form, rate: e.target.value })}
+            value={form.percentage}
+            onChange={(e) => setForm({ ...form, percentage: e.target.value })}
             className={inputClass}
-            placeholder="0.15"
+            placeholder="15"
           />
         </FormField>
       </div>

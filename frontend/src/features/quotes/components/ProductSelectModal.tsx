@@ -3,6 +3,7 @@ import { searchQuoteProducts, type QuoteProduct } from '../../../api/quotes'
 import { LoadError } from '../../../components/ui/LoadError'
 import { Modal } from '../../../components/ui/Modal'
 import { TruncatedNote } from '../../../components/ui/TruncatedNote'
+import { productDescription } from '../../../shared/productDescription'
 import { formatPrice } from '../../../shared/format'
 import { useSelectorSearch } from '../../../shared/useSelectorSearch'
 
@@ -11,6 +12,7 @@ type Props = {
   manufacturers: string[]
   onClose: () => void
   onSelect: (product: QuoteProduct) => void
+  onCreateNew: () => void
 }
 
 export default function ProductSelectModal({
@@ -18,6 +20,7 @@ export default function ProductSelectModal({
   manufacturers,
   onClose,
   onSelect,
+  onCreateNew,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [session, setSession] = useState(0)
@@ -37,6 +40,7 @@ export default function ProductSelectModal({
           manufacturers={manufacturers}
           onRequestClose={onClose}
           onSelect={onSelect}
+          onCreateNew={onCreateNew}
         />
       ) : null}
     </Modal>
@@ -48,11 +52,13 @@ function ProductSelectBody({
   manufacturers,
   onRequestClose,
   onSelect,
+  onCreateNew,
 }: {
   inputRef: RefObject<HTMLInputElement | null>
   manufacturers: string[]
   onRequestClose: () => void
   onSelect: (product: QuoteProduct) => void
+  onCreateNew: () => void
 }) {
   const [manufacturer, setManufacturer] = useState('')
   const { search, setSearch, loading, results, total, error, retry } = useSelectorSearch(
@@ -72,14 +78,19 @@ function ProductSelectBody({
           <h3 id="product-select-title" className="text-xl font-bold text-quotex-text">
             Select a Product
           </h3>
-          <button
-            type="button"
-            onClick={onRequestClose}
-            className="btn btn-circle btn-ghost btn-sm"
-            aria-label="Close"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onCreateNew} className="btn btn-sm btn-ghost text-primary">
+              + New product
+            </button>
+            <button
+              type="button"
+              onClick={onRequestClose}
+              className="btn btn-circle btn-ghost btn-sm"
+              aria-label="Close"
+            >
+              ✕
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4 shrink-0">
           <label className="sr-only" htmlFor="product-search">
@@ -91,7 +102,7 @@ function ProductSelectBody({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, model or description..."
+            placeholder="Search name, model, manufacturer or description..."
             className="input input-bordered w-full sm:col-span-2 border-quotex-border bg-quotex-bg text-quotex-text focus:border-primary"
           />
           <label className="sr-only" htmlFor="product-manufacturer">
@@ -121,7 +132,9 @@ function ProductSelectBody({
           ) : results.length === 0 ? (
             <p className="text-quotex-text-muted text-center py-8">No products found.</p>
           ) : (
-            results.map((p) => (
+            results.map((p) => {
+              const description = productDescription(p.name, p.description)
+              return (
               <button
                 key={p.id}
                 type="button"
@@ -132,8 +145,17 @@ function ProductSelectBody({
                 className="w-full text-left p-4 rounded-lg border border-quotex-border hover:border-primary hover:bg-primary/5 transition-colors"
               >
                 <div className="flex justify-between gap-4">
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-semibold text-quotex-text">{p.name}</div>
+                    {description ? (
+                      <div
+                        dir="auto"
+                        title={description}
+                        className="text-sm text-quotex-text-muted whitespace-pre-line break-words line-clamp-2"
+                      >
+                        {description}
+                      </div>
+                    ) : null}
                     <div className="text-sm text-quotex-text-muted">
                       {p.model_number || '—'}
                       {p.manfacturer ? ` · ${p.manfacturer}` : ''}
@@ -144,7 +166,8 @@ function ProductSelectBody({
                   </div>
                 </div>
               </button>
-            ))
+              )
+            })
           )}
           <TruncatedNote shown={results.length} total={total} />
         </div>

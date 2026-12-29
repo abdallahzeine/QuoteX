@@ -5,6 +5,7 @@ import type { DocumentType, TemplateConfig } from '../../api/printTemplates'
 export type PdfDocumentItem = {
   id: number
   name: string
+  description: string
   modelNumber: string
   manufacturer: string
   quantity: number
@@ -27,6 +28,14 @@ export type PdfCompany = {
 
 export type PdfTotals = {
   subtotal: string
+  /** Null without a discount. */
+  discount: {
+    /** "10%", or null for a fixed amount. */
+    detail: string | null
+    amount: string
+    /** The subtotal after it. */
+    netSubtotal: string
+  } | null
   /** For example "VAT 15%"; null when no tax applies. */
   taxLabel: string | null
   taxAmount: string

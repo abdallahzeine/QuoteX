@@ -30,8 +30,10 @@ export type RenderResources = {
 }
 
 const LOGO_SRC = 'company-logo'
+/** How far from the page edge the engine draws a band, in CSS px. */
+const BAND_INSET = 20
 /** Room between a page band and the body, in CSS px. */
-const BAND_GAP = 10
+const BAND_GAP = 4
 const MAX_BAND_CACHE = 64
 
 const bandHeightCache = new Map<string, number>()
@@ -111,7 +113,7 @@ async function draw(
       height = (await measure(band, { size, fonts, lang: 'en' })).height
       cacheBandHeight(key, height)
     }
-    return Math.max(least, height + BAND_GAP)
+    return Math.max(least, BAND_INSET + height + BAND_GAP)
   }
   margin.top = await fit(header, headerCacheKey(size, props), margin.top)
   margin.bottom = await fit(footer, footerCacheKey(size, props), margin.bottom)

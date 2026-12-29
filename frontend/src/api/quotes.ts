@@ -40,6 +40,7 @@ export type QuoteProduct = {
   name: string
   model_number: string
   manfacturer: string
+  description: string
   cost_price: string | null
   selling_price: string | null
   price: string
@@ -56,6 +57,9 @@ type QuoteItem = {
   item_profit: string
   item_profit_margin: number
 }
+
+/** '' when the quote has no discount. */
+export type DiscountType = '' | 'percent' | 'amount'
 
 export type QuoteListItem = {
   id: number
@@ -90,6 +94,12 @@ export type QuoteDetail = {
   updated_at: string | null
   items: QuoteItem[]
   subtotal: string
+  discount_type: DiscountType
+  /** As typed: a percentage or an amount, by `discount_type`. */
+  discount_value: string
+  discount_amount: string
+  /** The subtotal after the discount. */
+  net_subtotal: string
   tax_amount: string
   total: string
   total_cost: string
@@ -109,11 +119,15 @@ export type QuoteWritePayload = {
   company_profile?: number | null
   tax_profile?: number | null
   updated_at?: string | null
+  discount_type: DiscountType
+  discount_value: string
   items: QuoteItemPayload[]
 }
 
 type QuoteListParams = {
   page?: number
+  search?: string
+  status?: string
   customer_id?: string
   date_from?: string
   date_to?: string
@@ -135,9 +149,11 @@ export type QuoteListResponse = {
 }
 
 export type QuoteFormOptions = {
+  /** What a new quote starts with. */
+  defaults: { company_profile: number | null; tax_profile: number | null }
   customers: QuoteCustomer[]
   companies: { id: number; name: string; city: string }[]
-  tax_profiles: { id: number; name: string; rate: string; percentage: number }[]
+  tax_profiles: { id: number; name: string; percentage: number }[]
   manufacturers: string[]
 }
 
@@ -145,6 +161,8 @@ export function fetchQuotes(params: QuoteListParams = {}) {
   return api.get<QuoteListResponse>('/api/quotes/', {
     params: {
       page: params.page,
+      search: params.search || undefined,
+      status: params.status || undefined,
       customer_id: params.customer_id || undefined,
       date_from: params.date_from || undefined,
       date_to: params.date_to || undefined,
@@ -174,6 +192,25 @@ export function acceptQuote(id: number) {
 
 export function unacceptQuote(id: number) {
   return api.post<QuoteDetail>(`/api/quotes/${id}/unaccept/`)
+}
+
+/** What a copy of a quote starts with. */
+export type QuoteCopy = {
+  customer: QuoteCustomer
+  company_profile: number | null
+  /** Why the company could not be kept. */
+  company_note: string | null
+  tax_profile: number | null
+  tax_note: string | null
+  /** The tax the copied quote used. */
+  tax_percentage: number
+  discount_type: DiscountType
+  discount_value: string
+  items: { product: QuoteProduct; unit_price: string; cost_price: string; quantity: number }[]
+}
+
+export function fetchQuoteCopy(id: number) {
+  return api.get<QuoteCopy>(`/api/quotes/${id}/copy/`)
 }
 
 export function fetchQuoteFormOptions() {

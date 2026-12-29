@@ -5,6 +5,9 @@ import { inputClass, selectClass } from '../../../components/ui/classes'
 type CompanyOption = { id: number; name: string; city: string }
 type TaxOption = { id: number; name: string; percentage: number }
 
+const noteClass =
+  'mt-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-quotex-text'
+
 type Props = {
   customerLabel: string
   taxProfileId: string
@@ -13,6 +16,8 @@ type Props = {
   companyFallback?: CompanyOption | null
   taxFallback?: TaxOption | null
   taxRateWarning?: string | null
+  companyNote?: string | null
+  taxNote?: string | null
   onCustomerClick: () => void
   onTaxProfileChange: (value: string) => void
   onCompanyChange: (value: string) => void
@@ -29,6 +34,8 @@ export function QuoteFormMeta({
   companyFallback = null,
   taxFallback = null,
   taxRateWarning = null,
+  companyNote = null,
+  taxNote = null,
   onCustomerClick,
   onTaxProfileChange,
   onCompanyChange,
@@ -103,11 +110,16 @@ export function QuoteFormMeta({
           ))}
         </select>
         {taxRateWarning ? (
-          <div
-            role="alert"
-            className="mt-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-quotex-text"
-          >
+          <div role="alert" className={noteClass}>
             {taxRateWarning}
+          </div>
+        ) : taxNote ? (
+          <div role="alert" className={noteClass}>
+            {taxNote}
+          </div>
+        ) : taxProfileId === '' && taxProfiles.length > 0 ? (
+          <div role="status" className={noteClass}>
+            This quote has no tax. Choose a tax profile if it should have one.
           </div>
         ) : (
           <div className="label">
@@ -154,6 +166,11 @@ export function QuoteFormMeta({
             </option>
           ))}
         </select>
+        {companyNote ? (
+          <div role="alert" className={noteClass}>
+            {companyNote}
+          </div>
+        ) : null}
       </div>
     </div>
   )

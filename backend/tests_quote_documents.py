@@ -229,3 +229,66 @@ class CustomerAndCompanyTests(QuoteDocumentTestCase):
         ).json()
         self.assertEqual(detail["company"]["name"], "Seller Co")
         self.assertIsNone(detail["company"]["id"])
+
+
+class ProductDescriptionSnapshotTests(QuoteDocumentTestCase):
+    def payload(self, *products):
+        return {
+            "customer": self.customer.id,
+            "company_profile": self.company.id,
+            "tax_profile": self.tax.id,
+            "items": [
+                {"product": p.id, "unit_price": "20", "cost_price": "10", "quantity": 1}
+                for p in products
+            ],
+        }
+
+    def change(self, product, **values):
+        for field, value in values.items():
+            setattr(product, field, value)
+        product.save()
+
+    def test_a_quote_and_its_note_keep_the_description_of_the_day(self):
+        self.product.description = "Two ports\nwith cover"
+        self.product.save()
+
+        created = self.client.post("/api/quotes/", self.payload(self.product), format="json")
+        self.change(self.product, description="Changed later")
+        quote_id = created.json()["id"]
+        note = self._post("api_quote_convert_to_delivery_note", quote_id)
+
+        self.assertEqual(
+            created.json()["items"][0]["product"]["description"], "Two ports\nwith cover"
+        )
+        self.assertEqual(
+            note.json()["items"][0]["product"]["description"], "Two ports\nwith cover"
+        )
+
+    def test_editing_keeps_the_description_of_a_kept_line(self):
+        self.change(self.product, description="As quoted")
+        quote_id = self.client.post(
+            "/api/quotes/", self.payload(self.product), format="json"
+        ).json()["id"]
+        self.change(self.product, name="Widget 2", description="Changed later")
+        added = Product.objects.create(
+            name="Bracket", description="Steel", cost_price=1, selling_price=2
+        )
+
+        response = self.client.put(
+            f"/api/quotes/{quote_id}/", self.payload(self.product, added), format="json"
+        )
+
+        self.assertEqual(response.status_code, 200, response.json())
+        kept, new = QuoteItem.objects.order_by("id")
+        # The name is taken again on every save; the description stays as quoted.
+        self.assertEqual(
+            (kept.product_name, kept.product_description), ("Widget 2", "As quoted")
+        )
+        self.assertEqual((new.product_name, new.product_description), ("Bracket", "Steel"))
+
+    def test_the_product_picker_sends_the_description(self):
+        self.change(self.product, description="Blue")
+
+        results = self.client.get("/api/quotes/selectors/products/").json()["results"]
+
+        self.assertEqual(results[0]["description"], "Blue")

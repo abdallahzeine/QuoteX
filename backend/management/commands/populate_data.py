@@ -215,7 +215,7 @@ class Command(BaseCommand):
         for tax_data in taxes_data:
             tax = Tax.objects.create(**tax_data)
             taxes.append(tax)
-            self.stdout.write(f'Created tax profile: {tax.name} ({tax.get_percentage()}%)')
+            self.stdout.write(f'Created tax profile: {tax.name} ({tax.percentage}%)')
 
         return taxes
 

@@ -11,8 +11,11 @@
     ]
   },
   "permissions": [
+    "core:app:allow-version",
     "allow-set-unsaved-changes",
     "allow-confirm-close-window",
-    "allow-save-pdf-to-downloads"
+    "allow-save-pdf",
+    "allow-open-saved-pdf",
+    "allow-show-saved-pdf"
   ]
 }

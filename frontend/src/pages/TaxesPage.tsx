@@ -22,7 +22,7 @@ import { useToast } from '../components/ui/ToastProvider'
 
 const emptyForm: TaxPayload = {
   name: '',
-  rate: '',
+  percentage: '',
   description: '',
   is_active: true,
 }
@@ -84,7 +84,7 @@ export default function TaxesPage() {
     setEditId(tax.id)
     setForm({
       name: tax.name,
-      rate: tax.rate,
+      percentage: String(tax.percentage),
       description: tax.description || '',
       is_active: tax.is_active,
     })
@@ -108,7 +108,7 @@ export default function TaxesPage() {
     try {
       await createTax({
         name: form.name,
-        rate: form.rate,
+        percentage: form.percentage,
         description: form.description || '',
         is_active: form.is_active,
       })
@@ -131,7 +131,7 @@ export default function TaxesPage() {
     try {
       await updateTax(editId, {
         name: form.name,
-        rate: form.rate,
+        percentage: form.percentage,
         description: form.description || '',
         is_active: form.is_active,
       })

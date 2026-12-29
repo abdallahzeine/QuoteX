@@ -64,7 +64,7 @@ export function TaxFormDialog({
 
         <FormErrors
           errors={formErrors}
-          fields={{ name: 'Tax Name', rate: 'Tax Rate', description: 'Description' }}
+          fields={{ name: 'Tax Name', percentage: 'Tax Rate', description: 'Description' }}
         />
 
         <form onSubmit={onSubmit} className="space-y-6 min-h-0 flex-1 overflow-y-auto">

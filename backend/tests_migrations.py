@@ -1,5 +1,6 @@
 """The upgrade that removes sales orders, invoices and customer actions."""
 
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from django.db import connection
@@ -112,6 +113,17 @@ class QuoteOnlyMigrationTests(TransactionTestCase):
                     ],
                     "fields": {"doc.title": {"visible": True, "label": None}},
                     "title": "My delivery note",
+                    # What 0049 adds for each type.
+                    **(
+                        {"receiver_line": 0}
+                        if preset.document_type == "delivery_note"
+                        else {
+                            "fields": {
+                                "doc.title": {"visible": True, "label": None},
+                                "totals.discount": {"visible": True, "label": "Discount"},
+                            }
+                        }
+                    ),
                 },
             )
         self.assertFalse(
@@ -242,3 +254,179 @@ class SnapshotBackfillMigrationTests(TransactionTestCase):
         self.assertEqual(dni.product_name, "Sensor")
         self.assertEqual(dni.product_model_number, "S-9")
         self.assertEqual(dni.product_manufacturer, "Maker")
+
+
+class ItemDescriptionMigrationTests(TransactionTestCase):
+    def setUp(self):
+        self.apps = migrate([("backend", "0045_longer_phone_numbers")])
+        self.addCleanup(lambda: migrate(backend_latest()))
+
+    def model(self, name, app="backend"):
+        return self.apps.get_model(app, name)
+
+    def test_fills_lines_and_adds_the_column_without_changing_dates(self):
+        customer = self.model("Coustomer").objects.create(name="Acme")
+        product = self.model("Product").objects.create(
+            name="Sensor", description="Line one\nLine two", cost_price=1, selling_price=2
+        )
+        bare = self.model("Product").objects.create(
+            name="Bare", cost_price=1, selling_price=2
+        )
+        then = datetime(2026, 1, 2, 3, 4, tzinfo=timezone.utc)
+        quote = self.model("Quote").objects.create(
+            customer_profile=customer, updated_at=then
+        )
+        for item_product in (product, bare):
+            self.model("QuoteItem").objects.create(
+                quote=quote,
+                product=item_product,
+                unit_price=2,
+                quantity=1,
+                total_price=2,
+            )
+        note = self.model("DeliveryNote").objects.create(
+            delivery_number="DN-2026-0001", quote=quote
+        )
+        self.model("DeliveryNoteItem").objects.create(
+            delivery_note=note, product=product, quantity=1
+        )
+
+        user = self.model("User", "auth").objects.create(username="owner")
+        other = self.model("User", "auth").objects.create(username="other")
+
+        def column(key, label, visible=True):
+            return {"id": key, "label": label, "visible": visible}
+
+        presets = self.model("PrintPreset").objects
+        usual = presets.create(
+            owner=user,
+            document_type="quote",
+            config={
+                "title": "Mine",
+                "item_columns": [
+                    column("quantity", "Count"),
+                    column("name", "Part", visible=False),
+                    column("custom-1", "Notes"),
+                ],
+            },
+        )
+        nameless = presets.create(
+            owner=user,
+            document_type="delivery_note",
+            config={"item_columns": [column("index", "#"), column("quantity", "Qty")]},
+        )
+        chosen = [column("description", "About", visible=False), column("name", "Item")]
+        done = presets.create(
+            owner=other, document_type="quote", config={"item_columns": chosen}
+        )
+        saved_at = {p.id: p.updated_at for p in presets.all()}
+
+        self.apps = migrate(backend_latest())
+
+        items = self.model("QuoteItem").objects.order_by("id")
+        self.assertEqual(
+            [item.product_description for item in items], ["Line one\nLine two", ""]
+        )
+        self.assertEqual(
+            self.model("DeliveryNoteItem").objects.get().product_description,
+            "Line one\nLine two",
+        )
+        self.assertEqual(self.model("Quote").objects.get().updated_at, then)
+
+        presets = self.model("PrintPreset").objects
+        added = column("description", "Description")
+        self.assertEqual(
+            presets.get(id=usual.id).config,
+            {
+                "title": "Mine",
+                "item_columns": [
+                    column("quantity", "Count"),
+                    column("name", "Part", visible=False),
+                    added,
+                    column("custom-1", "Notes"),
+                ],
+            },
+        )
+        self.assertEqual(
+            presets.get(id=nameless.id).config["item_columns"],
+            [column("index", "#"), added, column("quantity", "Qty")],
+        )
+        self.assertEqual(presets.get(id=done.id).config["item_columns"], chosen)
+        self.assertEqual({p.id: p.updated_at for p in presets.all()}, saved_at)
+
+
+class TemplateCleaningMigrationTests(TransactionTestCase):
+    def setUp(self):
+        self.apps = migrate([("backend", "0048_discounts_and_recovery")])
+        self.addCleanup(lambda: migrate(backend_latest()))
+
+    def model(self, name, app="backend"):
+        return self.apps.get_model(app, name)
+
+    def test_drops_what_cannot_print_and_keeps_the_rest(self):
+        user = self.model("User", "auth").objects.create(username="owner")
+
+        def part(key, **more):
+            return {"id": key, "visible": True, **more}
+
+        def block(key, placement, order):
+            return {"id": key, "placement": placement, "order": order, "title": key, "content": ""}
+
+        shown = {"visible": True, "label": "Mine"}
+        presets = self.model("PrintPreset").objects
+        note = presets.create(
+            owner=user,
+            document_type="delivery_note",
+            config={
+                "title": "My note",
+                "currency": "SAR",
+                "sections": [part("header"), part("items"), part("totals"), part("terms")],
+                "fields": {"doc.date": shown, "totals.total": shown, "totals.tax": shown},
+                "item_columns": [
+                    part("name", label="Part"),
+                    part("unit_price", label="Price"),
+                    part("custom-1", label="Checked"),
+                ],
+                "custom_blocks": [
+                    block("after-totals", "totals_after", 0),
+                    block("after-items", "items_after", 5),
+                    block("elsewhere", "header_after", 1),
+                ],
+            },
+        )
+        quote = presets.create(
+            owner=user,
+            document_type="quote",
+            config={"title": "My quote", "currency": "SAR", "fields": {"doc.reference": shown, "doc.date": shown}},
+        )
+        saved_at = {p.id: p.updated_at for p in presets.all()}
+
+        self.apps = migrate(backend_latest())
+
+        presets = self.model("PrintPreset").objects
+        cleaned = presets.get(id=note.id).config
+        self.assertEqual(cleaned["title"], "My note")
+        self.assertNotIn("currency", cleaned)
+        self.assertEqual(cleaned["receiver_line"], 0)
+        self.assertEqual([s["id"] for s in cleaned["sections"]], ["header", "items", "terms"])
+        self.assertEqual(cleaned["fields"], {"doc.date": shown})
+        self.assertEqual([c["id"] for c in cleaned["item_columns"]], ["name", "custom-1"])
+        # Text that followed the totals still prints in the same place.
+        placed = sorted(
+            (b["placement"], b["order"], b["id"]) for b in cleaned["custom_blocks"]
+        )
+        self.assertEqual(
+            placed,
+            [
+                ("header_after", 1, "elsewhere"),
+                ("items_after", 0, "after-items"),
+                ("items_after", 1, "after-totals"),
+            ],
+        )
+        kept = presets.get(id=quote.id).config
+        self.assertEqual(kept["currency"], "SAR")
+        self.assertEqual(
+            kept["fields"],
+            {"doc.date": shown, "totals.discount": {"visible": True, "label": "Discount"}},
+        )
+        self.assertEqual({p.id: p.updated_at for p in presets.all()}, saved_at)

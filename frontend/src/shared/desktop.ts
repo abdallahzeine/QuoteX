@@ -16,11 +16,6 @@ declare global {
   }
 }
 
-export type DesktopSavedPdf = {
-  fileName: string
-  path: string
-}
-
 export const DESKTOP_CLOSE_REQUESTED_EVENT = 'quotex:close-requested'
 
 export function isDesktopShell(): boolean {
@@ -47,15 +42,37 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(chunks.join(''))
 }
 
-/** Save a generated PDF directly into the user's Downloads folder via the shell. */
+/** The installed app's version, as the shell knows it; null in a browser. */
+export function getDesktopVersion(): Promise<string | null> {
+  if (!isDesktopShell()) return Promise.resolve(null)
+  return invokeDesktop<string>('plugin:app|version')
+}
+
+/** A PDF the shell saved; `id` is how to ask the shell to open it again. */
+export type SavedPdf = { id: number; path: string }
+
+/**
+ * Let the user choose where to save a generated PDF. Resolves to where it went,
+ * or null if they cancelled; rejects with the shell's message if saving failed.
+ */
 export function savePdfDesktop(
   bytes: Uint8Array<ArrayBuffer>,
   fileName: string,
-): Promise<DesktopSavedPdf> {
-  return invokeDesktop<DesktopSavedPdf>('save_pdf_to_downloads', {
+): Promise<SavedPdf | null> {
+  return invokeDesktop<SavedPdf | null>('save_pdf', {
     fileName,
     base64Data: bytesToBase64(bytes),
   })
+}
+
+/** Open a PDF saved in this run of the app. */
+export function openSavedPdf(id: number): Promise<void> {
+  return invokeDesktop<void>('open_saved_pdf', { id })
+}
+
+/** Show a PDF saved in this run of the app, selected in its folder. */
+export function showSavedPdf(id: number): Promise<void> {
+  return invokeDesktop<void>('show_saved_pdf', { id })
 }
 
 let dirtyGuardCount = 0

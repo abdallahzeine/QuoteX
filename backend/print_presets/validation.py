@@ -22,6 +22,7 @@ from .schema import (
     TERMS_TEXT_MAX_LEN,
     TOP_LEVEL_KEYS,
     WATERMARK_MAX_LEN,
+    printed,
 )
 
 
@@ -100,9 +101,10 @@ def _validate_style(errors, style):
         _validate_bool(errors, style["running_header"], "style.running_header")
 
 
-def _validate_document_options(errors, config):
+def _validate_document_options(errors, config, keys):
     _validate_style(errors, config.get("style"))
-    _validate_text(errors, config.get("currency"), "currency", CURRENCY_MAX_LEN)
+    if "currency" in keys:
+        _validate_text(errors, config.get("currency"), "currency", CURRENCY_MAX_LEN)
 
     due_days = config.get("due_days")
     if due_days is not None and not (
@@ -123,6 +125,10 @@ def _validate_document_options(errors, config):
     for index, label in enumerate(labels):
         _validate_text(errors, label, f"signature_labels[{index}]", LABEL_MAX_LEN)
 
+    line = config.get("receiver_line")
+    if "receiver_line" in keys and not (type(line) is int and 0 <= line < len(labels)):
+        errors.append("receiver_line must be the number of one of the signature lines")
+
 
 def validate_config(config: dict, document_type: str) -> list[str]:
     """Return human-readable schema errors, or an empty list when valid.
@@ -136,9 +142,13 @@ def validate_config(config: dict, document_type: str) -> list[str]:
     if not isinstance(config, dict):
         return ["config must be an object"]
 
-    allowed_top_level = set(TOP_LEVEL_KEYS)
-    _unknown_keys(errors, config, allowed_top_level, "config")
-    for key in TOP_LEVEL_KEYS:
+    keys = printed(TOP_LEVEL_KEYS, document_type)
+    section_ids = printed(SECTION_IDS, document_type)
+    field_ids = printed(FIELD_IDS, document_type)
+    placements = printed(CUSTOM_BLOCK_PLACEMENTS, document_type)
+
+    _unknown_keys(errors, config, set(keys), "config")
+    for key in keys:
         if key not in config:
             errors.append(f"config is missing required key: {key}")
 
@@ -176,7 +186,7 @@ def validate_config(config: dict, document_type: str) -> list[str]:
                 errors.append(f"{path}.id is required")
             else:
                 section_id = section["id"]
-                if section_id not in SECTION_IDS:
+                if section_id not in section_ids:
                     errors.append(f"{path}.id is invalid: {section_id}")
                 elif section_id in seen_sections:
                     errors.append(f"{path}.id is duplicated: {section_id}")
@@ -194,7 +204,7 @@ def validate_config(config: dict, document_type: str) -> list[str]:
                     LABEL_MAX_LEN,
                     allow_null=True,
                 )
-        for section_id in SECTION_IDS:
+        for section_id in section_ids:
             if section_id not in seen_sections:
                 errors.append(f"sections is missing: {section_id}")
 
@@ -203,12 +213,12 @@ def validate_config(config: dict, document_type: str) -> list[str]:
         errors.append("fields must be an object")
     else:
         allowed_field_keys = {"visible", "label"}
-        for field_id in FIELD_IDS:
+        for field_id in field_ids:
             if field_id not in fields:
                 errors.append(f"fields is missing: {field_id}")
         for field_id, field in fields.items():
             path = f"fields[{field_id!r}]"
-            if field_id not in FIELD_IDS:
+            if field_id not in field_ids:
                 errors.append(f"{path} is an unknown field id")
             if not isinstance(field, dict):
                 errors.append(f"{path} must be an object")
@@ -253,6 +263,8 @@ def validate_config(config: dict, document_type: str) -> list[str]:
                     errors.append(f"{path}.id must be a non-empty string")
                 elif _contains_forbidden_markup(column_id):
                     errors.append(f"{path}.id contains forbidden markup")
+                elif not printed((column_id,), document_type):
+                    errors.append(f"{path}.id is not printed on this document: {column_id}")
                 elif column_id in seen_columns:
                     errors.append(f"{path}.id is duplicated: {column_id}")
                 else:
@@ -295,7 +307,7 @@ def validate_config(config: dict, document_type: str) -> list[str]:
                     errors.append(f"{path}.id contains forbidden markup")
             if "placement" in block:
                 placement = block["placement"]
-                if placement not in CUSTOM_BLOCK_PLACEMENTS:
+                if placement not in placements:
                     errors.append(f"{path}.placement is invalid: {placement}")
             if "title" in block:
                 _validate_text(
@@ -315,7 +327,7 @@ def validate_config(config: dict, document_type: str) -> list[str]:
                 if type(block["order"]) is not int:
                     errors.append(f"{path}.order must be an integer")
 
-    _validate_document_options(errors, config)
+    _validate_document_options(errors, config, keys)
 
     return errors
 

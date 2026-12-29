@@ -1,22 +1,33 @@
 import { useState, type DragEvent } from 'react'
-import { btnPrimary, inputClass } from '../../../components/ui/classes'
+import type { DiscountType } from '../../../api/quotes'
+import { btnPrimary, inputClass, selectClass } from '../../../components/ui/classes'
+import { ProductDescription } from '../../../components/ui/ProductDescription'
 import { openOnKey } from '../../../components/ui/openOnKey'
-import { formatPrice } from '../../../shared/format'
+import { formatMoney, formatPrice } from '../../../shared/format'
 import {
   checkQuoteLine,
   formatCents,
   type QuoteLineItem,
 } from './quoteLineItem'
+import type { QuoteFigures } from './quoteTotals'
 
-type Preview = {
-  subtotal: string
-  taxAmount: string
-  total: string
+const price = (cents: bigint) => formatPrice(formatCents(cents))
+
+function Warning({ children }: { children: string }) {
+  return (
+    <span role="status" className="font-medium text-quotex-error">
+      <span aria-hidden>⚠ </span>
+      {children}
+    </span>
+  )
 }
 
 type Props = {
   items: QuoteLineItem[]
-  preview: Preview
+  figures: QuoteFigures
+  discountType: Exclude<DiscountType, ''>
+  discountValue: string
+  onDiscountChange: (type: Exclude<DiscountType, ''>, value: string) => void
   onUpdate: (key: string, patch: Partial<QuoteLineItem>) => void
   onSelectProduct: (key: string) => void
   onRequestRemove: (key: string) => void
@@ -26,7 +37,10 @@ type Props = {
 
 export function QuoteItemsEditor({
   items,
-  preview,
+  figures,
+  discountType,
+  discountValue,
+  onDiscountChange,
   onUpdate,
   onSelectProduct,
   onRequestRemove,
@@ -76,6 +90,7 @@ export function QuoteItemsEditor({
           const qtyId = `quote-item-${it.key}-quantity`
           const isDragging = dragIndex === index
           const isOver = overIndex === index && dragIndex !== null && dragIndex !== index
+          const profit = figures.lines[index]
           return (
             <div
               key={it.key}
@@ -195,6 +210,25 @@ export function QuoteItemsEditor({
                   )}
                 </div>
               </div>
+              <ProductDescription
+                key={it.productId}
+                name={it.productName}
+                description={it.description}
+                className="mt-3"
+              />
+              {profit ? (
+                <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-quotex-text-muted">
+                  <span>
+                    Profit{' '}
+                    <span
+                      className={profit.profitCents < 0n ? 'text-quotex-error' : 'text-quotex-text'}
+                    >
+                      {price(profit.profitCents)} ({formatMoney(profit.margin)}%)
+                    </span>
+                  </span>
+                  {profit.warning ? <Warning>{profit.warning}</Warning> : null}
+                </p>
+              ) : null}
               {inlineErrors.length > 0 ? (
                 <div role="alert" className="mt-3 text-xs text-quotex-error space-y-0.5">
                   {inlineErrors.map((msg) => (
@@ -207,28 +241,76 @@ export function QuoteItemsEditor({
         })}
       </div>
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mt-6 gap-4">
-        <button
-          type="button"
-          onClick={onAdd}
-          className={btnPrimary}
-        >
+      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <button type="button" onClick={onAdd} className={btnPrimary}>
           Add Another Product
         </button>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
-            <span className="font-medium text-quotex-text">Subtotal: </span>
-            <span className="font-bold text-lg text-primary">{formatPrice(preview.subtotal)}</span>
+        <dl className="w-full space-y-3 rounded-lg border border-quotex-border bg-quotex-bg/50 p-4 text-quotex-text sm:max-w-md">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="font-medium">Subtotal</dt>
+            <dd className="font-bold">{price(figures.subtotalCents)}</dd>
           </div>
-          <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
-            <span className="font-medium text-quotex-text">Tax Amount: </span>
-            <span className="font-bold text-lg text-primary">{formatPrice(preview.taxAmount)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <dt className="font-medium">
+              <label htmlFor="quote-discount">Discount</label>
+            </dt>
+            <dd className="flex items-center gap-2">
+              <input
+                id="quote-discount"
+                type="text"
+                inputMode="decimal"
+                value={discountValue}
+                placeholder="0"
+                aria-invalid={figures.discountError !== null}
+                onChange={(e) => onDiscountChange(discountType, e.target.value)}
+                className={`${inputClass} !w-28 text-right`}
+              />
+              <select
+                aria-label="Discount type"
+                value={discountType}
+                onChange={(e) =>
+                  onDiscountChange(e.target.value as Exclude<DiscountType, ''>, discountValue)
+                }
+                className={`${selectClass} !w-24`}
+              >
+                <option value="percent">%</option>
+                <option value="amount">SAR</option>
+              </select>
+            </dd>
           </div>
-          <div className="bg-quotex-bg/50 px-6 py-3 rounded-lg border border-quotex-border text-right">
-            <span className="font-medium text-quotex-text">Grand Total: </span>
-            <span className="font-bold text-lg text-primary">{formatPrice(preview.total)}</span>
+          {figures.discountError ? (
+            <p role="alert" className="text-sm text-quotex-error">
+              {figures.discountError}
+            </p>
+          ) : null}
+          {figures.discountCents > 0n ? (
+            <div className="flex items-baseline justify-between gap-3 text-quotex-text-muted">
+              <dt>Discount taken off</dt>
+              <dd>{price(-figures.discountCents)}</dd>
+            </div>
+          ) : null}
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="font-medium">Tax Amount</dt>
+            <dd className="font-bold">{price(figures.taxCents)}</dd>
           </div>
-        </div>
+          <div className="flex items-baseline justify-between gap-3 border-t border-quotex-border pt-3">
+            <dt className="font-semibold">Grand Total</dt>
+            <dd className="text-lg font-bold text-primary">{price(figures.totalCents)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 border-t border-quotex-border pt-3 text-sm">
+            <dt className="text-quotex-text-muted">Profit (not printed)</dt>
+            <dd
+              className={`font-medium ${figures.profitCents < 0n ? 'text-quotex-error' : 'text-quotex-success'}`}
+            >
+              {price(figures.profitCents)} ({formatMoney(figures.margin)}%)
+            </dd>
+          </div>
+          {figures.profitCents < 0n ? (
+            <p className="text-sm">
+              <Warning>This quote makes a loss.</Warning>
+            </p>
+          ) : null}
+        </dl>
       </div>
     </div>
   )

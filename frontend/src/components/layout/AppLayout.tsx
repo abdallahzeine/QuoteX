@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '../../auth/session'
+import { getDesktopVersion } from '../../shared/desktop'
 import { PageHeaderTargetContext } from '../ui/PageHeader'
 import { useToast } from '../ui/ToastProvider'
 
@@ -53,6 +54,11 @@ const NAV: NavItem[] = [
         d: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z',
       },
       {
+        to: '/settings/account/',
+        label: 'Account',
+        d: 'M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z',
+      },
+      {
         to: '/settings/ai/',
         label: 'AI Settings',
         d: 'M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456Z',
@@ -61,6 +67,11 @@ const NAV: NavItem[] = [
         to: '/settings/print-templates/',
         label: 'PDF Templates',
         d: 'M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v7H6z',
+      },
+      {
+        to: '/settings/load-data/',
+        label: 'Load old data',
+        d: 'M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M8 8l4-4 4 4M12 4v12',
       },
     ],
   },
@@ -153,6 +164,22 @@ function Icon({ d }: { d: string }) {
     >
       <path d={d} />
     </svg>
+  )
+}
+
+/** Which QuoteX this is, so people can tell whether an update arrived. */
+function AppVersion() {
+  const [version, setVersion] = useState<string | null>(null)
+  useEffect(() => {
+    getDesktopVersion()
+      .then(setVersion)
+      .catch(() => {})
+  }, [])
+  if (!version) return null
+  return (
+    <p className="mt-2 text-center text-xs text-quotex-text-muted is-drawer-close:hidden">
+      Version {version}
+    </p>
   )
 }
 
@@ -298,6 +325,7 @@ export default function AppLayout() {
               </svg>
               <span className="is-drawer-close:hidden">Logout</span>
             </button>
+            <AppVersion />
           </div>
         </div>
       </div>

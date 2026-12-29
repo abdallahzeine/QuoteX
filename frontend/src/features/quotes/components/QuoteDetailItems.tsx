@@ -1,4 +1,5 @@
 import type { QuoteDetail } from '../../../api/quotes'
+import { ProductDescription } from '../../../components/ui/ProductDescription'
 import { formatMoney, formatPrice } from '../../../shared/format'
 
 type Props = {
@@ -33,6 +34,11 @@ export function QuoteDetailItems({ quote }: Props) {
                     <div className="font-medium text-quotex-text break-words max-w-[16rem]">
                       {item.product.name}
                     </div>
+                    <ProductDescription
+                      name={item.product.name}
+                      description={item.product.description}
+                      className="max-w-[16rem]"
+                    />
                     <div className="text-sm text-quotex-text-muted">
                       {item.product.model_number || '—'}
                     </div>
@@ -75,6 +81,19 @@ export function QuoteDetailItems({ quote }: Props) {
                     <div className="text-quotex-text-muted">Subtotal</div>
                     <div className="text-quotex-text">{formatPrice(quote.subtotal)}</div>
                   </div>
+                  {quote.discount_type ? (
+                    <div className="text-right">
+                      <div className="text-quotex-text-muted">
+                        Discount
+                        {quote.discount_type === 'percent'
+                          ? ` (${Number(quote.discount_value)}%)`
+                          : ''}
+                      </div>
+                      <div className="text-quotex-text">
+                        {formatPrice(`-${quote.discount_amount}`)}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="text-right">
                     <div className="text-quotex-text-muted">Total Cost</div>
                     <div className="text-quotex-error">{formatPrice(quote.total_cost)}</div>

@@ -1,6 +1,5 @@
 use std::env;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Extract an optional `--data-dir <path>` or `--data-dir=<path>` CLI flag.
 pub fn parse_data_dir_arg<I, S>(args: I) -> Option<PathBuf>
@@ -86,15 +85,15 @@ fn normalize_path(path: PathBuf) -> PathBuf {
     }
 }
 
-/// Resolve the user's Downloads folder (or `QUOTEX_DOWNLOADS_DIR` override for tests).
-pub fn resolve_downloads_dir() -> PathBuf {
-    if let Ok(override_dir) = env::var("QUOTEX_DOWNLOADS_DIR") {
-        let trimmed = override_dir.trim();
-        if !trimmed.is_empty() {
-            return normalize_path(PathBuf::from(trimmed));
-        }
-    }
+/// The `QUOTEX_DOWNLOADS_DIR` test hook: PDFs are saved there without asking.
+pub fn test_save_dir() -> Option<PathBuf> {
+    let dir = env::var("QUOTEX_DOWNLOADS_DIR").ok()?;
+    let trimmed = dir.trim();
+    (!trimmed.is_empty()).then(|| normalize_path(PathBuf::from(trimmed)))
+}
 
+/// Resolve the user's Downloads folder.
+pub fn resolve_downloads_dir() -> PathBuf {
     #[cfg(windows)]
     if let Some(dir) = windows_known_downloads_dir() {
         return dir;
@@ -188,53 +187,6 @@ pub fn sanitize_pdf_filename(raw: &str) -> String {
     format!("{stem}.pdf")
 }
 
-/// Choose a non-colliding destination path in `dir` for `file_name` (`name (1).pdf`, etc.).
-pub fn unique_pdf_destination(dir: &Path, sanitized_name: &str) -> (String, PathBuf) {
-    let first = dir.join(sanitized_name);
-    if !first.exists() {
-        return (sanitized_name.to_string(), first);
-    }
-
-    let stem = sanitized_name
-        .strip_suffix(".pdf")
-        .or_else(|| sanitized_name.strip_suffix(".PDF"))
-        .unwrap_or(sanitized_name);
-
-    for idx in 1..10_000u32 {
-        let candidate_name = format!("{stem} ({idx}).pdf");
-        let candidate_path = dir.join(&candidate_name);
-        if !candidate_path.exists() {
-            return (candidate_name, candidate_path);
-        }
-    }
-
-    let fallback = format!("{stem}-copy.pdf");
-    (fallback.clone(), dir.join(fallback))
-}
-
-/// Atomically save PDF bytes into `downloads_dir` with a sanitized, collision-free name.
-pub fn save_pdf_bytes(
-    downloads_dir: &Path,
-    raw_file_name: &str,
-    bytes: &[u8],
-) -> Result<(String, PathBuf), String> {
-    fs::create_dir_all(downloads_dir)
-        .map_err(|e| format!("Could not access Downloads folder: {e}"))?;
-
-    let sanitized = sanitize_pdf_filename(raw_file_name);
-    let (final_name, final_path) = unique_pdf_destination(downloads_dir, &sanitized);
-
-    let tmp_name = format!(".quotex-download-{}.tmp", std::process::id());
-    let tmp_path = downloads_dir.join(tmp_name);
-    fs::write(&tmp_path, bytes).map_err(|e| format!("Could not write PDF file: {e}"))?;
-    if let Err(err) = fs::rename(&tmp_path, &final_path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("Could not finalize PDF file: {err}"));
-    }
-
-    Ok((final_name, final_path))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,22 +233,5 @@ mod tests {
         assert_eq!(sanitize_pdf_filename("Quote:1*2?3<4>.pdf"), "Quote1234.pdf");
         assert_eq!(sanitize_pdf_filename("   "), "document.pdf");
         assert_eq!(sanitize_pdf_filename("Report"), "Report.pdf");
-    }
-
-    #[test]
-    fn saves_pdf_and_deduplicates_collisions() {
-        let dir = env::temp_dir().join(format!("quotex-pdf-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-
-        let (name1, path1) = save_pdf_bytes(&dir, "عرض سعر-1.pdf", b"%PDF-1.7").unwrap();
-        assert_eq!(name1, "عرض سعر-1.pdf");
-        assert_eq!(fs::read(&path1).unwrap(), b"%PDF-1.7");
-
-        let (name2, path2) = save_pdf_bytes(&dir, "عرض سعر-1.pdf", b"%PDF-1.7-2").unwrap();
-        assert_eq!(name2, "عرض سعر-1 (1).pdf");
-        assert_eq!(fs::read(&path2).unwrap(), b"%PDF-1.7-2");
-
-        let _ = fs::remove_dir_all(&dir);
     }
 }

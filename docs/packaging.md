@@ -25,8 +25,9 @@ installed:
 `desktop\rust-toolchain.toml` pins the Rust shell to
 `stable-x86_64-pc-windows-msvc` without changing your global `rustup` default.
 The single version number lives in `desktop\Cargo.toml` (`[package].version`)
-and is used automatically by the Rust shell, the NSIS installer metadata, and
-the output file name `dist\installer\QuoteX-Setup-<version>.exe`.
+and is used automatically by the Rust shell, the NSIS installer metadata, the
+version shown at the bottom of the app's sidebar, and the output file name
+`dist\installer\QuoteX-Setup-<version>.exe`.
 
 ### Incremental build behavior
 
@@ -56,14 +57,12 @@ detects the matching hashes and exits immediately.
 
 ## 2. Installing
 
-Run `QuoteX-Setup-<version>.exe`:
+Run `QuoteX-Setup-<version>.exe`. The same file installs and updates:
 
 - **Per-user install (no admin rights required):** installs into
   `%LOCALAPPDATA%\Programs\QuoteX\`.
-- **Shortcuts:** adds Start Menu entries under **QuoteX**:
-  - **QuoteX** (the desktop app)
-  - **QuoteX Legacy Transfer** (imports data from QuoteX 0.2)
-  - Optional Desktop shortcut on the finish screen.
+- **Shortcuts:** adds **QuoteX** to the Start Menu, and offers a Desktop
+  shortcut on the finish screen.
 - **WebView2:** uses the lightweight WebView2 Evergreen bootstrapper, which is a
   no-op on Windows 11 (where WebView2 is already present) and downloads the
   runtime only if missing.
@@ -83,7 +82,7 @@ Program files and user data are strictly separated:
 | What | Location | Touched by install/update/uninstall? |
 |---|---|---|
 | Program files (`QuoteX.exe`, `backend\QuoteXBackend.exe`, `backend\_internal\`, `uninstall.exe`) | `%LOCALAPPDATA%\Programs\QuoteX\` | Yes (replaced on update, removed on uninstall) |
-| User data (`db.sqlite3`, `media\`, `.env`, `logs\`, `backups\`, `webview\`, `window-state.json`) | `%LOCALAPPDATA%\QuoteX\data\` | **Never** |
+| User data (`db.sqlite3`, `media\`, `.env`, `logs\`, `backups\`, `webview\`, `window-state.json`, `save-folder.json`) | `%LOCALAPPDATA%\QuoteX\data\` | **Never** |
 
 You can override the data folder for advanced setups or testing with either
 `QUOTEX_DATA_DIR=<path>` or `QuoteX.exe --data-dir <path>`.
@@ -101,40 +100,41 @@ root.
    `%LOCALAPPDATA%\QuoteX\data\.env`, and runs migrations.
 3. Because no user account exists yet, QuoteX displays **Create your account**:
    enter a username and password twice (validated by Django's password rules),
-   and QuoteX creates your administrator account and signs you in automatically.
-   Once an account exists, that setup endpoint is permanently disabled.
+   and QuoteX creates your administrator account. Once an account exists, that
+   setup endpoint is permanently disabled.
+4. QuoteX then shows a **recovery code**, once. Copy it and write it down.
+
+### Signing in and passwords
+
+- **Remember me** is ticked by default and keeps you signed in for a year,
+  counted from the last time you used the app. Unticked, the sign-in ends when
+  the app is closed.
+- **Settings → Account** changes the password (other sessions are signed out)
+  and makes a new recovery code after you type the current password. An account
+  from an older version has no code until you make one there.
+- **Forgot password?** on the sign-in page takes the username, the recovery
+  code and a new password. A code works once; a new one is shown. After 5 wrong
+  tries, wait 15 minutes. Without the password and the code the app offers no
+  way in.
 
 ---
 
-## 5. Bringing an existing database over
+## 5. Bringing old data over
 
-### From an existing QuoteX 1.x / previous desktop installation
+Open **Settings → Load old data** and choose the old `db.sqlite3`. It is next to
+the old `QuoteX.exe`, in `QuoteX 0.2\QuoteX\`, or in
+`%LOCALAPPDATA%\QuoteX\data\`. Both QuoteX 0.2 and later databases work.
 
-1. Close QuoteX if it is running.
-2. Open `%LOCALAPPDATA%\QuoteX\data\` (create it if you have not launched
-   QuoteX yet).
-3. Copy these three items into `%LOCALAPPDATA%\QuoteX\data\`:
-   - `db.sqlite3`
-   - `media\` (company logos and uploads)
-   - `.env` — or specifically copy the `AI_ENCRYPTION_KEY=...` line from your
-     old `.env` into `%LOCALAPPDATA%\QuoteX\data\.env` so saved AI API keys
-     remain readable.
-4. Launch **QuoteX**. If the copied database is from an older schema version,
-   QuoteX automatically creates a consistent SQLite backup in
-   `%LOCALAPPDATA%\QuoteX\data\backups\` before applying migrations.
-
-### From legacy QuoteX 0.2
-
-1. Launch **QuoteX** once (or start **QuoteX Legacy Transfer** directly from
-   the Start Menu).
-2. In **QuoteX Legacy Transfer**, browse to the old
-   `QuoteX 0.2\QuoteX\db.sqlite3` (opened strictly read-only — never modified).
-3. Click **Preview**, then **Import**.
-   - **Safe** mode refuses to overwrite existing business data.
-   - **Replace** mode clears business tables first while keeping your login and
-     AI settings.
-   - Only the database is transferred; media files (such as logos) are not
-     copied.
+- The page shows what is in the file before anything changes.
+- Loading **replaces** the quotes, delivery notes, products, customers,
+  companies and taxes. It never merges. PDF templates are replaced only if the
+  old file has its own.
+- Your login and AI settings are kept.
+- Data that gets replaced is first backed up to
+  `%LOCALAPPDATA%\QuoteX\data\backups\`.
+- Company logos are separate files, in the old `media\company_logos\`. Select
+  them on the same page, or upload them later on each company.
+- The old file is never changed.
 
 ---
 
@@ -150,7 +150,9 @@ On first run, QuoteX generates two cryptographically random secrets into
 
 Existing values are **never** overwritten and never written to logs.
 
-### Automatic pre-upgrade backups
+### Automatic backups
+
+**Load old data** makes a backup of this kind too, before it replaces data.
 
 Whenever pending database migrations are detected against an existing
 `db.sqlite3`:
@@ -179,8 +181,14 @@ Whenever pending database migrations are detected against an existing
 
 ### Updating
 
-Run the new `QuoteX-Setup-<version>.exe`:
+Run the new `QuoteX-Setup-<version>.exe`. Do not uninstall first:
 
+- The installer finds the existing installation and updates it where it is. It
+  does not ask what to do with the old version or where to install.
+- Running the setup of the installed version repairs it in place.
+- A setup older than the installed version refuses to install and changes
+  nothing, also in silent mode (`/S`, non-zero exit code). To really go back,
+  uninstall first; your data stays.
 - If QuoteX is currently running, the installer prompts to close it cleanly
   (or closes it in silent mode) before replacing files.
 - The installer removes the old `backend\` folder before extracting the new
@@ -236,6 +244,11 @@ To target a non-default data directory:
 - **Process cleanup:** The Python backend runs inside a Windows Job Object with
   kill-on-close semantics, so closing or terminating `QuoteX.exe` always stops
   Python and any child processes with zero orphans.
-- **PDF downloads:** Saved directly into your Windows **Downloads** folder with
-  the document's filename (including Arabic characters) and a confirmation
-  toast.
+- **PDF downloads:** **Download PDF** opens the Windows **Save as** window with
+  the document's filename (including Arabic characters) filled in. It opens in
+  the folder used last time, or **Downloads** the first time and when that folder
+  is gone. A save that fails leaves an existing file as it was. The success
+  message offers **Open** and **Show in folder**; they work only on files the
+  app saved itself since it started.
+- **Scripted checks:** with `QUOTEX_DOWNLOADS_DIR=<folder>` set, PDFs are saved
+  into that folder without the window, replacing a file of the same name.

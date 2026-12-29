@@ -88,6 +88,46 @@ pub fn open_folder_in_explorer(dir: &Path) -> Result<(), String> {
     }
 }
 
+/// Open a file with the program Windows uses for it.
+pub fn open_file(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        shell_open_wide(&path.to_string_lossy()).map_err(|_| {
+            "Windows could not open the file. No program may be set up to open PDFs.".to_string()
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("Unsupported platform".to_string())
+    }
+}
+
+/// Open the file's folder in Explorer with the file selected.
+pub fn show_in_folder(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::ffi::OsString;
+        use std::os::windows::process::CommandExt;
+
+        // Explorer wants exactly `/select,"path"`; a Windows path holds no quotes.
+        let mut argument = OsString::from("/select,\"");
+        argument.push(path);
+        argument.push("\"");
+        let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        std::process::Command::new(Path::new(&windows).join("explorer.exe"))
+            .raw_arg(argument)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open the folder: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("Unsupported platform".to_string())
+    }
+}
+
 #[cfg(windows)]
 fn shell_open_wide(target: &str) -> Result<(), String> {
     use std::ffi::OsStr;

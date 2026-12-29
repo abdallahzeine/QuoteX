@@ -45,7 +45,13 @@ const briefOnlyCompany: QuoteCompany = {
   logo: null,
 }
 
-const product = { id: 1, name: 'Sensor', model_number: 'S-1', manfacturer: 'Acme' }
+const product = {
+  id: 1,
+  name: 'Sensor',
+  description: 'Reads heat\nand humidity',
+  model_number: 'S-1',
+  manfacturer: 'Acme',
+}
 const customer = { id: 2, name: 'Customer', phone: '333' }
 const priced = {
   tax_profile: { id: 1, name: 'VAT', rate: '0.1500', percentage: 15 },
@@ -103,6 +109,7 @@ describe('adapters', () => {
         {
           id: 9,
           name: 'Sensor',
+          description: 'Reads heat\nand humidity',
           modelNumber: 'S-1',
           manufacturer: 'Acme',
           quantity: 2,
@@ -110,7 +117,13 @@ describe('adapters', () => {
           totalPrice: '100.00',
         },
       ],
-      totals: { subtotal: '100.00', taxLabel: 'VAT 15%', taxAmount: '15.00', total: '115.00' },
+      totals: {
+        subtotal: '100.00',
+        discount: null,
+        taxLabel: 'VAT 15%',
+        taxAmount: '15.00',
+        total: '115.00',
+      },
       companyTerms: 'Company terms',
       receivedBy: '',
     })
@@ -146,6 +159,34 @@ describe('adapters', () => {
     expect(model.totals).toBeNull()
     expect(model.items[0]).not.toHaveProperty('unitPrice')
     expect(model.receivedBy).toBe('Sam')
+  })
+
+  it('carries a discount, as typed, and never cost or profit', () => {
+    const discounted = {
+      ...quote,
+      discount_type: 'percent' as const,
+      discount_value: '10.00',
+      discount_amount: '20.00',
+      net_subtotal: '180.00',
+    }
+    expect(quoteToPdfModel(discounted).totals?.discount).toEqual({
+      detail: '10%',
+      amount: '20.00',
+      netSubtotal: '180.00',
+    })
+    expect(
+      quoteToPdfModel({ ...discounted, discount_type: 'amount' }).totals?.discount?.detail,
+    ).toBeNull()
+    expect(quoteToPdfModel(quote).totals?.discount).toBeNull()
+    expect(JSON.stringify(quoteToPdfModel(discounted))).not.toMatch(/cost|profit|margin/i)
+  })
+
+  it('dates a delivered note by its delivery, and any other by its creation', () => {
+    const delivery_date = '2026-03-20T09:00:00Z'
+    const delivered = { ...note, status: 'delivered', delivery_date }
+    expect(deliveryNoteToPdfModel(delivered).date).toBe(delivery_date)
+    expect(deliveryNoteToPdfModel({ ...delivered, status: 'pending' }).date).toBe(note.created_at)
+    expect(deliveryNoteToPdfModel({ ...delivered, delivery_date: null }).date).toBe(note.created_at)
   })
 
   it.each([

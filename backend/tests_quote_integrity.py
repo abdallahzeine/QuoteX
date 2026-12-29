@@ -1,6 +1,5 @@
 """Regression tests for quote/delivery-note data integrity, locks, concurrency, and deletes."""
 
-import sqlite3
 import threading
 from contextlib import closing
 from datetime import datetime, timezone as dt_timezone
@@ -29,7 +28,6 @@ from backend.models import (
     QuoteItem,
     Tax,
 )
-from backend.services import legacy_import
 
 
 class BaseQuoteIntegrityTestCase(TestCase):
@@ -732,7 +730,7 @@ class ProductDeleteAndBulkDeleteTests(BaseQuoteIntegrityTestCase):
 
 
 class OptimisticConcurrencyAdminAndErrorHandlingTests(BaseQuoteIntegrityTestCase):
-    """Item H (backend), Django admin view-only, and legacy import snapshots."""
+    """Item H (backend) and Django admin view-only."""
 
     def test_stale_updated_at_refused_on_quote_save(self):
         created = self._create_quote_via_api().json()
@@ -783,75 +781,6 @@ class OptimisticConcurrencyAdminAndErrorHandlingTests(BaseQuoteIntegrityTestCase
         self.assertFalse(dn_admin.has_add_permission(req))
         self.assertFalse(dn_admin.has_change_permission(req))
         self.assertFalse(dn_admin.has_delete_permission(req))
-
-    def test_legacy_import_populates_snapshots_and_preserves_totals(self):
-        schema = """
-        CREATE TABLE backend_company (
-            id INTEGER PRIMARY KEY, name, email, phone, tax_code, commercial_registration,
-            street, building, area, post_code, add_no, country, city, short_address,
-            website, logo, is_active, created_at, updated_at, terms);
-        CREATE TABLE backend_tax (
-            id INTEGER PRIMARY KEY, name, rate, description, is_active, created_at, updated_at);
-        CREATE TABLE backend_product (
-            id INTEGER PRIMARY KEY, name, description, manfacturer, model_number,
-            cost_price, selling_price, product_type);
-        CREATE TABLE backend_coustomer (id INTEGER PRIMARY KEY, name, phone);
-        CREATE TABLE backend_quote (
-            id INTEGER PRIMARY KEY, created_at, quote_date, customer_profile_id, tax_rate,
-            tax_profile_id, company_profile_id);
-        CREATE TABLE backend_quoteitem (
-            id INTEGER PRIMARY KEY, unit_price, quantity, total_price, product_id, quote_id);
-
-        INSERT INTO backend_company VALUES (
-            1, 'Legacy Co', 'l@example.com', '123', 'TX1', 'CR1',
-            'Main', '5', 'West', '99999', '9', 'Land', 'City', 'LC1',
-            'https://legacy.example', '', 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'Legacy terms');
-        INSERT INTO backend_tax VALUES (
-            1, 'VAT 15', 0.15, '', 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
-        INSERT INTO backend_tax VALUES (
-            2, 'Paused Tax', 0.20, '', 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
-        INSERT INTO backend_product VALUES (1, 'Pump', '', 'MakerA', 'P-1', 10, 50, '');
-        INSERT INTO backend_coustomer VALUES (1, 'Legacy Client', '777');
-        INSERT INTO backend_quote VALUES (
-            1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', 1, 0.10, 1, 1);
-        INSERT INTO backend_quote VALUES (
-            2, '2026-01-02 00:00:00', '2026-01-02 00:00:00', 1, 0.05, 2, NULL);
-        INSERT INTO backend_quoteitem VALUES (1, 50, 2, 100, 1, 1);
-        INSERT INTO backend_quoteitem VALUES (2, 50, 2, 100, 1, 2);
-        """
-        with TemporaryDirectory() as folder:
-            old_db = Path(folder, "old.sqlite3")
-            with closing(sqlite3.connect(old_db)) as con:
-                con.executescript(schema)
-
-            # Safe mode refuses when data already exists
-            refused = legacy_import.run_import(old_db, mode="refuse")
-            self.assertTrue(refused["refused"])
-
-            # Replace mode succeeds and fills snapshots
-            res = legacy_import.run_import(old_db, mode="replace")
-            self.assertTrue(res["ok"], res)
-
-            q1 = Quote.objects.get(id=1)
-            self.assertEqual(q1.customer_name, "Legacy Client")
-            self.assertEqual(q1.customer_phone, "777")
-            self.assertEqual(q1.company_snapshot["name"], "Legacy Co")
-            self.assertEqual(q1.company_snapshot["terms"], "Legacy terms")
-            # Active tax's rate (0.15) was effective in legacy DB
-            self.assertEqual(q1.tax_rate, Decimal("0.1500"))
-            self.assertEqual(q1.tax_name, "VAT 15")
-            self.assertEqual(q1.total(), Decimal("115.00"))
-            it1 = q1.items.get()
-            self.assertEqual(it1.product_name, "Pump")
-            self.assertEqual(it1.product_model_number, "P-1")
-            self.assertEqual(it1.product_manufacturer, "MakerA")
-
-            q2 = Quote.objects.get(id=2)
-            self.assertIsNone(q2.company_snapshot)
-            # Paused tax fell back to stored quote.tax_rate (0.05) in legacy DB
-            self.assertEqual(q2.tax_rate, Decimal("0.0500"))
-            self.assertEqual(q2.tax_name, "")
-            self.assertEqual(q2.total(), Decimal("105.00"))
 
 
 class ConcurrentSqliteFileTests(TransactionTestCase):

@@ -4,9 +4,10 @@ import { sectionLabel, type SectionProps } from '../config'
 import { SectionHeading } from '../parts'
 
 export function SignatureSection({ config, model, design }: SectionProps) {
-  const signers = config.signature_labels
-    .slice(0, 4)
-    .map((label, index) => ({ label, name: index === 0 ? model.receivedBy : '' }))
+  const signers = config.signature_labels.slice(0, 4).map((label, index) => ({
+    label,
+    name: index === config.receiver_line ? model.receivedBy : '',
+  }))
   if (!signers.length) return null
   return (
     <View style={{ breakInside: 'avoid' }}>

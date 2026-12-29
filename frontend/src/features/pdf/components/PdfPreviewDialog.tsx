@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { btnPrimary, btnSecondary } from '../../../components/ui/classes'
-import { useToast } from '../../../components/ui/ToastProvider'
 import type { PdfRenderInput } from '../types'
 import { PdfPreview } from './PdfPreview'
-import { downloadPdf } from './pdfOutput'
-import { renderErrorMessage } from './renderDocument'
+import { useDownloadPdf } from './useDownloadPdf'
 import type { PrintNotice } from './usePdfPrint'
 import { useRenderedPdf } from './useRenderedPdf'
 
@@ -24,7 +22,7 @@ export function PdfPreviewDialog({
   onPrint,
   onClose,
 }: PdfPreviewDialogProps) {
-  const toast = useToast()
+  const save = useDownloadPdf()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [printing, setPrinting] = useState(false)
   const [downloading, setDownloading] = useState(false)
@@ -45,16 +43,8 @@ export function PdfPreviewDialog({
   async function download() {
     if (!pdf) return
     setDownloading(true)
-    try {
-      const saved = await downloadPdf(pdf.bytes, pdf.fileName)
-      if (saved) {
-        toast.success(`Saved ${saved.fileName} to Downloads.`, { dedupe: false })
-      }
-    } catch (failure) {
-      toast.error(renderErrorMessage(failure), { dedupe: false })
-    } finally {
-      setDownloading(false)
-    }
+    await save(pdf.bytes, pdf.fileName)
+    setDownloading(false)
   }
 
   return createPortal(

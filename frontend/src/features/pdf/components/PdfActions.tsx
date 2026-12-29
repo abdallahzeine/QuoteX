@@ -3,9 +3,9 @@ import type { DocumentType } from '../../../api/printTemplates'
 import { btnPrimary, btnSecondary } from '../../../components/ui/classes'
 import { useToast } from '../../../components/ui/ToastProvider'
 import type { PdfDocumentModel, PdfRenderInput } from '../types'
-import { downloadPdf } from './pdfOutput'
 import { PdfPreviewDialog } from './PdfPreviewDialog'
 import { renderDocument, renderErrorMessage } from './renderDocument'
+import { useDownloadPdf } from './useDownloadPdf'
 import { usePdfPrint } from './usePdfPrint'
 import { usePrintConfig } from './usePrintConfig'
 
@@ -23,6 +23,7 @@ export function PdfActions({ documentType, toModel, title }: PdfActionsProps) {
   const toast = useToast()
   const { config, error, loading, retry } = usePrintConfig(documentType)
   const { print, notice } = usePdfPrint()
+  const download = useDownloadPdf()
   const [busy, setBusy] = useState<Action | null>(null)
   const [preview, setPreview] = useState<PdfRenderInput | null>(null)
   const running = useRef<AbortController | null>(null)
@@ -52,10 +53,7 @@ export function PdfActions({ documentType, toModel, title }: PdfActionsProps) {
       const { bytes, fileName } = await renderDocument(input, controller.signal)
       if (controller.signal.aborted) return
       if (action === 'download') {
-        const saved = await downloadPdf(bytes, fileName)
-        if (saved) {
-          toast.success(`Saved ${saved.fileName} to Downloads.`, { dedupe: false })
-        }
+        await download(bytes, fileName)
       } else {
         await print(bytes)
       }

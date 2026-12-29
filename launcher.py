@@ -9,11 +9,6 @@ commands directly from a terminal with visible output:
 
     QuoteXBackend.exe manage createsuperuser
     QuoteXBackend.exe --data-dir <path> manage <command> [args...]
-
-And the legacy QuoteX 0.2 transfer Tkinter tool uses the exact same data folder:
-
-    QuoteXBackend.exe legacy-transfer
-    python launcher.py legacy-transfer      (dev)
 """
 
 from __future__ import annotations
@@ -32,9 +27,8 @@ ERROR_MARKER = "QUOTEX_ERROR_JSON:"
 
 
 def _parse_leading_options(argv: list[str]) -> tuple[list[str], str | None, int | None]:
-    """Extract optional leading ``--data-dir`` and ``--port`` flags before any
-    subcommand (``manage``, ``legacy-transfer``) so subcommand flags pass
-    through untouched."""
+    """Extract optional leading ``--data-dir`` and ``--port`` flags before the
+    ``manage`` subcommand so its own flags pass through untouched."""
     data_dir: str | None = None
     port: int | None = None
     i = 0
@@ -127,23 +121,12 @@ def _run_management(argv: list[str]) -> int:
     return 0
 
 
-def _run_migrations(data_dir: Path, logger: logging.Logger, *, gui: bool = False) -> None:
+def _run_migrations(data_dir: Path, logger: logging.Logger) -> None:
     try:
         migrate_with_backup(data_dir, logger=logger)
     except DatabaseUpgradeError as exc:
         logger.error("Database upgrade failed: %s", exc)
         _emit_structured_error("Database upgrade failed", str(exc))
-        if gui:
-            try:
-                import tkinter as tk
-                from tkinter import messagebox
-
-                root = tk.Tk()
-                root.withdraw()
-                messagebox.showerror("QuoteX — Database upgrade failed", str(exc))
-                root.destroy()
-            except Exception:
-                pass
         raise SystemExit(1) from exc
 
 
@@ -207,20 +190,10 @@ def main(argv: list[str] | None = None) -> int:
     _bootstrap_django()
     _log_paths(logger, frozen=frozen)
 
-    management_mode = bool(rest and rest[0] == "manage")
-    transfer_mode = bool(rest and rest[0] == "legacy-transfer")
-
-    if management_mode:
+    if rest and rest[0] == "manage":
         return _run_management(rest[1:])
 
-    if transfer_mode:
-        _run_migrations(data_dir, logger, gui=True)
-        from backend.services.legacy_transfer_app import main as transfer_main
-
-        logger.info("Starting Legacy Data Transfer UI (data_dir=%s)", data_dir)
-        return transfer_main()
-
-    _run_migrations(data_dir, logger, gui=False)
+    _run_migrations(data_dir, logger)
     _serve(port, logger)
     return 0
 

@@ -41,6 +41,7 @@ FIELD_IDS = (
     "doc.reference",
     "doc.page_number",
     "totals.subtotal",
+    "totals.discount",
     "totals.tax",
     "totals.total",
 )
@@ -48,6 +49,7 @@ FIELD_IDS = (
 ITEM_COLUMN_IDS = (
     "index",
     "name",
+    "description",
     "model_number",
     "manufacturer",
     "quantity",
@@ -98,6 +100,34 @@ FOOTER_TEXT_MAX_LEN = 200
 WATERMARK_MAX_LEN = 40
 SIGNATURE_LABEL_MAX_COUNT = 4
 
+# What one document type cannot print: section, field, column and placement ids,
+# and top-level keys. Its templates neither offer nor keep these.
+NOT_PRINTED = {
+    # A quote refers to no other document and nobody signs for receiving it.
+    "quote": frozenset({"doc.reference", "receiver_line"}),
+    # A delivery note shows no money.
+    "delivery_note": frozenset(
+        {
+            "totals",
+            "totals.subtotal",
+            "totals.discount",
+            "totals.tax",
+            "totals.total",
+            "unit_price",
+            "total_price",
+            "totals_after",
+            "currency",
+        }
+    ),
+}
+
+
+def printed(ids, document_type):
+    """Those of `ids` that `document_type` can print, in the same order."""
+    hidden = NOT_PRINTED.get(document_type, frozenset())
+    return tuple(item for item in ids if item not in hidden)
+
+
 # Top-level keys are intentionally explicit so validation can reject a typo
 # rather than silently persisting a setting the renderer cannot understand.
 TOP_LEVEL_KEYS = (
@@ -116,4 +146,6 @@ TOP_LEVEL_KEYS = (
     "footer_text",
     "watermark",
     "signature_labels",
+    # Which of signature_labels the receiver's name is written on, from 0.
+    "receiver_line",
 )

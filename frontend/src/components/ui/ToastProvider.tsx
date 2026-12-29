@@ -13,6 +13,8 @@ import { createPortal } from 'react-dom'
 
 type ToastType = 'success' | 'error' | 'info' | 'warning'
 
+type ToastAction = { label: string; onClick: () => void }
+
 type ToastOptions = {
   /** Never auto-dismiss; requires manual close. */
   persistent?: boolean
@@ -20,8 +22,8 @@ type ToastOptions = {
   dedupe?: boolean
   /** Update the toast with this key instead of stacking a new one. */
   key?: string
-  /** Optional action button rendered inside the toast. */
-  action?: { label: string; onClick: () => void }
+  /** Buttons rendered inside the toast. */
+  actions?: ToastAction[]
 }
 
 type ToastItem = {
@@ -29,7 +31,7 @@ type ToastItem = {
   key?: string
   type: ToastType
   message: string
-  action?: { label: string; onClick: () => void }
+  actions?: ToastAction[]
   persistent: boolean
   leaving: boolean
 }
@@ -96,8 +98,10 @@ const ICONS: Record<ToastType, { d: string; border: string; color: string }> = {
 }
 
 function ToastCard({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
-  const { id, type, message, leaving, action, persistent } = toast
+  const { id, type, message, leaving, actions, persistent } = toast
   const style = ICONS[type]
+  // A message with buttons stays long enough to use them.
+  const duration = actions ? Math.max(DURATION[type], 10000) : DURATION[type]
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const paused = hovered || focused
@@ -105,9 +109,9 @@ function ToastCard({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number)
   // Restarts from the full time once it is no longer hovered or focused.
   useEffect(() => {
     if (persistent || paused) return
-    const timer = setTimeout(() => dismiss(id), DURATION[type])
+    const timer = setTimeout(() => dismiss(id), duration)
     return () => clearTimeout(timer)
-  }, [persistent, paused, dismiss, id, type])
+  }, [persistent, paused, dismiss, id, duration])
 
   return (
     <div
@@ -126,18 +130,23 @@ function ToastCard({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number)
     >
       <ToastIcon d={style.d} className={`mt-0.5 size-5 shrink-0 ${style.color}`} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-quotex-text whitespace-pre-line">{message}</p>
-        {action ? (
-          <button
-            type="button"
-            onClick={() => {
-              action.onClick()
-              dismiss(id)
-            }}
-            className="mt-2 text-sm font-medium text-primary hover:underline"
-          >
-            {action.label}
-          </button>
+        <p className="text-sm text-quotex-text whitespace-pre-line break-words">{message}</p>
+        {actions ? (
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {actions.map((action) => (
+              <button
+                key={action.label}
+                type="button"
+                onClick={() => {
+                  action.onClick()
+                  dismiss(id)
+                }}
+                className="text-sm font-medium text-primary hover:underline"
+              >
+                {action.label}
+              </button>
+            ))}
+          </div>
         ) : null}
       </div>
       <button
@@ -191,7 +200,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (type: ToastType, message: string, options: ToastOptions = {}) => {
       // An empty message is one there is no need to show.
       if (!message) return
-      const { persistent = false, dedupe = true, key, action } = options
+      const { persistent = false, dedupe = true, key, actions } = options
       const id = nextId++
 
       setToasts((prev) => {
@@ -205,11 +214,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           const existing = prev.find((t) => !t.leaving && t.key === key)
           if (existing) {
             return prev.map((t) =>
-              t.id === existing.id ? { ...t, message, action, persistent } : t,
+              t.id === existing.id ? { ...t, message, actions, persistent } : t,
             )
           }
         }
-        return [...prev, { id, key, type, message, action, persistent, leaving: false }]
+        return [...prev, { id, key, type, message, actions, persistent, leaving: false }]
       })
     },
     [],

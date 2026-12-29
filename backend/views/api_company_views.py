@@ -115,10 +115,14 @@ class CompanyStatsView(APIView):
 
     def get(self, request, company_id):
         company = get_object_or_404(Company, id=company_id)
-        # Sum of item subtotals over the company's quotes.
-        total = company.quotes.aggregate(
-            total=Coalesce(Sum("items__total_price"), 0, output_field=DecimalField())
-        )["total"]
+        # Sum of the quotes' subtotals, after their discounts. Two queries: a
+        # join with the lines would count a discount once for each line.
+        def total_of(field):
+            return company.quotes.aggregate(
+                total=Coalesce(Sum(field), 0, output_field=DecimalField())
+            )["total"]
+
+        total = total_of("items__total_price") - total_of("discount_amount")
 
         return Response(
             {

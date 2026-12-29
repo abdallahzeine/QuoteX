@@ -2,6 +2,7 @@ export type QuoteLineItem = {
   key: string
   productId: number | null
   productName: string
+  description: string
   modelNumber: string
   unitPrice: string
   costPrice: string
@@ -19,6 +20,7 @@ export function newQuoteLine(): QuoteLineItem {
     key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     productId: null,
     productName: '',
+    description: '',
     modelNumber: '',
     unitPrice: '',
     costPrice: '',
@@ -71,6 +73,10 @@ export function parseStrictMoneyCents(
 export type LineCheck = {
   isBlank: boolean
   lineCents: bigint | null
+  /** Cost of the whole line. */
+  costCents: bigint | null
+  /** The sales price of one is below what one costs. */
+  belowCost: boolean
   quantity: number | null
   errors: string[]
 }
@@ -81,7 +87,7 @@ export function checkQuoteLine(item: QuoteLineItem): LineCheck {
   const qtyTrim = item.quantity.trim()
   const isBlank = !item.productId && !unitTrim && (!qtyTrim || qtyTrim === '1') && !costTrim
   if (!item.productId && !unitTrim && !qtyTrim && !costTrim) {
-    return { isBlank: true, lineCents: null, quantity: null, errors: [] }
+    return { isBlank: true, lineCents: null, costCents: null, belowCost: false, quantity: null, errors: [] }
   }
 
   const errors: string[] = []
@@ -105,14 +111,18 @@ export function checkQuoteLine(item: QuoteLineItem): LineCheck {
       lineCents = total
     }
   }
+  let costCents: bigint | null = null
   if (cost.cents !== null && qty.value !== null) {
     const lineCost = cost.cents * BigInt(qty.value)
     if (lineCost > MAX_MONEY_CENTS) {
       errors.push('Line cost cannot exceed 99,999,999.99.')
+    } else {
+      costCents = lineCost
     }
   }
+  const belowCost = unit.cents !== null && cost.cents !== null && unit.cents < cost.cents
 
-  return { isBlank, lineCents, quantity: qty.value, errors }
+  return { isBlank, lineCents, costCents, belowCost, quantity: qty.value, errors }
 }
 
 export function formatCents(cents: bigint): string {

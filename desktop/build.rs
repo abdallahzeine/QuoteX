@@ -6,7 +6,9 @@ fn main() {
             "open_log_folder",
             "set_unsaved_changes",
             "confirm_close_window",
-            "save_pdf_to_downloads",
+            "save_pdf",
+            "open_saved_pdf",
+            "show_saved_pdf",
         ]));
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }

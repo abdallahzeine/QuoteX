@@ -10,7 +10,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Pagination } from '../components/ui/Pagination'
 import { btnPrimary } from '../components/ui/classes'
-import { QuoteFilters } from '../features/quotes/components/QuoteFilters'
+import { DocumentFilters } from '../features/documents/DocumentFilters'
 import { QuoteTable } from '../features/quotes/components/QuoteTable'
 import { apiErrorMessage } from '../shared/apiError'
 import { useListParams } from '../shared/listParams'
@@ -19,10 +19,14 @@ import { useToast } from '../components/ui/ToastProvider'
 export default function QuotesPage() {
   const toast = useToast()
   const { get, page, update } = useListParams()
+  const search = get('search')
+  const status = get('status')
   const customerId = get('customer_id')
   const dateFrom = get('date_from')
   const dateTo = get('date_to')
   const applied = {
+    search,
+    status,
     customer_id: customerId,
     customer: get('customer'),
     date_from: dateFrom,
@@ -43,6 +47,8 @@ export default function QuotesPage() {
     try {
       const res = await fetchQuotes({
         page,
+        search,
+        status,
         customer_id: customerId,
         date_from: dateFrom,
         date_to: dateTo,
@@ -56,7 +62,7 @@ export default function QuotesPage() {
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [page, customerId, dateFrom, dateTo])
+  }, [page, search, status, customerId, dateFrom, dateTo])
 
   useEffect(() => {
     let cancelled = false
@@ -85,7 +91,7 @@ export default function QuotesPage() {
   }
 
   const results = data?.results ?? []
-  const hasFilters = !!(customerId || dateFrom || dateTo)
+  const hasFilters = !!(search || status || customerId || dateFrom || dateTo)
 
   return (
     <div className="space-y-8">
@@ -98,7 +104,15 @@ export default function QuotesPage() {
         </Link>
       </PageHeader>
 
-      <QuoteFilters applied={applied} onApply={update} />
+      <DocumentFilters
+        applied={applied}
+        searchPlaceholder="Quote number, customer, phone, or item name or model"
+        statuses={[
+          ['active', 'Active'],
+          ['accepted', 'Accepted'],
+        ]}
+        onApply={(changes) => update(changes, { replace: true })}
+      />
 
       <QuoteTable
         results={results}

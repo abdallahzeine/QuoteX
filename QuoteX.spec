@@ -80,17 +80,11 @@ hiddenimports += [
     "backend.urls",
 ]
 
-# The launcher imports the legacy-transfer Tkinter UI lazily; pin it explicitly
-# so it is always frozen even if namespace-package walking misses it. The
-# tkinter submodules for the UI (widgets, dialogs, message boxes) are pinned
-# too so PyInstaller's tkinter hook ships _tkinter + the tcl/tk runtime data.
+# backend.services is a namespace package; pin its modules so they are always
+# frozen even if namespace-package walking misses them.
 hiddenimports += [
-    "backend.services.legacy_transfer_app",
+    "backend.services.data_import",
     "backend.services.legacy_import",
-    "tkinter",
-    "tkinter.ttk",
-    "tkinter.filedialog",
-    "tkinter.messagebox",
 ]
 
 # DRF templates and static assets (Django admin/staticfiles data is already
@@ -175,9 +169,10 @@ a = Analysis(
         "django.db.backends.postgresql",
         # Unused Django contrib apps (not in INSTALLED_APPS).
         *[f"django.contrib.{app}" for app in _UNUSED_DJANGO_CONTRIB],
-        # NOTE: tkinter is intentionally NOT excluded — the built-in
-        # ``legacy-transfer`` Tkinter UI (backend/services/legacy_transfer_app)
-        # needs it in the frozen build.
+        # QuoteX has no Tk windows; without these the Tcl/Tk runtime is left out.
+        "tkinter",
+        "_tkinter",
+        "tcl",
     ],
     noarchive=False,
 )

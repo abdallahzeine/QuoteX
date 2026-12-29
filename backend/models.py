@@ -30,6 +30,28 @@ def company_snapshot_dict(company):
     return {field: getattr(company, field) or "" for field in COMPANY_SNAPSHOT_FIELDS}
 
 
+# What a quote or delivery note line keeps of its product.
+ITEM_SNAPSHOT_FIELDS = (
+    "product_name",
+    "product_model_number",
+    "product_manufacturer",
+    "product_description",
+)
+
+
+def product_snapshot_dict(product):
+    return {
+        "product_name": product.name,
+        "product_model_number": product.model_number or "",
+        "product_manufacturer": product.manfacturer or "",
+        "product_description": product.description or "",
+    }
+
+
+def item_snapshot_dict(item):
+    return {field: getattr(item, field) for field in ITEM_SNAPSHOT_FIELDS}
+
+
 class Company(models.Model):
     name = models.CharField(max_length=200, verbose_name="Company Name")
     email = models.EmailField(blank=True, null=True, verbose_name="Email")
@@ -93,11 +115,18 @@ class Tax(models.Model):
         ordering = ['-is_active', 'name']
 
     def __str__(self):
-        return f"{self.name} ({self.rate * 100}%)"
+        return f"{self.name} ({self.percentage}%)"
 
-    def get_percentage(self):
-        """Return rate as percentage for display"""
-        return self.rate * 100
+    # The one place where the stored fraction and the percentage that people
+    # read and type meet. Both directions are exact for up to 2 decimals.
+    @property
+    def percentage(self):
+        """15.00 for a stored rate of 0.15."""
+        return (self.rate * 100).quantize(Decimal("0.01"))
+
+    @percentage.setter
+    def percentage(self, value):
+        self.rate = value / Decimal(100)
 
 
 class Product(models.Model):
@@ -157,6 +186,25 @@ class Product(models.Model):
         return self.selling_price - self.cost_price
 
 
+def discount_for(kind, value, subtotal):
+    """The money a quote's discount takes off its subtotal."""
+    if kind == "percent":
+        return (subtotal * value / 100).quantize(Decimal("0.01"))
+    return value if kind == "amount" else Decimal("0.00")
+
+
+def discount_shares(discount, line_totals):
+    """Each line's part of the discount. The parts add up to the whole."""
+    subtotal = sum(line_totals, Decimal("0.00"))
+    shares, running, taken = [], Decimal("0.00"), Decimal("0.00")
+    for line in line_totals:
+        running += line
+        upto = (discount * running / subtotal).quantize(Decimal("0.01")) if subtotal else taken
+        shares.append(upto - taken)
+        taken = upto
+    return shares
+
+
 class Quote(models.Model):
     company_profile = models.ForeignKey(
         "Company", on_delete=models.PROTECT, related_name="quotes", verbose_name="Company",
@@ -180,6 +228,15 @@ class Quote(models.Model):
     customer_name = models.CharField(max_length=100, blank=True, default="")
     customer_phone = models.CharField(max_length=30, blank=True, default="")
     company_snapshot = models.JSONField(null=True, blank=True)
+    # One discount on the subtotal, before tax: what was typed, and the money.
+    discount_type = models.CharField(
+        max_length=7,
+        choices=[("percent", "Percentage"), ("amount", "Amount")],
+        blank=True,
+        default="",
+    )
+    discount_value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     status = models.CharField(
         max_length=20,
         choices=[("active", "Active"), ("accepted", "Accepted")],
@@ -207,9 +264,13 @@ class Quote(models.Model):
         # Calculate the total of all quote items before tax
         return sum((item.total_price for item in self.items.all()), Decimal("0.00"))
 
+    def net_subtotal(self):
+        """The subtotal after the discount; what is taxed."""
+        return self.subtotal() - self.discount_amount
+
     def tax_amount(self):
         # Always use the quote's own stored tax rate
-        return self.subtotal() * self.tax_rate
+        return self.net_subtotal() * self.tax_rate
 
     def get_effective_tax_rate(self):
         """Get the stored effective tax rate for this quote"""
@@ -227,7 +288,7 @@ class Quote(models.Model):
 
     def total(self):
         # Calculate the grand total including tax
-        return self.subtotal() + self.tax_amount()
+        return self.net_subtotal() + self.tax_amount()
 
     def total_cost(self):
         """Calculate total cost of all items in the quote"""
@@ -235,7 +296,7 @@ class Quote(models.Model):
 
     def total_profit(self):
         """Calculate total profit of the quote (selling price - cost price)"""
-        return self.subtotal() - self.total_cost()
+        return self.net_subtotal() - self.total_cost()
 
     def profit_margin_percentage(self):
         """Calculate profit margin as percentage"""
@@ -251,6 +312,7 @@ class QuoteItem(models.Model):
     product_name = models.CharField(max_length=100, blank=True, default="")
     product_model_number = models.CharField(max_length=50, blank=True, default="")
     product_manufacturer = models.CharField(max_length=100, blank=True, default="")
+    product_description = models.TextField(blank=True, default="")
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     # Snapshot at quote time — edit on quote does not change Product.cost_price
     cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -259,9 +321,8 @@ class QuoteItem(models.Model):
 
     def save(self, *args, **kwargs):
         if self._state.adding and not self.product_name and self.product_id:
-            self.product_name = self.product.name
-            self.product_model_number = self.product.model_number or ""
-            self.product_manufacturer = self.product.manfacturer or ""
+            for field, value in product_snapshot_dict(self.product).items():
+                setattr(self, field, value)
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -342,13 +403,13 @@ class DeliveryNoteItem(models.Model):
     product_name = models.CharField(max_length=100, blank=True, default="")
     product_model_number = models.CharField(max_length=50, blank=True, default="")
     product_manufacturer = models.CharField(max_length=100, blank=True, default="")
+    product_description = models.TextField(blank=True, default="")
     quantity = models.PositiveIntegerField()
 
     def save(self, *args, **kwargs):
         if self._state.adding and not self.product_name and self.product_id:
-            self.product_name = self.product.name
-            self.product_model_number = self.product.model_number or ""
-            self.product_manufacturer = self.product.manfacturer or ""
+            for field, value in product_snapshot_dict(self.product).items():
+                setattr(self, field, value)
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -370,6 +431,25 @@ class UserAISettings(models.Model):
 
     def __str__(self):
         return f"AI settings for {self.user_id}"
+
+
+class RecoveryCode(models.Model):
+    """The hash of the code that resets a forgotten password."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="recovery_code",
+    )
+    code_hash = models.CharField(max_length=128)
+
+
+class RecoveryGuard(models.Model):
+    """Recovery codes tried lately. One row for all usernames, so the limit
+    says nothing about which names exist."""
+
+    failures = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
 
 
 class PrintPreset(models.Model):

@@ -52,6 +52,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  delete window.__TAURI_INTERNALS__
   cleanup()
   vi.restoreAllMocks()
   vi.clearAllMocks()
@@ -100,6 +101,90 @@ describe('PdfActions', () => {
     const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob
     expect(blob.type).toBe('application/pdf')
     expect(button('Download PDF')).toBeEnabled()
+  })
+
+  describe('in the desktop app', () => {
+    /** The shell's answer to "save this PDF", given when the test calls it. */
+    function shell() {
+      let saved: (file: { id: number; path: string } | null) => void = () => {}
+      let failed: (message: string) => void = () => {}
+      const invoke = vi.fn(
+        () =>
+          new Promise((resolve, reject) => {
+            saved = resolve
+            failed = reject
+          }),
+      )
+      window.__TAURI_INTERNALS__ = { invoke: invoke as never }
+      return {
+        invoke,
+        saved: (path: string | null) => saved(path === null ? null : { id: 3, path }),
+        failed: (message: string) => failed(message),
+      }
+    }
+
+    async function download() {
+      const { user } = setup()
+      await ready()
+      await user.dblClick(button('Download PDF'))
+      return user
+    }
+
+    it('asks the shell once and names the place it saved to', async () => {
+      const desktop = shell()
+      await download()
+      await waitFor(() => expect(desktop.invoke).toHaveBeenCalled())
+      expect(button('Download PDF')).toBeDisabled()
+
+      desktop.saved('D:\\Offers\\Quotation-Q-1-Acme.pdf')
+
+      expect(
+        await screen.findByText('Saved to D:\\Offers\\Quotation-Q-1-Acme.pdf'),
+      ).toBeInTheDocument()
+      expect(desktop.invoke).toHaveBeenCalledTimes(1)
+      expect(clickedLinks).toHaveLength(0)
+      expect(button('Download PDF')).toBeEnabled()
+    })
+
+    it.each([
+      ['Open', 'open_saved_pdf'],
+      ['Show in folder', 'show_saved_pdf'],
+    ])('offers "%s", naming the saved file only by its number', async (label, command) => {
+      const desktop = shell()
+      const user = await download()
+      await waitFor(() => expect(desktop.invoke).toHaveBeenCalled())
+      desktop.saved('D:\\Offers\\Quotation-Q-1-Acme.pdf')
+
+      await user.click(await screen.findByRole('button', { name: label }))
+
+      expect(desktop.invoke).toHaveBeenLastCalledWith(command, { id: 3 })
+    })
+
+    it('says nothing when the user cancels', async () => {
+      const desktop = shell()
+      await download()
+      await waitFor(() => expect(desktop.invoke).toHaveBeenCalled())
+
+      desktop.saved(null)
+
+      await ready()
+      expect(screen.getByRole('region', { name: 'Notifications' })).toBeEmptyDOMElement()
+    })
+
+    it('shows why the file could not be saved', async () => {
+      const desktop = shell()
+      await download()
+      await waitFor(() => expect(desktop.invoke).toHaveBeenCalled())
+
+      desktop.failed('Could not save Quote.pdf: there is not enough space on the drive.')
+
+      expect(
+        await screen.findByText(
+          'Could not save Quote.pdf: there is not enough space on the drive.',
+        ),
+      ).toBeInTheDocument()
+      await ready()
+    })
   })
 
   it('says when the template did not load and can retry', async () => {

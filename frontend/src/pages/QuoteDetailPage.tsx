@@ -183,6 +183,9 @@ export default function QuoteDetailPage() {
             )}
           </button>
         )}
+        <Link to={`/quotes/add/?duplicate=${quote.id}`} className={btnSecondary}>
+          Duplicate
+        </Link>
         {!isLocked ? (
           <button
             type="button"

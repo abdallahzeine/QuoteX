@@ -1,5 +1,6 @@
 from django.contrib import admin
 
+from .forms import tax_form
 from .models import (
     Company,
     Coustomer,
@@ -42,7 +43,8 @@ class CustomerAdmin(admin.ModelAdmin):
 
 @admin.register(Tax)
 class TaxAdmin(admin.ModelAdmin):
-    list_display = ("name", "rate", "is_active")
+    form = tax_form
+    list_display = ("name", "percentage", "is_active")
     list_filter = ("is_active",)
 
 
@@ -55,6 +57,7 @@ class QuoteItemInline(admin.TabularInline):
         "product_name",
         "product_model_number",
         "product_manufacturer",
+        "product_description",
         "unit_price",
         "cost_price",
         "quantity",
@@ -84,13 +87,21 @@ class QuoteAdmin(admin.ModelAdmin):
         "customer_phone",
         "tax_profile",
         "tax_name",
-        "tax_rate",
+        "tax_percentage",
+        "discount_type",
+        "discount_value",
+        "discount_amount",
         "status",
         "quote_date",
         "created_at",
         "updated_at",
     )
+    exclude = ("tax_rate",)
     inlines = [QuoteItemInline]
+
+    @admin.display(description="Tax rate (%)")
+    def tax_percentage(self, quote):
+        return quote.get_effective_tax_rate_percentage()
 
     def has_add_permission(self, request):
         return False
@@ -111,6 +122,7 @@ class DeliveryNoteItemInline(admin.TabularInline):
         "product_name",
         "product_model_number",
         "product_manufacturer",
+        "product_description",
         "quantity",
     )
 

@@ -76,11 +76,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus('authenticated')
   }
 
+  /** The account exists and is signed in; `enter` opens the app once the
+   *  recovery code has been read. */
   async function setup(data: SetupPayload) {
-    const res = await setupRequest(data)
-    setUser(res.data)
-    setExpired(false)
-    setStatus('authenticated')
+    const { recovery_code: recoveryCode, ...account } = (await setupRequest(data)).data
+    function enter() {
+      setUser(account)
+      setExpired(false)
+      setStatus('authenticated')
+    }
+    return { recoveryCode, enter }
   }
 
   async function logout() {

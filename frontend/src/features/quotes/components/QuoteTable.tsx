@@ -84,6 +84,13 @@ export function QuoteTable({
                         Create Quote
                       </Link>
                     )}
+                    {!hasFilters && count === 0 && (
+                      <p>
+                        <Link to="/settings/load-data/" className="link link-primary text-sm">
+                          Have data from an older QuoteX? Load it
+                        </Link>
+                      </p>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -127,6 +134,12 @@ export function QuoteTable({
                         className="btn btn-xs bg-primary/10 text-primary hover:bg-primary hover:text-quotex-surface border-0"
                       >
                         View
+                      </Link>
+                      <Link
+                        to={`/quotes/add/?duplicate=${quote.id}`}
+                        className="btn btn-xs bg-secondary/10 text-secondary hover:bg-secondary hover:text-quotex-surface border-0"
+                      >
+                        Duplicate
                       </Link>
                       {quote.locked ? (
                         <span className="text-xs text-quotex-text-muted">Has a delivery note</span>

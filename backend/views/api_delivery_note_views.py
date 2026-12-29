@@ -2,6 +2,7 @@ from datetime import datetime
 
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import path
@@ -10,7 +11,14 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..models import DeliveryNote, DeliveryNoteItem, DocumentCounter, Quote
+from ..models import (
+    DeliveryNote,
+    DeliveryNoteItem,
+    DocumentCounter,
+    Quote,
+    item_snapshot_dict,
+    product_snapshot_dict,
+)
 from .api_payloads import (
     MAX_DB_INT,
     PAGE_SIZE,
@@ -28,6 +36,7 @@ def _dn_item_payload(item):
             "name": item.product_name,
             "model_number": item.product_model_number,
             "manfacturer": item.product_manufacturer,
+            "description": item.product_description,
         },
         "quantity": item.quantity,
     }
@@ -73,14 +82,43 @@ def _get_or_404_int(qs, obj_id):
     return get_object_or_404(qs, id=obj_id)
 
 
+def _matching_notes(qs, text):
+    """Notes found by their number or quote number, customer, phone, or a
+    line's saved name or model."""
+    lines = DeliveryNoteItem.objects.filter(
+        Q(product_name__icontains=text) | Q(product_model_number__icontains=text),
+        delivery_note=OuterRef("pk"),
+    )
+    match = (
+        Q(quote__customer_name__icontains=text)
+        | Q(quote__customer_phone__icontains=text)
+        | Exists(lines)
+    )
+    # "DN-5" is the note's number, "#5" the quote's, and "5" may be either.
+    # "DN-2026-0005" and "2026-0005" are read as written.
+    upper = text.upper()
+    number = parse_strict_int(upper.removeprefix("DN-").removeprefix("#"))
+    if number is not None and 0 < number <= MAX_DB_INT:
+        if not upper.startswith("#"):
+            match |= Q(delivery_number__endswith=f"-{number:04d}")
+        if not upper.startswith("DN-"):
+            match |= Q(quote_id=number)
+    elif "-" in text:
+        match |= Q(delivery_number__icontains=text)
+    return qs.filter(match)
+
+
 class DeliveryNoteListView(APIView):
     def get(self, request):
         qs = DeliveryNote.objects.select_related("quote")
+        search = (request.query_params.get("search") or "").strip()
         customer_id = (request.query_params.get("customer_id") or "").strip()
         note_status = (request.query_params.get("status") or "").strip()
         date_from = (request.query_params.get("date_from") or "").strip()
         date_to = (request.query_params.get("date_to") or "").strip()
 
+        if search:
+            qs = _matching_notes(qs, search)
         if customer_id:
             cid = parse_strict_int(customer_id)
             if cid is not None and 0 < cid <= MAX_DB_INT:
@@ -208,16 +246,10 @@ class QuoteConvertToDeliveryNoteView(APIView):
                     DeliveryNoteItem(
                         delivery_note=note,
                         product=item.product,
-                        product_name=item.product_name or item.product.name,
-                        product_model_number=(
-                            item.product_model_number
+                        **(
+                            item_snapshot_dict(item)
                             if item.product_name
-                            else (item.product.model_number or "")
-                        ),
-                        product_manufacturer=(
-                            item.product_manufacturer
-                            if item.product_name
-                            else (item.product.manfacturer or "")
+                            else product_snapshot_dict(item.product)
                         ),
                         quantity=item.quantity,
                     )

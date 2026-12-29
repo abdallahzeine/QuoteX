@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import type { Product } from '../../../api/products'
 import { btnPrimary } from '../../../components/ui/classes'
 import { LoadError } from '../../../components/ui/LoadError'
+import { formatPrice } from '../../../shared/format'
 
 type ProductTableProps = {
   products: Product[]
@@ -67,33 +68,36 @@ export function ProductTable({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="table w-full">
+        {/* Narrow padding and clamped texts: the columns fit a 1366 px window. */}
+        <table className="table w-full [&_td]:px-2 [&_th]:px-2">
           <thead className="bg-quotex-bg/50">
-            <tr className="border-b border-quotex-border">
-              <th className="w-12 text-quotex-text" />
+            <tr className="border-b border-quotex-border whitespace-nowrap">
+              <th className="w-10 text-quotex-text" />
               <th className="text-quotex-text font-semibold">Product Name</th>
               <th className="text-quotex-text font-semibold">Description</th>
               <th className="text-quotex-text font-semibold">Manufacturer</th>
               <th className="text-quotex-text font-semibold">Model</th>
+              <th className="text-quotex-text font-semibold text-right">Selling price</th>
+              <th className="text-quotex-text font-semibold text-right">Cost price</th>
               <th className="text-quotex-text font-semibold">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-quotex-border">
             {loading && !hasLoaded ? (
               <tr>
-                <td colSpan={6} className="px-6 py-12 text-center" role="status" aria-label="Loading">
+                <td colSpan={8} className="py-12 text-center" role="status" aria-label="Loading">
                   <span className="loading loading-spinner loading-md text-primary" aria-hidden />
                 </td>
               </tr>
             ) : error ? (
               <tr>
-                <td colSpan={6}>
+                <td colSpan={8}>
                   <LoadError message={error} onRetry={onRetry} />
                 </td>
               </tr>
             ) : products.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-6 py-12 text-center">
+                <td colSpan={8} className="py-12 text-center">
                   <div className="space-y-3">
                     <h3 className="text-lg font-medium text-quotex-text">
                       {search ? 'No products found' : 'No Products Yet'}
@@ -115,7 +119,7 @@ export function ProductTable({
             ) : (
               products.map((product) => (
                 <tr key={product.id} className="group hover:bg-quotex-bg/30 transition-colors duration-200">
-                  <td className="px-4 py-3">
+                  <td className="py-3">
                     <input
                       type="checkbox"
                       className="checkbox border-primary product-checkbox"
@@ -124,25 +128,48 @@ export function ProductTable({
                       aria-label={`Select ${product.name}`}
                     />
                   </td>
-                  <td className="px-4 py-3 min-w-0">
-                    <div className="font-semibold text-quotex-text max-w-[16rem] truncate">
+                  <td className="py-3">
+                    <div
+                      dir="auto"
+                      title={product.name}
+                      className="font-semibold text-quotex-text min-w-40 max-w-[13rem] line-clamp-2 [overflow-wrap:anywhere]"
+                    >
                       {product.name}
                     </div>
                   </td>
-                  <td className="px-4 py-3 min-w-0">
-                    <div className="text-quotex-text-muted max-w-xs truncate">
+                  {/* Takes the width that is left, and gives it up first. */}
+                  <td className="py-3 w-full">
+                    <div
+                      dir="auto"
+                      title={product.description || undefined}
+                      className="text-quotex-text-muted line-clamp-2 [overflow-wrap:anywhere]"
+                    >
                       {product.description || '-'}
                     </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="text-quotex-text">{product.manfacturer || '-'}</div>
+                  <td className="py-3">
+                    <div
+                      title={product.manfacturer || undefined}
+                      className="text-quotex-text max-w-[7rem] truncate"
+                    >
+                      {product.manfacturer || '-'}
+                    </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="text-quotex-text-muted font-mono">
+                  <td className="py-3">
+                    <div
+                      title={product.model_number || undefined}
+                      className="text-quotex-text-muted font-mono max-w-[7rem] truncate"
+                    >
                       {product.model_number || '-'}
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="py-3 text-right whitespace-nowrap tabular-nums text-quotex-text">
+                    {formatPrice(product.selling_price)}
+                  </td>
+                  <td className="py-3 text-right whitespace-nowrap tabular-nums text-quotex-text-muted">
+                    {formatPrice(product.cost_price)}
+                  </td>
+                  <td className="py-3">
                     <div className="flex items-center space-x-2">
                       <Link
                         to={`/products/${product.id}/`}

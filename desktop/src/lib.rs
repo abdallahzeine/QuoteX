@@ -2,23 +2,25 @@ pub mod backend;
 pub mod job_object;
 pub mod paths;
 pub mod port;
+pub mod save_pdf;
 pub mod security;
 pub mod webview_hardening;
 pub mod window_state;
 
 use crate::backend::{append_shell_log, BackendSupervisor, ShellStatus};
-use crate::paths::{resolve_data_dir, resolve_downloads_dir, save_pdf_bytes};
+use crate::paths::resolve_data_dir;
+use crate::save_pdf::SavedPdfs;
 use crate::security::{
-    is_active_backend_url, is_allowed_navigation, is_external_web_url, is_shell_ui_url,
-    open_external_url, open_folder_in_explorer,
+    is_active_backend_url, is_allowed_navigation, is_external_web_url, is_shell_ui_url, open_file,
+    open_external_url, open_folder_in_explorer, show_in_folder,
 };
 use crate::window_state::{
     load_window_state, save_window_state, DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH,
 };
 use base64::Engine;
-use serde::Serialize;
+use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::webview::{DownloadEvent, NewWindowResponse};
+use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
@@ -26,13 +28,7 @@ use tauri::{
 
 struct AppState {
     supervisor: Arc<BackendSupervisor>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SavedPdfResponse {
-    file_name: String,
-    path: String,
+    saved_pdfs: SavedPdfs,
 }
 
 fn ensure_shell_ui_caller(window: &WebviewWindow) -> Result<(), String> {
@@ -98,23 +94,56 @@ fn confirm_close_window(window: WebviewWindow, state: State<'_, AppState>) -> Re
     window.close().map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+struct SavedPdf {
+    /// What to pass to `open_saved_pdf` and `show_saved_pdf`.
+    id: usize,
+    path: PathBuf,
+}
+
+/// Where the PDF was saved; `None` if the user cancelled. Async, with the work on
+/// a blocking thread, so the window keeps running while the dialog is open.
 #[tauri::command]
-fn save_pdf_to_downloads(
+async fn save_pdf(
     window: WebviewWindow,
     state: State<'_, AppState>,
     file_name: String,
     base64_data: String,
-) -> Result<SavedPdfResponse, String> {
+) -> Result<Option<SavedPdf>, String> {
     ensure_backend_caller(&window, &state)?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(base64_data.as_bytes())
         .map_err(|_| "Invalid PDF data.".to_string())?;
-    let downloads_dir = resolve_downloads_dir();
-    let (final_name, final_path) = save_pdf_bytes(&downloads_dir, &file_name, &bytes)?;
-    Ok(SavedPdfResponse {
-        file_name: final_name,
-        path: final_path.to_string_lossy().to_string(),
+    let data_dir = state.supervisor.data_dir().to_path_buf();
+    let destination = tauri::async_runtime::spawn_blocking(move || {
+        save_pdf::save(&window, &data_dir, &file_name, &bytes)
     })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(destination.map(|path| SavedPdf {
+        id: state.saved_pdfs.add(path.clone()),
+        path,
+    }))
+}
+
+#[tauri::command]
+fn open_saved_pdf(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: usize,
+) -> Result<(), String> {
+    ensure_backend_caller(&window, &state)?;
+    open_file(&state.saved_pdfs.get(id)?)
+}
+
+#[tauri::command]
+fn show_saved_pdf(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: usize,
+) -> Result<(), String> {
+    ensure_backend_caller(&window, &state)?;
+    show_in_folder(&state.saved_pdfs.get(id)?)
 }
 
 fn build_main_window(
@@ -151,19 +180,6 @@ fn build_main_window(
                 let _ = open_external_url(&url);
             }
             NewWindowResponse::Deny
-        })
-        .on_download(|_webview, event| {
-            if let DownloadEvent::Requested { destination, .. } = event {
-                let downloads = resolve_downloads_dir();
-                let raw_name = destination
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("document.pdf");
-                let sanitized = crate::paths::sanitize_pdf_filename(raw_name);
-                let (_, unique_path) = crate::paths::unique_pdf_destination(&downloads, &sanitized);
-                *destination = unique_path;
-            }
-            true
         });
 
     let window = builder.build()?;
@@ -192,6 +208,7 @@ pub fn run() {
     let supervisor = Arc::new(BackendSupervisor::new(data_dir.clone()));
     let state = AppState {
         supervisor: Arc::clone(&supervisor),
+        saved_pdfs: SavedPdfs::default(),
     };
 
     let app = tauri::Builder::default()
@@ -209,7 +226,9 @@ pub fn run() {
             open_log_folder,
             set_unsaved_changes,
             confirm_close_window,
-            save_pdf_to_downloads,
+            save_pdf,
+            open_saved_pdf,
+            show_saved_pdf,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();

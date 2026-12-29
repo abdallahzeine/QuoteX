@@ -1,6 +1,7 @@
 import type { TemplateItemColumn } from '../../../../api/printTemplates'
 import { View } from '../../../../components/pdf/pdf-primitives'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '../../../../components/pdf/table'
+import { productDescription } from '../../../../shared/productDescription'
 import type { PdfDocumentItem } from '../../types'
 import { sectionLabel, type SectionProps } from '../config'
 import { formatMoney, formatQuantity } from '../format'
@@ -16,6 +17,8 @@ function cellText(id: string, item: PdfDocumentItem, index: number): string {
       return String(index + 1)
     case 'name':
       return item.name
+    case 'description':
+      return productDescription(item.name, item.description) || '–'
     case 'model_number':
       return item.modelNumber || '–'
     case 'manufacturer':
@@ -39,28 +42,48 @@ function headerText(column: TemplateItemColumn, currency: string) {
   return label ? `${label}\n(${currency})` : `(${currency})`
 }
 
+/** Keeps the typed line breaks; each line takes its own text direction. */
+function Lines({ text }: { text: string }) {
+  return text.split(/\r?\n/).map((line, index) => (
+    <div key={index} dir="auto">
+      {line.trim() || '\u00a0'}
+    </div>
+  ))
+}
+
+/**
+ * A row this tall may continue on the next page. Held together it would leave
+ * most of a page empty.
+ */
+const isTall = ({ description }: PdfDocumentItem) =>
+  description.length > 300 || description.split('\n').length > 10
+
 export function ItemsSection({ config, model, design }: SectionProps) {
   const columns = config.item_columns.filter((column) => column.visible)
   const heading = sectionLabel(config, 'items')
   if (!columns.length) return null
 
-  const headers = columns.map((column) => headerText(column, config.currency.trim()))
+  const currency = config.currency?.trim() ?? ''
+  const headers = columns.map((column) => headerText(column, currency))
   const rows = model.items.map((item, index) =>
     columns.map((column) => cellText(column.id, item, index)),
   )
-  // Many columns leave less room for the space between them.
-  const padding = columns.length > 6 ? { ...design.cell, x: Math.min(design.cell.x, 4) } : design.cell
+  // Many columns leave less room for the text and the space between them.
+  const crowded = columns.length > 7
+  const padding =
+    columns.length > 6 ? { ...design.cell, x: Math.min(design.cell.x, crowded ? 3 : 4) } : design.cell
+  const fontSize = crowded ? Math.min(design.text.body - 1, 8.75) : design.text.body
   const widths = columnWidths(
     columns.map((column) => column.id),
     headers,
     rows,
-    { width: design.contentWidth, fontSize: design.text.body, padding: padding.x },
+    { width: design.contentWidth, fontSize, padding: padding.x },
   )
 
   return (
     <View>
       <SectionHeading text={heading} color={design.accentText} size={design.text.heading} />
-      <Table variant={config.style.table_style} padding={padding} fontSize={design.text.body}>
+      <Table variant={config.style.table_style} padding={padding} fontSize={fontSize}>
         <TableHeader>
           <TableRow header>
             {columns.map((column, index) => (
@@ -77,14 +100,18 @@ export function ItemsSection({ config, model, design }: SectionProps) {
         <TableBody>
           {rows.length ? (
             rows.map((cells, rowIndex) => (
-              <TableRow key={model.items[rowIndex].id}>
+              <TableRow key={model.items[rowIndex].id} splittable={isTall(model.items[rowIndex])}>
                 {cells.map((value, index) => (
                   <TableCell
                     key={columns[index].id}
                     align={RIGHT.has(columns[index].id) ? 'right' : 'left'}
                     style={RIGHT.has(columns[index].id) ? { whiteSpace: 'nowrap' } : undefined}
                   >
-                    {value || '\u00a0'}
+                    {columns[index].id === 'description' ? (
+                      <Lines text={value} />
+                    ) : (
+                      value || '\u00a0'
+                    )}
                   </TableCell>
                 ))}
               </TableRow>

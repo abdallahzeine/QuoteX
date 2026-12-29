@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { RequireAuth } from './auth/SessionProvider'
 import AppLayout from './components/layout/AppLayout'
+import AccountPage from './pages/AccountPage'
 import AiSettingsPage from './pages/AiSettingsPage'
 import CompaniesPage from './pages/CompaniesPage'
 import CompanyDetailPage from './pages/CompanyDetailPage'
@@ -8,6 +9,8 @@ import CustomerDetailPage from './pages/CustomerDetailPage'
 import CustomersPage from './pages/CustomersPage'
 import DeliveryNoteDetailPage from './pages/DeliveryNoteDetailPage'
 import DeliveryNotesPage from './pages/DeliveryNotesPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import LoadDataPage from './pages/LoadDataPage'
 import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ProductDetailPage from './pages/ProductDetailPage'
@@ -26,6 +29,7 @@ export default function App() {
     <Routes>
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path="/" element={<Navigate to="/quotes/" replace />} />
@@ -45,8 +49,10 @@ export default function App() {
           <Route path="/companies/" element={<CompaniesPage />} />
           <Route path="/companies/:id/" element={<CompanyDetailPage />} />
           <Route path="/taxes/" element={<TaxesPage />} />
+          <Route path="/settings/account/" element={<AccountPage />} />
           <Route path="/settings/ai/" element={<AiSettingsPage />} />
           <Route path="/settings/print-templates/" element={<PrintTemplatesPage />} />
+          <Route path="/settings/load-data/" element={<LoadDataPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

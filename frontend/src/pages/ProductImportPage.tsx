@@ -164,7 +164,7 @@ export default function ProductImportPage() {
             total > 0
               ? `${apiErrorMessage(first.err, 'Extraction failed.')} (${failed.length} batch${failed.length === 1 ? '' : 'es'} failed; partial results kept.)`
               : apiErrorMessage(first.err, 'Extraction failed.')
-          toast.error(msg, looksLikeSettingsError(first.err) ? { action: settingsAction() } : undefined)
+          toast.error(msg, looksLikeSettingsError(first.err) ? { actions: [settingsAction()] } : undefined)
         }
       } else if (total === 0) {
         toast.error('No products were extracted from the uploaded files.')
@@ -173,7 +173,7 @@ export default function ProductImportPage() {
     } catch (err) {
       toast.error(
         apiErrorMessage(err, 'Extraction failed.'),
-        looksLikeSettingsError(err) ? { action: settingsAction() } : undefined,
+        looksLikeSettingsError(err) ? { actions: [settingsAction()] } : undefined,
       )
     } finally {
       setLoading(false)
@@ -237,7 +237,7 @@ export default function ProductImportPage() {
       }
       toast.error(
         apiErrorMessage(err, 'Import failed.'),
-        looksLikeSettingsError(err) ? { action: settingsAction() } : undefined,
+        looksLikeSettingsError(err) ? { actions: [settingsAction()] } : undefined,
       )
     } finally {
       setLoading(false)

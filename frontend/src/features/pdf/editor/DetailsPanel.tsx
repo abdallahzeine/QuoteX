@@ -1,11 +1,12 @@
 import type { TemplateConfig } from '../../../api/printTemplates'
 import { btnSecondary, inputClass, textareaClass } from '../../../components/ui/classes'
-import { Field, RemoveButton, TextField } from './controls'
+import { Field, RemoveButton, SelectField, TextField } from './controls'
 import type { PanelProps } from './draft'
 import { LIMITS } from './options'
 
 export function DetailsPanel({ draft, updateDraft }: PanelProps) {
   const signatures = draft.signature_labels
+  const receiver = draft.receiver_line
 
   function change(changes: Partial<TemplateConfig>) {
     updateDraft((current) => ({ ...current, ...changes }))
@@ -22,13 +23,15 @@ export function DetailsPanel({ draft, updateDraft }: PanelProps) {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField
-          label="Currency"
-          hint="Shown beside money, for example SAR. Leave empty for none."
-          value={draft.currency}
-          maxLength={LIMITS.currency}
-          onChange={(currency) => change({ currency })}
-        />
+        {draft.currency !== undefined ? (
+          <TextField
+            label="Currency"
+            hint="Shown beside money, for example SAR. Leave empty for none."
+            value={draft.currency}
+            maxLength={LIMITS.currency}
+            onChange={(currency) => change({ currency })}
+          />
+        ) : null}
         <Field label="Due days" hint="Days from the issue date to the due date. Empty for none.">
           {(props) => (
             <input
@@ -99,7 +102,16 @@ export function DetailsPanel({ draft, updateDraft }: PanelProps) {
               label={`Remove signature label ${index + 1}`}
               disabled={signatures.length <= 1}
               onClick={() =>
-                change({ signature_labels: signatures.filter((_, i) => i !== index) })
+                change({
+                  signature_labels: signatures.filter((_, i) => i !== index),
+                  // The choice follows its line; if that goes, the first takes it.
+                  ...(receiver === undefined
+                    ? {}
+                    : {
+                        receiver_line:
+                          index === receiver ? 0 : receiver - (index < receiver ? 1 : 0),
+                      }),
+                })
               }
             />
           </div>
@@ -113,6 +125,18 @@ export function DetailsPanel({ draft, updateDraft }: PanelProps) {
           Add signature label
         </button>
       </fieldset>
+
+      {receiver !== undefined ? (
+        <SelectField
+          label="Receiver's name goes on"
+          value={String(receiver)}
+          options={signatures.map((label, index) => ({
+            value: String(index),
+            label: label.trim() || `Signature label ${index + 1}`,
+          }))}
+          onChange={(line) => change({ receiver_line: Number(line) })}
+        />
+      ) : null}
     </div>
   )
 }

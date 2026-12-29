@@ -46,7 +46,7 @@ export function usePdfPrint() {
       toast.warning(message, {
         key: TOAST_KEY,
         persistent: true,
-        action: { label: 'Open PDF', onClick: open },
+        actions: [{ label: 'Open PDF', onClick: open }],
       })
     }
   }

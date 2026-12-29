@@ -3,7 +3,7 @@ import { api } from './client'
 export type Tax = {
   id: number
   name: string
-  rate: string
+  /** 15 for a rate of 15%. */
   percentage: number
   description: string
   is_active: boolean
@@ -12,7 +12,8 @@ export type Tax = {
 
 export type TaxPayload = {
   name: string
-  rate: string | number
+  /** As typed: "15" for 15%. */
+  percentage: string
   description?: string
   is_active: boolean
 }

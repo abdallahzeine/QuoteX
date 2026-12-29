@@ -1,6 +1,6 @@
 [package]
 name = "quotex-desktop"
-version = "1.0.0"
+version = "1.0.2"
 description = "QuoteX desktop application for quotes and delivery notes"
 authors = ["QuoteX"]
 edition = "2021"
@@ -26,6 +26,7 @@ getrandom = "0.4"
 url = "2"
 
 [target.'cfg(windows)'.dependencies]
+rfd = { version = "0.18", default-features = false }
 webview2-com = "0.39"
 windows-core = "0.62"
 windows-sys = { version = "0.61", features = [

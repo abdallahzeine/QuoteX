@@ -16,35 +16,17 @@ import { useToast } from '../components/ui/ToastProvider'
 import { FormErrors } from '../components/ui/FormErrors'
 import { LoadError } from '../components/ui/LoadError'
 import { ProductFormFields } from '../features/products/components/ProductFormFields'
-
-const FIELD_LABELS = {
-  name: 'Product Name',
-  product_type: 'Product Type',
-  manfacturer: 'Manufacturer',
-  model_number: 'Model Number',
-  cost_price: 'Cost Price',
-  selling_price: 'Selling Price',
-  description: 'Description',
-}
-
-function emptyForm(): ProductPayload {
-  return {
-    name: '',
-    description: '',
-    product_type: '',
-    manfacturer: '',
-    model_number: '',
-    cost_price: '',
-    selling_price: '',
-  }
-}
+import {
+  emptyProductForm,
+  PRODUCT_FIELD_LABELS,
+} from '../features/products/components/productForm'
 
 export default function ProductFormPage() {
   const { id } = useParams<{ id: string }>()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
   const toast = useToast()
-  const [form, setForm] = useState<ProductPayload>(emptyForm())
+  const [form, setForm] = useState<ProductPayload>(emptyProductForm)
   const [loading, setLoading] = useState(isEdit)
   const [loaded, setLoaded] = useState(!isEdit)
   const [submitting, setSubmitting] = useState(false)
@@ -153,7 +135,7 @@ export default function ProductFormPage() {
           <ProductFormFields form={form} isEdit={isEdit} errors={formErrors} onChange={setField} />
 
           {/* Next to the submit button, which is where the eye is. */}
-          <FormErrors errors={formErrors} fields={FIELD_LABELS} />
+          <FormErrors errors={formErrors} fields={PRODUCT_FIELD_LABELS} />
 
           <div className="flex justify-end space-x-3 pt-4 border-t border-quotex-border">
             <Link to={listPath('/products/')} className={btnSecondary}>

@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { createCompany } from '../api/companies'
 import { createCustomer } from '../api/customers'
+import type { Product } from '../api/products'
 import {
   createQuote,
   fetchQuote,
+  fetchQuoteCopy,
   fetchQuoteFormOptions,
   updateQuote,
+  type DiscountType,
   type QuoteCustomer,
   type QuoteDetail,
   type QuoteFormOptions,
@@ -27,6 +30,7 @@ import {
   type CompanyFormState,
 } from '../features/companies/components/companyForm'
 import { CustomerFormDialog } from '../features/customers/components/CustomerFormDialog'
+import { ProductFormDialog } from '../features/products/components/ProductFormDialog'
 import { useLeaveGuard } from '../features/pdf/editor/useLeaveGuard'
 import CustomerSelectModal from '../features/quotes/components/CustomerSelectModal'
 import ProductSelectModal from '../features/quotes/components/ProductSelectModal'
@@ -34,42 +38,53 @@ import { QuoteFormMeta } from '../features/quotes/components/QuoteFormMeta'
 import { QuoteItemsEditor } from '../features/quotes/components/QuoteItemsEditor'
 import {
   checkQuoteLine,
-  formatCents,
   newQuoteLine,
   type QuoteLineItem,
 } from '../features/quotes/components/quoteLineItem'
+import { basisPoints, quoteFigures } from '../features/quotes/components/quoteTotals'
 import { TaxFormDialog } from '../features/taxes/components/TaxFormDialog'
 import { apiErrorMessage, apiFieldErrors, type FieldErrors } from '../shared/apiError'
-import { formatMoney } from '../shared/format'
 import { listPath } from '../shared/listParams'
 
 const emptyTaxForm: TaxPayload = {
   name: '',
-  rate: '',
+  percentage: '',
   description: '',
   is_active: true,
 }
 
 type LoadedTaxInfo = {
   profileId: string
-  storedRate: string
   storedPercentage: number
 }
+
+/** Why a copied quote's company or tax could not be kept. */
+const NO_NOTES = { company: null as string | null, tax: null as string | null }
 
 function formatPct(pct: number): string {
   return String(Number(pct.toFixed(4)))
 }
+
+type Discount = { type: 'percent' | 'amount'; value: string }
+
+const NO_DISCOUNT: Discount = { type: 'percent', value: '' }
+
+/** The discount fields of a saved quote, as the form holds them. */
+const discountOf = (quote: { discount_type: DiscountType; discount_value: string }): Discount =>
+  quote.discount_type ? { type: quote.discount_type, value: quote.discount_value } : NO_DISCOUNT
 
 function formSnapshot(
   customerId: number | null,
   companyId: string,
   taxProfileId: string,
   lineItems: QuoteLineItem[],
+  discount: Discount,
 ) {
   return JSON.stringify({
     customerId,
     companyId,
     taxProfileId,
+    discount: discount.value.trim() ? discount : null,
     items: lineItems.map(({ productId, unitPrice, costPrice, quantity }) => ({
       productId,
       unitPrice,
@@ -84,6 +99,7 @@ export default function QuoteFormPage() {
   const [searchParams] = useSearchParams()
   const isEdit = Boolean(id)
   const preselectCustomerId = !isEdit ? searchParams.get('customer') : null
+  const copyOf = !isEdit ? searchParams.get('duplicate') : null
   const navigate = useNavigate()
 
   const [options, setOptions] = useState<QuoteFormOptions | null>(null)
@@ -98,13 +114,16 @@ export default function QuoteFormPage() {
   const [taxFallback, setTaxFallback] = useState<{
     id: number
     name: string
-    rate: string
     percentage: number
   } | null>(null)
   const [loadedTax, setLoadedTax] = useState<LoadedTaxInfo | null>(null)
+  const [copyNotes, setCopyNotes] = useState(NO_NOTES)
   const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<string | null>(null)
   const [lockedNotes, setLockedNotes] = useState<QuoteDetail['delivery_notes']>([])
   const [items, setItems] = useState<QuoteLineItem[]>([newQuoteLine()])
+  const [discount, setDiscount] = useState(NO_DISCOUNT)
+  // The saved quote's lines. Saving keeps their descriptions, so the form shows those.
+  const [quoted, setQuoted] = useState<QuoteDetail['items']>([])
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -114,6 +133,8 @@ export default function QuoteFormPage() {
   const toast = useToast()
   const [customerModal, setCustomerModal] = useState(false)
   const [productModalFor, setProductModalFor] = useState<string | null>(null)
+  // The line that gets the product being added.
+  const [productCreateFor, setProductCreateFor] = useState<string | null>(null)
   const [removeKey, setRemoveKey] = useState<string | null>(null)
 
   // inline create (reuse management dialogs)
@@ -141,6 +162,8 @@ export default function QuoteFormPage() {
       setLoadError(null)
       setLockedNotes([])
       setSaved(false)
+      setQuoted([])
+      setCopyNotes(NO_NOTES)
       try {
         const optRes = await fetchQuoteFormOptions()
         if (cancelled) return
@@ -161,6 +184,7 @@ export default function QuoteFormPage() {
                 key: `item-${it.id}`,
                 productId: it.product.id,
                 productName: it.product.name,
+                description: it.product.description,
                 modelNumber: it.product.model_number || '',
                 unitPrice: String(it.unit_price),
                 costPrice: String(it.cost_price ?? it.product.cost_price ?? '0'),
@@ -180,34 +204,67 @@ export default function QuoteFormPage() {
               ? {
                   id: q.tax_profile.id,
                   name: q.tax_profile.name,
-                  rate: q.tax_profile.rate,
                   percentage: q.tax_profile.percentage,
                 }
               : null,
           )
           setLoadedTax({
             profileId: nextTaxId,
-            storedRate: q.effective_tax_rate,
             storedPercentage: q.effective_tax_rate_percentage,
           })
           setLoadedUpdatedAt(q.updated_at ?? null)
+          setQuoted(q.items)
           setItems(nextItems)
-          setSavedSnapshot(formSnapshot(q.customer.id, nextCompanyId, nextTaxId, nextItems))
+          setDiscount(discountOf(q))
+          setSavedSnapshot(
+            formSnapshot(q.customer.id, nextCompanyId, nextTaxId, nextItems, discountOf(q)),
+          )
           setLoaded(true)
         } else {
-          const initialCustomer = preselectCustomerId
-            ? optRes.data.customers.find((c) => String(c.id) === preselectCustomerId) ?? null
-            : null
-          const initialItems = [newQuoteLine()]
+          const { defaults, customers } = optRes.data
+          const copy = copyOf ? (await fetchQuoteCopy(Number(copyOf))).data : null
+          if (cancelled) return
+          const initialCustomer = copy
+            ? copy.customer
+            : (customers.find((c) => String(c.id) === preselectCustomerId) ?? null)
+          const initialCompanyId = String((copy ?? defaults).company_profile ?? '')
+          const initialTaxId = String((copy ?? defaults).tax_profile ?? '')
+          const initialItems = copy
+            ? copy.items.map((item) => ({
+                ...newQuoteLine(),
+                productId: item.product.id,
+                productName: item.product.name,
+                description: item.product.description,
+                modelNumber: item.product.model_number,
+                unitPrice: item.unit_price,
+                costPrice: item.cost_price,
+                quantity: String(item.quantity),
+              }))
+            : [newQuoteLine()]
           setCustomer(initialCustomer)
-          setCompanyId('')
-          setTaxProfileId('')
+          setCompanyId(initialCompanyId)
+          setTaxProfileId(initialTaxId)
           setCompanyFallback(null)
           setTaxFallback(null)
-          setLoadedTax(null)
+          setLoadedTax(
+            copy && initialTaxId
+              ? { profileId: initialTaxId, storedPercentage: copy.tax_percentage }
+              : null,
+          )
+          setCopyNotes(copy ? { company: copy.company_note, tax: copy.tax_note } : NO_NOTES)
           setLoadedUpdatedAt(null)
           setItems(initialItems)
-          setSavedSnapshot(formSnapshot(initialCustomer?.id ?? null, '', '', initialItems))
+          const initialDiscount = copy ? discountOf(copy) : NO_DISCOUNT
+          setDiscount(initialDiscount)
+          setSavedSnapshot(
+            formSnapshot(
+              initialCustomer?.id ?? null,
+              initialCompanyId,
+              initialTaxId,
+              initialItems,
+              initialDiscount,
+            ),
+          )
           setLoaded(true)
         }
       } catch (err) {
@@ -220,49 +277,39 @@ export default function QuoteFormPage() {
     return () => {
       cancelled = true
     }
-  }, [id, preselectCustomerId])
+  }, [id, preselectCustomerId, copyOf])
 
-  const effectiveTax = useMemo(() => {
-    if (!taxProfileId) return { rate: 0, percentage: 0 }
+  const taxPercentage = useMemo(() => {
+    if (!taxProfileId) return 0
     const active = options?.tax_profiles.find((x) => String(x.id) === taxProfileId)
-    if (active) return { rate: parseFloat(active.rate) || 0, percentage: active.percentage }
-    if (taxFallback && String(taxFallback.id) === taxProfileId) {
-      return { rate: parseFloat(taxFallback.rate) || 0, percentage: taxFallback.percentage }
-    }
-    return { rate: 0, percentage: 0 }
+    if (active) return active.percentage
+    if (taxFallback && String(taxFallback.id) === taxProfileId) return taxFallback.percentage
+    return 0
   }, [taxProfileId, options, taxFallback])
 
   const taxRateWarning = useMemo(() => {
-    if (!isEdit || !loadedTax) return null
-    const storedRate = parseFloat(loadedTax.storedRate) || 0
+    if (!loadedTax) return null
     if (
       taxProfileId === loadedTax.profileId &&
-      Math.abs(effectiveTax.rate - storedRate) > 1e-9
+      basisPoints(taxPercentage) !== basisPoints(loadedTax.storedPercentage)
     ) {
-      return `This quote was saved with ${formatPct(loadedTax.storedPercentage)}%. Saving will change it to ${formatPct(effectiveTax.percentage)}%.`
+      const [was, will] = [formatPct(loadedTax.storedPercentage), formatPct(taxPercentage)]
+      return isEdit
+        ? `This quote was saved with ${was}%. Saving will change it to ${will}%.`
+        : `The copied quote used ${was}%. This one will use ${will}%.`
     }
     return null
-  }, [isEdit, loadedTax, taxProfileId, effectiveTax])
+  }, [isEdit, loadedTax, taxProfileId, taxPercentage])
 
-  // Live preview matches what will be saved using strict line parsing
-  const preview = useMemo(() => {
-    let subtotalCents = 0n
-    for (const it of items) {
-      const check = checkQuoteLine(it)
-      if (check.lineCents !== null) subtotalCents += check.lineCents
-    }
-    const subtotalNum = Number(subtotalCents) / 100
-    const taxAmountNum = subtotalNum * effectiveTax.rate
-    return {
-      subtotal: formatCents(subtotalCents),
-      taxAmount: formatMoney(taxAmountNum),
-      total: formatMoney(subtotalNum + taxAmountNum),
-    }
-  }, [items, effectiveTax.rate])
+  // Live figures match what will be saved, by the same strict parsing and rounding.
+  const figures = useMemo(
+    () => quoteFigures(items, discount.type, discount.value, basisPoints(taxPercentage)),
+    [items, discount, taxPercentage],
+  )
 
   const currentSnapshot = useMemo(
-    () => formSnapshot(customer?.id ?? null, companyId, taxProfileId, items),
-    [customer?.id, companyId, taxProfileId, items],
+    () => formSnapshot(customer?.id ?? null, companyId, taxProfileId, items, discount),
+    [customer?.id, companyId, taxProfileId, items, discount],
   )
   const dirty =
     loaded &&
@@ -278,16 +325,40 @@ export default function QuoteFormPage() {
     setItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...patch } : it)))
   }
 
-  function onSelectProduct(product: QuoteProduct) {
-    if (!productModalFor) return
-    updateItem(productModalFor, {
+  function putProduct(key: string, product: QuoteProduct) {
+    const saved = quoted.find((item) => item.product.id === product.id)
+    updateItem(key, {
       productId: product.id,
       productName: product.name,
+      description: saved ? saved.product.description : product.description,
       modelNumber: product.model_number || '',
       unitPrice: parseFloat(product.price || product.selling_price || '0').toFixed(2),
       costPrice: parseFloat(product.cost_price || '0').toFixed(2),
     })
+  }
+
+  function onSelectProduct(product: QuoteProduct) {
+    if (!productModalFor) return
+    putProduct(productModalFor, product)
     setProductModalFor(null)
+  }
+
+  function openCreateProduct() {
+    setProductCreateFor(productModalFor)
+    setProductModalFor(null)
+  }
+
+  function onProductCreated(product: Product) {
+    if (productCreateFor) putProduct(productCreateFor, { ...product, price: product.selling_price })
+    setProductCreateFor(null)
+    const maker = product.manfacturer
+    if (maker) {
+      setOptions((prev) =>
+        prev && !prev.manufacturers.includes(maker)
+          ? { ...prev, manufacturers: [...prev.manufacturers, maker].sort() }
+          : prev,
+      )
+    }
   }
 
   function removeItem(key: string) {
@@ -376,7 +447,7 @@ export default function QuoteFormPage() {
     try {
       const res = await createTax({
         name: taxForm.name,
-        rate: taxForm.rate,
+        percentage: taxForm.percentage,
         description: taxForm.description || '',
         is_active: taxForm.is_active,
       })
@@ -386,7 +457,7 @@ export default function QuoteFormPage() {
           ? {
               ...prev,
               tax_profiles: [
-                { id: t.id, name: t.name, rate: t.rate, percentage: t.percentage },
+                { id: t.id, name: t.name, percentage: t.percentage },
                 ...prev.tax_profiles,
               ],
             }
@@ -430,6 +501,8 @@ export default function QuoteFormPage() {
     })
     if (validItems.length === 0 && local.every((m) => !m.startsWith('Item '))) {
       local.push('Please add at least one complete item to the quote')
+    } else if (figures.discountError) {
+      local.push(figures.discountError)
     }
     if (local.length) {
       toast.error(local.join('\n'))
@@ -441,6 +514,8 @@ export default function QuoteFormPage() {
       company_profile: companyId ? Number(companyId) : null,
       tax_profile: taxProfileId ? Number(taxProfileId) : null,
       ...(isEdit && loadedUpdatedAt ? { updated_at: loadedUpdatedAt } : {}),
+      discount_type: discount.value.trim() ? discount.type : '',
+      discount_value: discount.value.trim(),
       items: validItems,
     }
 
@@ -450,7 +525,7 @@ export default function QuoteFormPage() {
         await updateQuote(Number(id), payload)
         setSaved(true)
         toast.success('Quote updated.')
-        navigate(listPath('/quotes/'))
+        navigate(`/quotes/${id}/`)
       } else {
         const res = await createQuote(payload)
         setSaved(true)
@@ -530,7 +605,13 @@ export default function QuoteFormPage() {
     <div className="space-y-8">
       <PageHeader
         title={isEdit ? `Edit Quote #${id}` : 'Create New Quote'}
-        description={isEdit ? 'Update quote details and items' : 'Create a new quote for your customer'}
+        description={
+          isEdit
+            ? 'Update quote details and items'
+            : copyOf
+              ? `A copy of quote #${copyOf}. Nothing is saved until you create it.`
+              : 'Create a new quote for your customer'
+        }
         leading={
           <Link
             to={listPath('/quotes/')}
@@ -562,6 +643,8 @@ export default function QuoteFormPage() {
             companyFallback={companyFallback}
             taxFallback={taxFallback}
             taxRateWarning={taxRateWarning}
+            companyNote={companyId ? null : copyNotes.company}
+            taxNote={taxProfileId ? null : copyNotes.tax}
             onCustomerClick={() => setCustomerModal(true)}
             onTaxProfileChange={setTaxProfileId}
             onCompanyChange={setCompanyId}
@@ -572,7 +655,10 @@ export default function QuoteFormPage() {
 
           <QuoteItemsEditor
             items={items}
-            preview={preview}
+            figures={figures}
+            discountType={discount.type}
+            discountValue={discount.value}
+            onDiscountChange={(type, value) => setDiscount({ type, value })}
             onUpdate={updateItem}
             onSelectProduct={setProductModalFor}
             onRequestRemove={setRemoveKey}
@@ -617,6 +703,12 @@ export default function QuoteFormPage() {
         manufacturers={options?.manufacturers ?? []}
         onClose={() => setProductModalFor(null)}
         onSelect={onSelectProduct}
+        onCreateNew={openCreateProduct}
+      />
+      <ProductFormDialog
+        open={productCreateFor != null}
+        onClose={() => setProductCreateFor(null)}
+        onCreated={onProductCreated}
       />
 
       <CustomerFormDialog

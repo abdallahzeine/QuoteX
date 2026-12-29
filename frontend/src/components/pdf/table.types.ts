@@ -21,6 +21,8 @@ export type TableRowProps = {
   children?: ReactNode
   header?: boolean
   stripe?: boolean
+  /** The row may continue on the next page. */
+  splittable?: boolean
 }
 
 export type TableCellProps = {

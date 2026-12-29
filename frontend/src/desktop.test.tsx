@@ -7,6 +7,7 @@ import { api } from './api/client'
 import { RequireAuth, SessionProvider } from './auth/SessionProvider'
 import { ConfirmDialog } from './components/ui/ConfirmDialog'
 import { ToastProvider } from './components/ui/ToastProvider'
+import AppLayout from './components/layout/AppLayout'
 import { downloadPdf } from './features/pdf/components/pdfOutput'
 import { useLeaveGuard } from './features/pdf/editor/useLeaveGuard'
 import LoginPage from './pages/LoginPage'
@@ -66,7 +67,7 @@ describe('first-start account setup', () => {
         return [200, { needs_setup: true }]
       }
       if (url === '/api/auth/setup/' && method === 'post') {
-        return [201, { id: 1, username: 'owner' }]
+        return [201, { id: 1, username: 'owner', recovery_code: 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE' }]
       }
       return [404, {}]
     })
@@ -89,6 +90,15 @@ describe('first-start account setup', () => {
     await user.clear(screen.getByLabelText(/confirm password/i))
     await user.type(screen.getByLabelText(/confirm password/i), 'StrongPass!123')
     await user.click(screen.getByRole('button', { name: 'Create Account' }))
+
+    // The code is read before the app opens, with what losing it means.
+    expect(await screen.findByLabelText('Recovery code')).toHaveTextContent(
+      'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE',
+    )
+    expect(screen.getByText(/without the password and this code there is no way in/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(await navigator.clipboard.readText()).toBe('AAAAA-BBBBB-CCCCC-DDDDD-EEEEE')
+    await user.click(screen.getByRole('button', { name: 'I have written it down' }))
     expect(await screen.findByRole('heading', { name: 'App Ready' })).toBeInTheDocument()
   })
 
@@ -119,22 +129,48 @@ describe('first-start account setup', () => {
   })
 })
 
+describe('app version', () => {
+  function openApp() {
+    serve(() => [200, { id: 1, username: 'owner' }])
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <SessionProvider>
+            <AppLayout />
+          </SessionProvider>
+        </MemoryRouter>
+      </ToastProvider>,
+    )
+  }
+
+  it('shows the version the desktop shell reports', async () => {
+    const invoke = vi.fn(async () => '1.2.3')
+    window.__TAURI_INTERNALS__ = { invoke: invoke as never }
+
+    openApp()
+
+    expect(await screen.findByText('Version 1.2.3')).toBeInTheDocument()
+    expect(invoke).toHaveBeenCalledWith('plugin:app|version', undefined)
+  })
+
+  it('shows no version in a browser', () => {
+    openApp()
+
+    expect(screen.queryByText(/^Version/)).not.toBeInTheDocument()
+  })
+})
+
 describe('desktop shell bridge', () => {
   it('saves PDFs via Tauri command when inside the desktop shell', async () => {
-    const invoke = vi.fn(async () => ({
-      fileName: 'Quotation-Q-1-شركة.pdf',
-      path: 'C:\\Users\\Test\\Downloads\\Quotation-Q-1-شركة.pdf',
-    }))
+    const file = { id: 0, path: 'D:\\Offers\\Quotation-Q-1-شركة.pdf' }
+    const invoke = vi.fn(async () => file)
     window.__TAURI_INTERNALS__ = { invoke: invoke as never }
 
     const bytes = new Uint8Array([37, 80, 68, 70])
     const saved = await downloadPdf(bytes, 'Quotation-Q-1-شركة.pdf')
 
-    expect(saved).toEqual({
-      fileName: 'Quotation-Q-1-شركة.pdf',
-      path: 'C:\\Users\\Test\\Downloads\\Quotation-Q-1-شركة.pdf',
-    })
-    expect(invoke).toHaveBeenCalledWith('save_pdf_to_downloads', {
+    expect(saved).toEqual(file)
+    expect(invoke).toHaveBeenCalledWith('save_pdf', {
       fileName: 'Quotation-Q-1-شركة.pdf',
       base64Data: 'JVBERg==',
     })

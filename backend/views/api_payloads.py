@@ -107,6 +107,7 @@ def _product_brief(product):
         "name": product.name,
         "model_number": product.model_number or "",
         "manfacturer": product.manfacturer or "",
+        "description": product.description,
         "cost_price": str(product.cost_price) if product.cost_price is not None else None,
         "selling_price": str(product.selling_price)
         if product.selling_price is not None

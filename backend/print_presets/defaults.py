@@ -14,6 +14,7 @@ from .schema import (
     FIELD_IDS,
     ITEM_COLUMN_IDS,
     SECTION_IDS,
+    printed,
 )
 
 
@@ -37,6 +38,7 @@ _DEFAULT_FIELD_LABELS = {
     "doc.reference": "Reference",
     "doc.page_number": None,
     "totals.subtotal": "Subtotal",
+    "totals.discount": "Discount",
     "totals.tax": "Tax",
     "totals.total": "Total",
 }
@@ -44,6 +46,7 @@ _DEFAULT_FIELD_LABELS = {
 _DEFAULT_ITEM_COLUMN_LABELS = {
     "index": "#",
     "name": "Item",
+    "description": "Description",
     "model_number": "Model no.",
     "manufacturer": "Manufacturer",
     "quantity": "Qty",
@@ -54,34 +57,26 @@ _DEFAULT_ITEM_COLUMN_LABELS = {
 _DEFAULT_SIGNATURE_LABELS = ("Received by", "Signature", "Date")
 
 
-def _fields(*, reference_visible, due_date_visible, due_date_label):
-    hidden = set()
-    if not reference_visible:
-        hidden.add("doc.reference")
-    if not due_date_visible:
-        hidden.add("doc.due_date")
+def _fields(document_type, *, due_date_visible, due_date_label):
     fields = {
         field_id: {
-            "visible": field_id not in hidden,
+            "visible": field_id != "doc.due_date" or due_date_visible,
             "label": _DEFAULT_FIELD_LABELS[field_id],
         }
-        for field_id in FIELD_IDS
+        for field_id in printed(FIELD_IDS, document_type)
     }
     fields["doc.due_date"]["label"] = due_date_label
     return fields
 
 
-def _item_columns(show_prices=True):
-    hidden = {"manufacturer"}
-    if not show_prices:
-        hidden |= {"unit_price", "total_price"}
+def _item_columns(document_type):
     return [
         {
             "id": column_id,
-            "visible": column_id not in hidden,
+            "visible": column_id != "manufacturer",
             "label": _DEFAULT_ITEM_COLUMN_LABELS[column_id],
         }
-        for column_id in ITEM_COLUMN_IDS
+        for column_id in printed(ITEM_COLUMN_IDS, document_type)
     ]
 
 
@@ -99,18 +94,18 @@ def _style():
     }
 
 
-def _sections(customer_label, *, totals_visible, terms_visible, signature_visible):
+def _sections(document_type, customer_label, *, terms_visible, signature_visible):
     visibility = {
         "header": True,
         "customer": True,
         "items": True,
-        "totals": totals_visible,
+        "totals": True,
         "terms": terms_visible,
         "signature": signature_visible,
         "footer": True,
     }
     sections = []
-    for section_id in SECTION_IDS:
+    for section_id in printed(SECTION_IDS, document_type):
         section = {"id": section_id, "visible": visibility[section_id]}
         if section_id == "customer":
             section["label"] = customer_label
@@ -124,17 +119,14 @@ def _config(
     number_label,
     customer_label,
     *,
-    show_prices=True,
-    totals_visible=True,
     terms_visible=True,
     signature_visible=False,
-    reference_visible=False,
     due_date_visible=False,
     due_date_label="Due date",
     due_days=None,
     terms_text="",
 ):
-    return {
+    config = {
         "version": CONFIG_VERSION,
         "document_type": document_type,
         # ``title`` and ``number_label`` are top-level schema values so a
@@ -142,17 +134,17 @@ def _config(
         "title": title,
         "number_label": number_label,
         "sections": _sections(
+            document_type,
             customer_label,
-            totals_visible=totals_visible,
             terms_visible=terms_visible,
             signature_visible=signature_visible,
         ),
         "fields": _fields(
-            reference_visible=reference_visible,
+            document_type,
             due_date_visible=due_date_visible,
             due_date_label=due_date_label,
         ),
-        "item_columns": _item_columns(show_prices=show_prices),
+        "item_columns": _item_columns(document_type),
         "custom_blocks": [],
         "style": _style(),
         "currency": "SAR",
@@ -161,7 +153,9 @@ def _config(
         "footer_text": "",
         "watermark": "",
         "signature_labels": list(_DEFAULT_SIGNATURE_LABELS),
+        "receiver_line": 0,
     }
+    return {key: config[key] for key in printed(config, document_type)}
 
 
 _FACTORY_DEFAULTS = {
@@ -180,11 +174,8 @@ _FACTORY_DEFAULTS = {
         "Delivery Note",
         "Delivery no.",
         "Deliver to",
-        show_prices=False,
-        totals_visible=False,
         terms_visible=False,
         signature_visible=True,
-        reference_visible=True,
     ),
 }
 

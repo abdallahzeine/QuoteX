@@ -296,6 +296,58 @@ describe('template editor tabs', () => {
   })
 })
 
+describe('what each document can print', () => {
+  async function open(name: string) {
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={['/settings/print-templates/']}>{page()}</MemoryRouter>)
+    await openEditor(user, name)
+    return user
+  }
+  const tab = (user: User, name: string) => user.click(screen.getByRole('tab', { name }))
+
+  it('offers a delivery note no money, and a choice of the receiver line', async () => {
+    const user = await open('Delivery Note')
+    await tab(user, 'Columns')
+    expect(screen.queryByRole('button', { name: /add unit price column/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /add line total column/i })).toBeNull()
+    await tab(user, 'Sections')
+    expect(screen.queryByRole('checkbox', { name: 'Show Totals' })).toBeNull()
+    await tab(user, 'Fields')
+    expect(screen.queryByRole('checkbox', { name: 'Show Subtotal' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Totals' })).toBeNull()
+    expect(checkbox('Show Reference')).toBeInTheDocument()
+    expect(checkbox('Show Due date')).toBeInTheDocument()
+    await tab(user, 'Text blocks')
+    await user.click(button('Add text block'))
+    expect(screen.queryByRole('option', { name: 'After totals' })).toBeNull()
+    await tab(user, 'Details')
+    expect(screen.queryByRole('textbox', { name: 'Currency' })).toBeNull()
+
+    const line = screen.getByRole('combobox', { name: "Receiver's name goes on" })
+    expect(line).toHaveValue('0')
+    await user.selectOptions(line, 'Signature')
+    // The choice stays with its line when an earlier one goes.
+    await user.click(button('Remove signature label 1'))
+    expect(line).toHaveValue('0')
+    await user.click(button('Save'))
+    await waitFor(() => expect(savePrintTemplate).toHaveBeenCalled())
+    expect(vi.mocked(savePrintTemplate).mock.lastCall![1]).toMatchObject({
+      signature_labels: ['Signature', 'Date'],
+      receiver_line: 0,
+    })
+  })
+
+  it('offers a quote no reference and no receiver line', async () => {
+    const user = await open('Quote')
+    await tab(user, 'Fields')
+    expect(screen.queryByRole('checkbox', { name: 'Show Reference' })).toBeNull()
+    expect(checkbox('Show Subtotal')).toBeInTheDocument()
+    await tab(user, 'Details')
+    expect(screen.queryByRole('combobox', { name: "Receiver's name goes on" })).toBeNull()
+    expect(textbox('Currency')).toBeInTheDocument()
+  })
+})
+
 describe('saving and resetting', () => {
   it('keeps changes local until saved', async () => {
     const { user } = await setup('Details')

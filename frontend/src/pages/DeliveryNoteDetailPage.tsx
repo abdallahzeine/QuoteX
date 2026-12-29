@@ -18,6 +18,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { LoadError } from '../components/ui/LoadError'
 import { Modal } from '../components/ui/Modal'
 import { PageHeader } from '../components/ui/PageHeader'
+import { ProductDescription } from '../components/ui/ProductDescription'
 import { btnPrimary, btnSecondary, inputClass } from '../components/ui/classes'
 import { useToast } from '../components/ui/ToastProvider'
 
@@ -279,6 +280,11 @@ export default function DeliveryNoteDetailPage() {
                       <div className="font-medium text-quotex-text break-words max-w-[16rem]">
                         {item.product.name}
                       </div>
+                      <ProductDescription
+                        name={item.product.name}
+                        description={item.product.description}
+                        className="max-w-[24rem]"
+                      />
                       {item.product.manfacturer && (
                         <div className="text-sm text-quotex-text-muted">
                           {item.product.manfacturer}

@@ -31,13 +31,13 @@ export function TableCell({ children, align = 'left', width, colSpan, style, tab
 type RowContext = Omit<TableContext, 'header' | 'first' | 'last'>
 type InjectedRow = TableRowProps & { table?: RowContext }
 
-export function TableRow({ children, header = false, stripe = false, table }: InjectedRow) {
+export function TableRow({ children, header = false, stripe = false, splittable = false, table }: InjectedRow) {
   const theme = usePdfcnTheme()
   const cells = Children.toArray(children).filter(isValidElement) as ReactElement<TableCellProps>[]
   return (
     <tr
       style={{
-        breakInside: 'avoid',
+        breakInside: splittable ? 'auto' : 'avoid',
         backgroundColor: stripe ? theme.colors.muted : undefined,
       }}
     >

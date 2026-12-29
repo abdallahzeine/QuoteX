@@ -1,7 +1,7 @@
 // Handing finished PDF bytes to the browser or desktop shell: as a download,
 // or to the print dialog.
 
-import { isDesktopShell, savePdfDesktop, type DesktopSavedPdf } from '../../../shared/desktop'
+import { isDesktopShell, savePdfDesktop, type SavedPdf } from '../../../shared/desktop'
 
 const REVOKE_DELAY_MS = 60_000
 const FRAME_TIMEOUT_MS = 10_000
@@ -10,10 +10,14 @@ function pdfUrl(bytes: Uint8Array<ArrayBuffer>) {
   return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
 }
 
+/**
+ * In the desktop app, the saved file (null if cancelled). A browser handles the
+ * download itself, so there it is always null.
+ */
 export async function downloadPdf(
   bytes: Uint8Array<ArrayBuffer>,
   fileName: string,
-): Promise<DesktopSavedPdf | null> {
+): Promise<SavedPdf | null> {
   if (isDesktopShell()) {
     return savePdfDesktop(bytes, fileName)
   }

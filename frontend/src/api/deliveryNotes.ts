@@ -6,6 +6,7 @@ type DeliveryNoteProduct = {
   name: string
   model_number: string
   manfacturer: string
+  description: string
 }
 
 type DeliveryNoteItem = {
@@ -43,6 +44,7 @@ export type DeliveryNoteDetail = {
 
 type DeliveryNoteListParams = {
   page?: number
+  search?: string
   customer_id?: string
   status?: string
   date_from?: string
@@ -69,6 +71,7 @@ export function fetchDeliveryNotes(params: DeliveryNoteListParams = {}) {
   return api.get<DeliveryNoteListResponse>('/api/delivery-notes/', {
     params: {
       page: params.page,
+      search: params.search || undefined,
       customer_id: params.customer_id || undefined,
       status: params.status || undefined,
       date_from: params.date_from || undefined,

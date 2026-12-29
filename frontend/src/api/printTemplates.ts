@@ -38,6 +38,7 @@ export type TemplateFieldId =
   | 'doc.reference'
   | 'doc.page_number'
   | 'totals.subtotal'
+  | 'totals.discount'
   | 'totals.tax'
   | 'totals.total'
 
@@ -49,6 +50,7 @@ export type TemplateField = {
 export type TemplateItemColumnId =
   | 'index'
   | 'name'
+  | 'description'
   | 'model_number'
   | 'manufacturer'
   | 'quantity'
@@ -121,12 +123,15 @@ export type TemplateConfig = {
   item_columns: TemplateItemColumn[]
   custom_blocks: TemplateBlock[]
   style: TemplateStyle
-  currency: string
+  /** Money is only on quotes. */
+  currency?: string
   due_days: number | null
   terms_text: string
   footer_text: string
   watermark: string
   signature_labels: string[]
+  /** Delivery notes only: which signature label the receiver's name goes on. */
+  receiver_line?: number
 }
 
 // The one editable template of a document type. Until the user saves a change

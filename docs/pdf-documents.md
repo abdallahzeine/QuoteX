@@ -46,7 +46,17 @@ only: no React nodes, functions or class instances.
 
 The types in `api/printTemplates.ts` are the source of truth for the shape, and
 `backend/print_presets/` validates every saved config against the same rules.
-Every key is required.
+Every key the document type can print is required.
+
+### What each document type can print
+
+A template offers, holds and accepts only what its document type can print
+(`NOT_PRINTED` in `print_presets/schema.py`). Anything else is rejected on save.
+
+| Type | Has no |
+|---|---|
+| quote | `doc.reference` field, `receiver_line` |
+| delivery_note | `totals` section, `totals.*` fields, `unit_price` and `total_price` columns, `totals_after` text blocks, `currency` |
 
 | Key | Holds |
 |---|---|
@@ -54,8 +64,8 @@ Every key is required.
 | `document_type` | `quote`, `delivery_note` |
 | `title` | the document heading, max 80 |
 | `number_label` | the label beside the document number, max 80 |
-| `sections` | every section id once, in print order: `{id, visible, label}`; `label` is optional and may be null |
-| `fields` | every field id: `{visible, label}`; `label` may be null |
+| `sections` | every printable section id once, in print order: `{id, visible, label}`; `label` is optional and may be null |
+| `fields` | every printable field id: `{visible, label}`; `label` may be null |
 | `item_columns` | the table columns in order: `{id, visible, label}` |
 | `custom_blocks` | up to 8 text blocks: `{id, placement, title, content, order}`; title max 120, content max 2000, `order` optional |
 
@@ -74,12 +84,13 @@ and resets to the built-in default. The other keys are below.
 | `style.header_layout` | `logo-left`, `logo-right`, `centered` | `logo-left` |
 | `style.logo_size` | `small`, `medium`, `large` | `medium` |
 | `style.running_header` | boolean: slim header on pages 2+ | true |
-| `currency` | text, max 8, may be empty | `"SAR"` |
+| `currency` | quote only: text, max 8, may be empty | `"SAR"` |
 | `due_days` | integer 0-365 or null | quote 14, delivery note null |
 | `terms_text` | text, max 2000; `{days}` becomes `due_days` | see below |
 | `footer_text` | text, max 200 | `""` |
 | `watermark` | text, max 40 | `""` |
 | `signature_labels` | list of 1-4 texts, max 80 each | Received by, Signature, Date |
+| `receiver_line` | delivery note only: which signature label gets the receiver's name, counted from 0 | 0 (the first) |
 
 No text may contain markup, `javascript:`, event handler attributes or `url(`.
 
@@ -90,10 +101,17 @@ Field ids: `company.name, company.email, company.phone, company.website,
 company.logo, company.address, company.tax_code,
 company.commercial_registration, customer.name, customer.phone, doc.title,
 doc.number, doc.date, doc.due_date, doc.reference, doc.page_number,
-totals.subtotal, totals.tax, totals.total`.
+totals.subtotal, totals.discount, totals.tax, totals.total`.
 
-Column ids bound to document data: `index, name, model_number, manufacturer,
-quantity, unit_price, total_price`. Any other id is a custom blank column.
+A delivery note's `doc.date` is its delivery date once it is delivered,
+otherwise the date it was created.
+
+Column ids bound to document data: `index, name, description, model_number,
+manufacturer, quantity, unit_price, total_price`. Any other id is a custom blank
+column.
+
+`description` is the product description the line was saved with. It shows "–"
+when it is empty or only repeats the name.
 
 ### Default labels
 
@@ -116,10 +134,14 @@ date.`, delivery note empty. Company terms print first, then `terms_text`. If `{
 - Header: seller identity on one side, document title and a label/value block
   (number, issue date, due/valid date, reference) on the other. Legal ids (tax
   and commercial registration) and address belong with the seller.
-- Items table: header repeats on every page; a row never splits across pages;
-  text left, numbers right, with tabular figures and thousands separators.
+- Items table: header repeats on every page; a row splits across pages only when
+  its description is very long (over 300 characters or 10 lines); text left,
+  numbers right, with tabular figures and thousands separators.
 - Totals: right-aligned under the numeric columns, kept together, the grand
   total the strongest number on the page. Currency beside money when set.
+- A quote with a discount shows a discount line between subtotal and tax. With
+  that line switched off, the subtotal is the amount after the discount, so the
+  printed numbers still add up. Cost and profit never reach a PDF.
 - Totals, signature and each text block never split across pages.
 - Footer on every page: footer text and `Page x of y`. Pages 2+ get a slim
   running header with company, title and number.

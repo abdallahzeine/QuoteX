@@ -21,12 +21,9 @@ const count = (text: string, part: string) => text.split(part).length - 1
 const find = (page: ReadPage, text: string) => page.items.find((item) => item.text === text)!
 
 /** A quote with every optional thing filled in, so each option has something to change. */
-const full: Edit = (config, model) => {
-  config.fields['doc.reference'].visible = true
+const full: Edit = (config) => {
   section(config, 'signature').visible = true
   config.footer_text = 'Footer words'
-  model.reference = 'Quote 900'
-  model.receivedBy = 'Receiver Person'
 }
 
 describe('the two document types', () => {
@@ -56,7 +53,7 @@ describe('the two document types', () => {
 
   it('formats money with separators, and the tax with its rate', async () => {
     const pdf = await read('quote')
-    for (const text of ['11,064.00', 'Tax (VAT 15%)', '1,659.60', '12,723.60']) {
+    for (const text of ['11,064.00', 'Discount (5%)', '-553.20', 'Tax (VAT 15%)', '1,576.62', '12,087.42']) {
       expect(pdf.text).toContain(text)
     }
   })
@@ -239,7 +236,7 @@ describe('every text option is printed', () => {
   it.each<[string, Edit, string]>([
     ['title', (c) => (c.title = 'Custom Title'), 'Custom Title'],
     ['number_label', (c) => (c.number_label = 'Ref code'), 'Ref code'],
-    ['currency', (c) => (c.currency = 'SAR'), 'SAR 12,723.60'],
+    ['currency', (c) => (c.currency = 'SAR'), 'SAR 12,087.42'],
     ['due_days', (c) => (c.due_days = 3), '17 Mar 2026'],
     ['due_days in the terms', (c) => (c.due_days = 3), 'for 3 days'],
     ['terms_text', (c) => (c.terms_text = 'Own terms line'), 'Own terms line'],
@@ -280,11 +277,11 @@ describe('every text option is printed', () => {
     'doc.number': '1042',
     'doc.date': '14 Mar 2026',
     'doc.due_date': '28 Mar 2026',
-    'doc.reference': 'Quote 900',
     'doc.page_number': 'Page 1 of',
     'totals.subtotal': '11,064.00',
-    'totals.tax': '1,659.60',
-    'totals.total': '12,723.60',
+    'totals.discount': '553.20',
+    'totals.tax': '1,576.62',
+    'totals.total': '12,087.42',
   }
 
   it.each(Object.entries(values))('hides and labels %s', async (id, value) => {
@@ -305,6 +302,29 @@ describe('every text option is printed', () => {
       config.fields[fieldId].visible = false
     })
     expect(hidden.text).not.toContain(value)
+  })
+
+  it('keeps the printed totals adding up with and without the discount line', async () => {
+    const totals = async (change: (config: TemplateConfig, model: PdfDocumentModel) => void) =>
+      (await read('quote', change)).text.match(/Subtotal .*/)![0]
+
+    expect(await totals((c) => (c.currency = 'SAR'))).toMatch(
+      /^Subtotal SAR 11,064.00 Discount \(5%\) -SAR 553.20 Tax \(VAT 15%\) SAR 1,576.62 Total SAR 12,087.42/,
+    )
+    // Switched off, the subtotal is the discounted one: 10,510.80 + 1,576.62.
+    expect(await totals((c) => (c.fields['totals.discount'].visible = false))).toMatch(
+      /^Subtotal 10,510.80 Tax \(VAT 15%\) 1,576.62 Total 12,087.42/,
+    )
+    // A fixed amount has no percentage, and no discount means no line.
+    expect(await totals((_c, m) => (m.totals!.discount!.detail = null))).toMatch(/Discount -553.20/)
+    expect(await totals((_c, m) => (m.totals!.discount = null))).not.toContain('Discount')
+  })
+
+  it('hides and labels the reference on a delivery note', async () => {
+    const reference = async (change: Partial<TemplateConfig['fields']['doc.reference']>) =>
+      (await read('delivery_note', (c) => Object.assign(c.fields['doc.reference'], change))).text
+    expect(await reference({ label: 'Mylabel' })).toContain('Mylabel Quote 1042')
+    expect(await reference({ visible: false })).not.toContain('Quote 1042')
   })
 
   it('shows and hides the logo, and captions it with its label', async () => {
@@ -396,9 +416,19 @@ describe('sections', () => {
     expect(text.indexOf('Company line.')).toBeLessThan(text.indexOf('Always printed.'))
   })
 
-  it('prints a known receiver on the first signature line', async () => {
-    const { text } = await read('delivery_note', (_c, model) => (model.receivedBy = 'Receiver Person'))
-    expect(text).toContain('Receiver Person')
+  it.each([
+    [0, 'Received'],
+    [2, 'Date'],
+  ])('prints a known receiver on signature line %i', async (line, label) => {
+    const { pages } = await read('delivery_note', (config, model) => {
+      config.receiver_line = line
+      model.receivedBy = 'Receiver Person'
+    })
+    // One item a word: the name starts in the column of the chosen line.
+    const items = pages.flatMap((page) => page.items)
+    const name = items.find((item) => item.text === 'Receiver')!
+    const under = items.find((item) => item.text === label)!
+    expect(Math.abs(name.x - under.x)).toBeLessThan(2)
   })
 })
 
@@ -420,7 +450,7 @@ describe('columns', () => {
   it('copes with every column hidden', async () => {
     const { text } = await read('quote', (config) => config.item_columns.forEach((c) => (c.visible = false)))
     expect(text).not.toContain('TH-220')
-    expect(text).toContain('12,723.60')
+    expect(text).toContain('12,087.42')
   })
 
   it('says so when there are no items', async () => {
@@ -430,7 +460,7 @@ describe('columns', () => {
 
   it('prints totals while the items are hidden', async () => {
     const { text } = await read('quote', (config) => (section(config, 'items').visible = false))
-    expect(text).toContain('12,723.60')
+    expect(text).toContain('12,087.42')
     expect(text).not.toContain('TH-220')
   })
 })
@@ -502,5 +532,72 @@ describe('page bands', () => {
     const plain = await read('quote')
     const marked = await read('quote', (config) => (config.watermark = 'Draft'))
     expect(find(marked.pages[0], 'Northstar').y).toBe(find(plain.pages[0], 'Northstar').y)
+  })
+})
+
+describe('the description column', () => {
+  const described =
+    (description: string, name = 'Field unit'): Edit =>
+    (_config, model) => {
+      model.items = [{ ...model.items[0], name, description }]
+    }
+
+  it.each(['quote', 'delivery_note'] as const)('prints after the item name on a %s', async (type) => {
+    const [page] = (await read(type, described('Sealed housing'))).pages
+    expect(find(page, 'Description').x).toBeGreaterThan(find(page, 'Item').x)
+    expect(find(page, 'Description').x).toBeLessThan(find(page, 'Model').x)
+    expect(page.text).toContain('Sealed housing')
+  })
+
+  it('keeps the typed line breaks, Arabic included', async () => {
+    const [page] = (await read('quote', described('First line\r\nSecond line\nمضخة'))).pages
+    expect(find(page, 'Second').y).toBeGreaterThan(find(page, 'First').y)
+    expect(find(page, 'Second').x).toBe(find(page, 'First').x)
+    expect(page.items.some((item) => item.font.includes('Arabic'))).toBe(true)
+  })
+
+  it.each(['  field UNIT ', ''])('prints a dash for %j', async (description) => {
+    const [page] = (await read('delivery_note', described(description))).pages
+    expect(count(page.text, 'Field unit')).toBe(1)
+    expect(page.items.some((item) => item.text === '–')).toBe(true)
+  })
+
+  it('can be switched off', async () => {
+    const pdf = await read('quote', (config, model) => {
+      column(config, 'description').visible = false
+      described('Sealed housing')(config, model)
+    })
+    expect(pdf.text).not.toMatch(/Description|Sealed housing/)
+  })
+
+  it('carries a very long text over page breaks', async () => {
+    const words = Array.from({ length: 160 }, (_, i) => `w${String(i).padStart(3, '0')}`)
+    const long = words.join(' ')
+    expect(long.length).toBeGreaterThan(750)
+    const pdf = await read('quote', (config, model) => {
+      for (const entry of config.item_columns) entry.visible = true
+      model.items = manyItems(30)
+      model.items[24] = { ...model.items[24], description: long }
+    })
+
+    expect(pdf.pages.length).toBeGreaterThan(1)
+    for (const word of words) expect(pdf.text).toContain(word)
+  })
+
+  it('keeps a text that fills pages clear of the footer', async () => {
+    const pdf = await read('delivery_note', (config, model) => {
+      config.footer_text = 'Footnote'
+      model.items = [{ ...model.items[0], description: Array(200).fill('line').join('\n') }]
+    })
+
+    expect(pdf.pages.length).toBeGreaterThan(2)
+    expect(pdf.pages.map((page) => count(page.text, 'line')).reduce((a, b) => a + b)).toBe(200)
+    for (const page of pdf.pages) {
+      const footer = find(page, 'Footnote')
+      // Baselines stay above the rule over the footer, with room for descenders.
+      for (const item of page.items.filter((entry) => entry.text === 'line')) {
+        expect(item.y).toBeLessThan(footer.y - footer.size * 2 - 1)
+      }
+    }
   })
 })

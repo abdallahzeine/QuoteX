@@ -5,7 +5,8 @@ import { formatMoney } from '../format'
 import { SectionHeading, WRAP } from '../parts'
 
 /** "Tax (VAT 15%)", or the model's own wording when it starts with the label. */
-function taxText(label: string, detail: string) {
+function labelled(label: string, detail: string | null) {
+  if (!detail) return label
   if (!label) return detail
   return detail.toLowerCase().startsWith(label.toLowerCase()) ? detail : `${label} (${detail})`
 }
@@ -14,18 +15,27 @@ export function TotalsSection({ config, model, design }: SectionProps) {
   const { totals } = model
   if (!totals) return null
   const { theme, text, cell } = design
-  const currency = config.currency.trim()
+  const currency = config.currency?.trim() ?? ''
   const money = (value: string) =>
     currency ? `${currency} ${formatMoney(value)}` : formatMoney(value)
+
+  const discount = shows(config, 'totals.discount') ? totals.discount : null
+  // With the discount line switched off, the subtotal is the one after it, so
+  // that the printed numbers still add up.
+  const subtotal = discount ? totals.subtotal : (totals.discount?.netSubtotal ?? totals.subtotal)
 
   const rows = [
     shows(config, 'totals.subtotal') && {
       label: labelOf(config, 'totals.subtotal'),
-      value: money(totals.subtotal),
+      value: money(subtotal),
+    },
+    discount && {
+      label: labelled(labelOf(config, 'totals.discount'), discount.detail),
+      value: `-${money(discount.amount)}`,
     },
     shows(config, 'totals.tax') &&
       totals.taxLabel !== null && {
-        label: taxText(labelOf(config, 'totals.tax'), totals.taxLabel),
+        label: labelled(labelOf(config, 'totals.tax'), totals.taxLabel),
         value: money(totals.taxAmount),
       },
   ].filter((row) => !!row)

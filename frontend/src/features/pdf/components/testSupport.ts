@@ -27,25 +27,30 @@ const FIELD_IDS: TemplateFieldId[] = [
   'doc.reference',
   'doc.page_number',
   'totals.subtotal',
+  'totals.discount',
   'totals.tax',
   'totals.total',
 ]
 
 export function testConfig(documentType: DocumentType = 'quote'): TemplateConfig {
+  const isQuote = documentType === 'quote'
+  const sections = ['header', 'customer', 'items', 'totals', 'terms', 'signature', 'footer'] as const
   return {
     version: 2,
     document_type: documentType,
     title: 'Quotation',
     number_label: 'Quote no.',
-    sections: (
-      ['header', 'customer', 'items', 'totals', 'terms', 'signature', 'footer'] as const
-    ).map((id) => ({
-      id,
-      visible: true,
-      ...(id === 'customer' ? { label: 'Prepared for' } : {}),
-    })),
+    sections: sections
+      .filter((id) => isQuote || id !== 'totals')
+      .map((id) => ({
+        id,
+        visible: true,
+        ...(id === 'customer' ? { label: 'Prepared for' } : {}),
+      })),
     fields: Object.fromEntries(
-      FIELD_IDS.map((id) => [id, { visible: true, label: null }]),
+      FIELD_IDS.filter((id) => (isQuote ? id !== 'doc.reference' : !id.startsWith('totals.'))).map(
+        (id) => [id, { visible: true, label: null }],
+      ),
     ) as TemplateConfig['fields'],
     item_columns: [
       { id: 'index', visible: true, label: '#' },
@@ -64,7 +69,7 @@ export function testConfig(documentType: DocumentType = 'quote'): TemplateConfig
       logo_size: 'medium',
       running_header: true,
     },
-    currency: '',
+    ...(isQuote ? { currency: '' } : { receiver_line: 0 }),
     due_days: 14,
     terms_text: 'Valid for {days} days.',
     footer_text: '',
